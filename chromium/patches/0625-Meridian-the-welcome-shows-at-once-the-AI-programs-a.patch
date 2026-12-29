@@ -1,0 +1,275 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 29 Dec 2026 20:22:07 +0400
+Subject: [PATCH] Meridian: the welcome shows at once; the AI programs are
+ asked side by side
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/ai/local_agents.cc    | 154 ++++++++++++------
+ .../webui_browser/meridian/onboarding.ts      |  35 +++-
+ 2 files changed, 139 insertions(+), 50 deletions(-)
+
+diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
+index 7becf5900db..cdc062b534b 100644
+--- a/chrome/browser/meridian/ai/local_agents.cc
++++ b/chrome/browser/meridian/ai/local_agents.cc
+@@ -10,20 +10,24 @@
+ #include <cstring>
+ #include <utility>
+ 
++#include "base/barrier_closure.h"
+ #include "base/base64.h"
+ #include "base/environment.h"
+ #include "base/files/file.h"
+ #include "base/files/file_util.h"
+ #include "base/json/json_reader.h"
+ #include "base/json/json_writer.h"
++#include "base/memory/ref_counted.h"
+ #include "base/no_destructor.h"
+ #include "base/path_service.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/string_split.h"
+ #include "base/strings/string_util.h"
+ #include "base/synchronization/lock.h"
++#include "base/synchronization/waitable_event.h"
+ #include "base/task/bind_post_task.h"
+ #include "base/task/thread_pool.h"
++#include "base/thread_annotations.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/meridian/ai/accounts.h"
+@@ -172,58 +176,112 @@ std::string LmsPath(const std::string& home) {
+   return base::PathExists(lms) ? lms.AsUTF8Unsafe() : std::string();
+ }
+ 
+-// Blocking: what's installed and signed in, and how to install the rest.
+-std::vector<LocalAgents::Status> ListBlocking() {
+-  std::map<std::string, std::string> env = ChildEnv();
+-  const std::string& path = env["PATH"];
+-  std::vector<LocalAgents::Status> out;
+-  for (const Provider& p : Providers()) {
+-    if (p.kind == Kind::kCloud) {
+-      continue;
++// Blocking: whether `p` is installed and signed in, or how to install it.
++LocalAgents::Status StatusBlocking(
++    const Provider& p,
++    const std::map<std::string, std::string>& env) {
++  auto var = [&env](const char* name) {
++    auto it = env.find(name);
++    return it != env.end() ? it->second : std::string();
++  };
++  LocalAgents::Status status;
++  status.id = p.id;
++  std::tie(status.install_command, status.install_missing) =
++      InstallFor(p, var("PATH"));
++  if (p.id == "lmstudio") {
++    status.start_with = LmsPath(var("HOME"));
++  }
++  if (p.kind != Kind::kCli) {
++    return status;
++  }
++  std::vector<CliCopy> copies;
++  std::string bin = FindBin(p, env, &copies);
++  status.installed = !bin.empty();
++  status.path = bin;
++  for (const CliCopy& copy : copies) {
++    if (copy.path == bin) {
++      status.version = copy.version;
++    } else {
++      status.other_copies.push_back(copy);
+     }
+-    LocalAgents::Status status;
+-    status.id = p.id;
+-    std::tie(status.install_command, status.install_missing) =
+-        InstallFor(p, path);
+-    if (p.id == "lmstudio") {
+-      status.start_with = LmsPath(env["HOME"]);
++  }
++  if (!kCliSandbox && p.sandboxed) {
++    // Not offered: nothing here would run it (and nothing is run to ask
++    // whether it's signed in).
++    status.unavailable = kMacOnly;
++    return status;
++  }
++  std::optional<AuthCheck> check = AuthCheckFor(p);
++  if (status.installed && check) {
++    std::vector<std::string> argv = {bin};
++    argv.insert(argv.end(), check->args.begin(), check->args.end());
++    int exit_code = -1;
++    std::string output = CaptureOutput(argv, env, var("HOME"),
++                                       base::Seconds(10), &exit_code);
++    status.signed_in = check->parse(output, &status.account);
++    // Too old to say (no such command): never "Not signed in".
++    if (!status.signed_in && AuthCommandUnknown(output)) {
++      status.needs_update = true;
+     }
+-    if (p.kind == Kind::kCli) {
+-      std::vector<CliCopy> copies;
+-      std::string bin = FindBin(p, env, &copies);
+-      status.installed = !bin.empty();
+-      status.path = bin;
+-      for (const CliCopy& copy : copies) {
+-        if (copy.path == bin) {
+-          status.version = copy.version;
+-        } else {
+-          status.other_copies.push_back(copy);
+-        }
+-      }
+-      if (!kCliSandbox && p.sandboxed) {
+-        // Not offered: nothing here would run it (and nothing is run to ask
+-        // whether it's signed in).
+-        status.unavailable = kMacOnly;
+-        out.push_back(std::move(status));
+-        continue;
+-      }
+-      std::optional<AuthCheck> check = AuthCheckFor(p);
+-      if (status.installed && check) {
+-        std::vector<std::string> argv = {bin};
+-        argv.insert(argv.end(), check->args.begin(), check->args.end());
+-        int exit_code = -1;
+-        std::string output = CaptureOutput(argv, env, env["HOME"],
+-                                           base::Seconds(10), &exit_code);
+-        status.signed_in = check->parse(output, &status.account);
+-        // Too old to say (no such command): never "Not signed in".
+-        if (!status.signed_in && AuthCommandUnknown(output)) {
+-          status.needs_update = true;
+-        }
+-      }
++  }
++  return status;
++}
++
++// Blocking: every provider but the cloud ones, asked side by side. One after
++// the other they took the sum of their starts (5 to 8 s with four CLIs, and
++// the welcome tour waits for this).
++std::vector<LocalAgents::Status> ListBlocking() {
++  const std::map<std::string, std::string> env = ChildEnv();
++  std::vector<const Provider*> asked;
++  for (const Provider& p : Providers()) {
++    if (p.kind != Kind::kCloud) {
++      asked.push_back(&p);
+     }
+-    out.push_back(std::move(status));
+   }
+-  return out;
++  if (asked.empty()) {
++    return {};
++  }
++  // Owned by the tasks too: at shutdown this thread may be gone first.
++  struct Shared : public base::RefCountedThreadSafe<Shared> {
++    base::Lock lock;
++    std::vector<LocalAgents::Status> found GUARDED_BY(lock);
++    base::WaitableEvent done;
++
++   private:
++    friend class base::RefCountedThreadSafe<Shared>;
++    ~Shared() = default;
++  };
++  auto shared = base::MakeRefCounted<Shared>();
++  {
++    base::AutoLock hold(shared->lock);
++    shared->found.resize(asked.size());
++  }
++  base::RepeatingClosure one_done = base::BarrierClosure(
++      asked.size(),
++      base::BindOnce([](scoped_refptr<Shared> s) { s->done.Signal(); },
++                     shared));
++  for (size_t i = 0; i < asked.size(); ++i) {
++    base::ThreadPool::PostTask(
++        FROM_HERE,
++        {base::MayBlock(), base::WithBaseSyncPrimitives(),
++         base::TaskPriority::USER_VISIBLE,
++         base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
++        base::BindOnce(
++            [](scoped_refptr<Shared> s, const Provider* p, size_t index,
++               std::map<std::string, std::string> env,
++               base::RepeatingClosure one_done) {
++              LocalAgents::Status status = StatusBlocking(*p, env);
++              {
++                base::AutoLock hold(s->lock);
++                s->found[index] = std::move(status);
++              }
++              one_done.Run();
++            },
++            shared, asked[i], i, env, one_done));
++  }
++  shared->done.Wait();
++  base::AutoLock hold(shared->lock);
++  return std::move(shared->found);
+ }
+ 
+ // What a CLI may keep using under a closed home folder: its own settings,
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index 5f7a89b9684..8ffb6072e9a 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -270,6 +270,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+   protected accessor pickedFavorites_: boolean[] = [];
+   // The Continue button's label while it works ('' when idle).
+   protected accessor busy_: string = '';
++  private aiSearch_: Promise<void>|null = null;
+   protected accessor hello_: string = HELLOS[0]!;
+   protected accessor lines_: string[] = [];
+   protected accessor thinking_: boolean = false;
+@@ -396,8 +397,19 @@ export class MeridianOnboardingElement extends CrLitElement {
+     this.checked_ = false;
+     this.checkNote_ = '';
+     this.canUndo_ = false;
++    this.aiSearch_ = null;
+     if (start === 'tour') {
+-      await this.findAi_();
++      // The welcome is there at once: looking for the AI apps asks each its
++      // version (seconds on a busy computer, and the window was empty).
++      const search = this.findAi_().catch(() => {}).then(() => {
++        if (this.aiSearch_ === search) {
++          this.aiSearch_ = null;
++          if (this.step_ === 'hello' || this.step_ === 'hero') {
++            this.steps_ = this.tourSteps_();
++          }
++        }
++      });
++      this.aiSearch_ = search;
+     }
+     this.studioOn_ = false;
+     this.heroDone_ = false;
+@@ -821,6 +833,21 @@ export class MeridianOnboardingElement extends CrLitElement {
+     }
+   }
+ 
++  // What comes next depends on the AI apps here: if they're still being looked
++  // for, the button says so for a moment.
++  private async advanceWithAi_() {
++    if (this.aiSearch_) {
++      const from = this.step_;
++      this.busy_ = tr('Секунду…', 'One moment…', '잠시만 기다려 주세요…');
++      await this.aiSearch_;
++      this.busy_ = '';
++      if (!this.open || this.step_ !== from) {
++        return;
++      }
++    }
++    this.advance_();
++  }
++
+   private finish_() {
+     // After the tour: Studio (or the Workbench) pinned and opened, as picked.
+     if (this.studioOn_ && this.heroDone_ && !this.heroOnly_) {
+@@ -869,11 +896,15 @@ export class MeridianOnboardingElement extends CrLitElement {
+       return;
+     }
+     switch (this.step_) {
++      case 'hello':
++        return this.steps_[this.stepIndex_ + 1] === 'hero' ?
++            this.advance_() :
++            this.advanceWithAi_();
+       case 'hero':
+         this.heroDone_ = true;
+         // From Settings: kept and opened now; in the tour, opened at its end.
+         this.handler_.setStudioPersona(this.heroPersona_, this.heroOnly_);
+-        return this.heroOnly_ ? this.finish_() : this.advance_();
++        return this.heroOnly_ ? this.finish_() : this.advanceWithAi_();
+       case 'arc':
+         return this.arc_ && !this.arc_.needsAccess ? this.bringArc_() :
+                                                      this.advance_();

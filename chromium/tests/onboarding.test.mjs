@@ -20,7 +20,8 @@ test('without Arc: hello → a setup from the apps → preview → links → don
   const noArc = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-noarc-'));
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
   // (No Chrome either: the tour would offer to move in from it.)
-  const args = ['--meridian-onboarding', `--meridian-arc-dir=${noArc}`, `--meridian-chrome-dir=${noArc}`, '--lang=en-US'];
+  // Nor this computer's own AI programs: a test starts none of them.
+  const args = ['--meridian-onboarding', `--meridian-arc-dir=${noArc}`, `--meridian-chrome-dir=${noArc}`, `--meridian-agents-path=${noArc}`, '--lang=en-US'];
   let b = await launch(['about:blank'], { profile, args });
   try {
     await b.waitFor(`${step} === 'hello'`);
@@ -457,4 +458,23 @@ test('first run with Arc and Claude: honest about what is sent, moved-in spaces 
     // After a move, what the AI suggests is offered, not added: only a click adds it (owner, 30.11).
     assert.deepEqual((await b.state()).spaces.map((s) => s.name), ['Work', 'Home']);
   } finally { await b.close(); fs.rmSync(arcDir, { recursive: true, force: true }); f.clean(); }
+});
+
+test('the welcome is there at once while the AI apps are still being looked for; the next step waits for them', { skip: process.platform === 'win32' && 'a sh stand-in' }, async () => {
+  const none = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-noarc-'));
+  const bin = path.join(none, 'bin'); fs.mkdirSync(bin);
+  // Three programs that take their time to answer anything.
+  for (const name of ['claude', 'codex', 'opencode']) standIn(bin, name, `const a = process.argv.slice(2); setTimeout(() => { if (a.includes('--version')) console.log('2.1.358 (Claude Code)'); process.exit(0); }, 4000);`);
+  const b = await launch(['about:blank'], { args: ['--meridian-onboarding', `--meridian-arc-dir=${none}`, `--meridian-chrome-dir=${none}`, `--meridian-agents-path=${bin}`, '--lang=en-US'] });
+  try {
+    await b.waitFor(`${step} === 'hello'`);
+    assert.equal(await b.eval('!!app.$.onboarding.aiSearch_'), true, 'shown before the search is over');
+    if (await b.eval(`app.$.onboarding.steps_[1] === 'hero'`)) { await b.click(`${OB}.getElementById('next')`); await b.waitFor(`${step} === 'hero'`); }
+    await b.click(`${OB}.getElementById('next')`);
+    await b.waitFor(`${step} === 'ai'`, 30000);
+    // Asked side by side: the time of the slowest, not of all three (12 s).
+    const asked = Date.now();
+    await b.eval(`app.$.tabstrip.handler_.getAiProviders(true).then(() => true)`);
+    assert.ok(Date.now() - asked < 10000, `asking three programs took ${Date.now() - asked} ms`);
+  } finally { await b.close(); fs.rmSync(none, { recursive: true, force: true }); }
 });

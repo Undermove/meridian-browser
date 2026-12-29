@@ -193,7 +193,8 @@ test('a right click: Copy joins wrapped lines, Paste, Select All, Clear; a link 
     await wb.waitFor(`!!${item('Copy')} && !${item('Copy')}.disabled`);
     await clickEl(wb, item('Copy'));
     await wb.waitFor(`window.__copied.length === 1`);
-    assert.ok((await wb.eval(`window.__copied[0]`)).includes(long), 'the long line in one piece');
+    const copied = await wb.eval(`window.__copied[0]`);
+    assert.ok(copied.includes(long), `the long line in one piece: ${JSON.stringify(copied)}`);
 
     await wb.eval(`S.activeTerm.xterm.clearSelection()`);
     await mouse(wb, await cell(wb, 'zzzz'), 'right');

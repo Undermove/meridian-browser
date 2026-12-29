@@ -121,10 +121,27 @@ test('Reading a chat in Studio: the page stays where it is read, nothing lies ov
     assert.equal(await wb.eval(where), was, 'when it has ended');
 
     // Said something from up there: the feed goes to it and follows the answer.
+    // (What moved it, for a failure's message.)
+    await wb.eval(`(() => { window.__moves = []; const f = document.querySelector('#st-feed'); f.addEventListener('scroll', () => __moves.push([Math.round(f.scrollTop), f.scrollHeight, f.clientHeight, ST.away])); })()`);
     await say(wb, 'Second job');
     await wb.waitFor(has('#st-feed', 'Point 30 of Second job'), 25000);
     await sleep(400);
-    assert.ok(await wb.eval(`(() => { const f = document.querySelector('#st-feed'); return f.scrollHeight - f.scrollTop - f.clientHeight; })()`) < 60, 'follows the answer');
+    const at = await wb.eval(`(() => { const f = document.querySelector('#st-feed'); return { below: f.scrollHeight - f.scrollTop - f.clientHeight, top: f.scrollTop, height: f.scrollHeight, room: f.clientHeight, away: ST.away, feedTop: ST.feedTop, feedRoom: ST.feedRoom, moves: window.__moves }; })()`);
+    assert.ok(at.below < 60, `follows the answer: ${JSON.stringify(at)}`);
+
+    // Said from up there while it still works: the message waits its turn, the feed goes down all the same.
+    const below = `(() => { const f = document.querySelector('#st-feed'); return f.scrollHeight - f.scrollTop - f.clientHeight; })()`;
+    fs.rmSync(path.join(repo, '.end'));
+    await say(wb, 'Go slowly once more');
+    await wb.waitFor(`stStatus(stCurrent()) === 'work' && /once more/.test(document.querySelector('#st-feed').innerText)`, 25000);
+    await wb.eval(`document.querySelectorAll('#st-feed ol li')[9].scrollIntoView({ block: 'start' })`);
+    await wb.waitFor('ST.away === true');
+    await say(wb, 'Third job');
+    await wb.waitFor(`${below} < 60`, 5000);
+    fs.writeFileSync(path.join(repo, '.end'), '');
+    await wb.waitFor(has('#st-feed', 'Point 30 of Third job'), 25000);
+    await sleep(400);
+    assert.ok(await wb.eval(below) < 60, 'follows the answer to a message that waited');
 
     // Growing above the line being read (an earlier part comes in): it still stays.
     await wb.eval(`[...document.querySelectorAll('#st-feed ol')].pop().children[14].scrollIntoView({ block: 'start' })`);

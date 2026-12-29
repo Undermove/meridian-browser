@@ -46,7 +46,7 @@ test('a normal restart with three Workbench tabs doesn’t start in Safe Mode', 
       for (const [i, wb] of wbs.entries()) {
         // (A tab restored in the background may wait until it's shown.)
         if (!(await wb.waitFor(settled, 8000).catch(() => false))) {
-          await b.eval(`(() => { const t = [...${T}.tabs_.values()].find((x) => x.url.startsWith(${JSON.stringify(url(projects[i]))})); ${T}.handler_.activateTab(t.id); return true; })()`);
+          await b.eval(`(() => { const t = [...${T}.tabs_.values()].find((x) => x.url.startsWith(${JSON.stringify(url(projects[i]))})); ${T}.activateTab(t.id); return true; })()`);
           await wb.waitFor(settled, 20000);
         }
       }
