@@ -68,7 +68,7 @@ function stPlanHtml(t, k) {
   const foot = ask
     ? `${notes.length ? `<button type="button" class="st-btn pri" data-plan="notes">${esc(w.send(notes.length))}</button>` : ''}<button type="button" class="st-btn${notes.length ? '' : ' pri'}" data-plan="edits" title="${esc(w.startHint)}">${esc(w.start)}</button><button type="button" class="st-btn ghost" data-plan="ask">${esc(w.startAsk)}</button>`
     : `<span>${esc(state)}</span>${notes.length ? `<button type="button" class="st-btn pri" data-plan="put">${esc(w.put)}</button>` : ''}`;
-  return `<div class="st-pl"><p class="st-p-hint">${esc(w.hint)}</p>${parts}</div><div class="st-pl-foot">${foot}</div>`;
+  return `<div class="st-pl">${ask ? `<p class="st-p-hint">${esc(w.hint)}</p>` : ''}${parts}</div><div class="st-pl-foot">${foot}</div>`;
 }
 // After the panel drew it: what was being typed stays.
 function stPlanDrawn(body) {
