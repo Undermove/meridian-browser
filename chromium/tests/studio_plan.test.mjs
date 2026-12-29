@@ -144,11 +144,14 @@ test('Studio: a plan as a document, notes on it, a new version, and the start', 
     for (const s of ['Test an empty cart', 'and one item', 'Keep it short']) assert.ok(first.message.includes(s), s);
 
     // Words sent from the box alone answer the plan too, they don't wait behind it.
+    await wb.waitFor(has('.st-plan-card', 'version 2'), 10000);
     await say(wb, 'Name it sale');
     await wb.waitFor(has('#st-pbody .st-pl', 'version 3'), 15000);
     assert.ok(JSON.parse(lines(path.join(repo, '.answers'))[1]).hookSpecificOutput.decision.message.includes('Name it sale'));
 
     // ⌘↵ starts: edits go ahead without questions.
+    // (The document comes from the record, a moment before the question itself.)
+    await wb.waitFor(has('.st-plan-card', 'version 3'), 10000);
     await key(wb, 'Enter', 'Enter', 13, process.platform === 'darwin' ? 4 : 2);
     await wb.waitFor(has('#st-feed', 'Built it, version 3.'), 15000);
     const last = JSON.parse(lines(path.join(repo, '.answers'))[2]).hookSpecificOutput.decision;

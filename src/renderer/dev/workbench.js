@@ -1652,6 +1652,8 @@ function termTheme() {
   return {
     background: d ? '#1f1f24' : '#ffffff',
     foreground: d ? '#ececf1' : '#1d1d22',
+    // (Its default is the text's colour: a white line along the scrollbar in the dark theme.)
+    overviewRulerBorder: d ? '#1f1f24' : '#ffffff',
     cursor: cssVar('--space') || '#8a8fe0',
     cursorAccent: d ? '#1f1f24' : '#ffffff',
     selectionBackground: (cssVar('--space') || '#8a8fe0') + '55',
