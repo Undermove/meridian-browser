@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { nextRun, due } = require('../../src/renderer/dev/studio-auto.js');
+const { nextRun, due, fromAnswer } = require('../../src/renderer/dev/studio-auto.js');
 const at = (...a) => new Date(...a).getTime();
 
 test('an automation runs next at its own time', () => {
@@ -22,4 +22,10 @@ test('what is no schedule never runs, and a missed time is one run', () => {
   assert.equal(nextRun({ every: 'never', at: '09:00' }, 0), 0);
   const list = [{ id: 'a', on: true, next: 10 }, { id: 'b', on: false, next: 10 }, { id: 'c', on: true, next: 0 }, { id: 'd', on: true, next: 99 }];
   assert.deepEqual(due(list, 50).map((a) => a.id), ['a']);
+});
+
+test('an automation said in words: only what makes sense is taken', () => {
+  assert.deepEqual(fromAnswer('```json\n{"name":"Утро","prompt":"Расскажи, что изменилось","every":"day","at":"9:00"}\n```'), { name: 'Утро', prompt: 'Расскажи, что изменилось', every: 'day', at: '09:00' });
+  assert.deepEqual(fromAnswer('{"name":"X","prompt":"Check","every":"minutes","minutes":1,"at":"99:00","day":9}'), { name: 'X', prompt: 'Check', every: 'minutes' });
+  for (const bad of ['', 'sorry', '{}', '{"prompt":"x","every":"yearly"}', '{"prompt":"","every":"day"}']) assert.equal(fromAnswer(bad), null);
 });

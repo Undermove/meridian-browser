@@ -15,10 +15,19 @@ const args = process.argv.slice(2), cwd = process.cwd();
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 if (args.includes('--version')) { console.log('2.1.358 (Claude Code)'); process.exit(0); }
 if (args.includes('--help')) { console.log('--no-session-persistence --include-partial-messages'); process.exit(0); }
+if (args[0] === 'plugin') {
+  const home = process.env.HOME, state = path.join(home, 'plugins.json');
+  const on = fs.existsSync(state) ? JSON.parse(fs.readFileSync(state, 'utf8')) : { 'lint@official': true };
+  fs.appendFileSync(path.join(home, 'plugin-calls'), args.join(' ') + '\n');
+  if (args[1] === 'list') out({ installed: Object.entries(on).map(([id, enabled]) => ({ id, version: '1.0.0', scope: 'user', enabled })), available: [{ pluginId: 'lint@official', name: 'lint', description: 'Finds slips', marketplaceName: 'official' }, { pluginId: 'maps@official', name: 'maps', description: 'Draws maps', marketplaceName: 'official' }, { pluginId: 'odd@other', name: 'odd', description: 'Wants a command', marketplaceName: 'other' }] });
+  else if (args[2].startsWith('odd')) { process.stderr.write('This plugin runs a command: confirm it'); process.exit(1); }
+  else { if (args[1] === 'uninstall') delete on[args[2]]; else on[args[2]] = args[1] !== 'disable'; fs.writeFileSync(state, JSON.stringify(on)); }
+  process.exit(0);
+}
 if (args.includes('-p')) {
   let q = ''; process.stdin.on('data', (d) => { q += d; }); process.stdin.on('end', () => {
     fs.appendFileSync(path.join(process.env.HOME, 'asides.jsonl'), JSON.stringify({ args, q }) + '\n');
-    const text = 'It is about the **cart**.';
+    const text = q.includes('every Friday') ? '{"name":"Friday notes","prompt":"Write the week up","every":"week","day":5,"at":"17:30"}' : 'It is about the **cart**.';
     out({ type: 'system', subtype: 'init', session_id: 'side' });
     out({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } });
     out({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: 'side' });
@@ -95,7 +104,7 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
   const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd: repo, stdio: 'ignore' });
   git('init', '-q'); git('add', '-A', '-f'); git('commit', '-qm', 'start');
   const bin = path.join(home, 'bin'); fs.mkdirSync(bin);
-  standIn(bin, 'claude', FAKE_CLAUDE.replace("process.env.HOME", JSON.stringify(home)));
+  standIn(bin, 'claude', FAKE_CLAUDE.replaceAll('process.env.HOME', JSON.stringify(home)));
   realGit(bin);
   const profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-')));
   const b = await launch(['about:blank'], { profile, args: [`--meridian-test-studio-home=${path.join(profile, 'Meridian Studio')}`, `--meridian-test-project=${repo}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify', `--meridian-test-home=${home}`, `--meridian-accounts-home=${home}`, '--lang=en-US'] });
@@ -130,7 +139,7 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
 
     // An automation: made, run now in a chat of its own, its run kept; the person's chat stays.
     await click(wb, '[data-au="add"]');
-    await wb.waitFor(`document.activeElement?.name === 'name'`, 5000);
+    await wb.waitFor(`document.activeElement?.name === 'name'`, 15000);
     await type(wb, 'Morning');
     await click(wb, '[name="prompt"]');
     await type(wb, 'Summarise yesterday');
@@ -150,6 +159,14 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
     assert.deepEqual(lines(path.join(repo, '.prompts')), ['First job', 'Summarise yesterday', 'Summarise yesterday']);
     assert.equal(await wb.eval(`new Set(JSON.parse(localStorage.getItem('wb.studioAutomations'))[0].runs.map((r) => r.session)).size`), 1);
     assert.ok(await wb.eval(`JSON.parse(localStorage.getItem('wb.studioAutomations'))[0].next > Date.now()`));
+    // Said in words: the form comes filled in, nothing is saved before the person does.
+    await click(wb, '[data-au-say] input');
+    await type(wb, 'every Friday evening write the week up');
+    await click(wb, '[data-au-say] .st-btn');
+    await wb.waitFor(`document.querySelector('[data-au-form] [name="name"]')?.value === 'Friday notes'`, 30000);
+    assert.deepEqual(await wb.eval(`(() => { const f = document.querySelector('[data-au-form]'); return [f.every.value, f.day.value, f.at.value, f.prompt.value]; })()`), ['week', '5', '17:30', 'Write the week up']);
+    assert.equal(await wb.eval(`JSON.parse(localStorage.getItem('wb.studioAutomations')).length`), 1);
+    await click(wb, '[data-au-form] [data-au="cancel"]');
     await click(wb, '[data-au="close"]');
     await wb.waitFor(`!document.querySelector('#st-autos')`, 5000);
 
@@ -161,7 +178,7 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
     await key(wb, 'Enter', 'Enter', 13);
     await wb.waitFor(has('#st-pbody', 'It is about the cart.'), 30000);
     await shot(wb, 'aside');
-    const [asked] = lines(path.join(home, 'asides.jsonl'));
+    const asked = lines(path.join(home, 'asides.jsonl')).at(-1);
     for (const s of ['First job', 'What is it about?']) assert.ok(asked.q.includes(s), s);
     assert.equal(asked.args[asked.args.indexOf('--tools') + 1], '');
     assert.equal(lines(path.join(repo, '.prompts')).length, 3);
@@ -207,6 +224,24 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
     await click(wb, '[data-pref="send"][data-v="mod"]');
     await wb.waitFor(`document.querySelector('.st-ps-project h3')`, 10000);
     await shot(wb, 'settings');
+    // Plugins: found, asked about, installed, switched off; one that wants a command run isn't.
+    await click(wb, '[data-plugins]');
+    await wb.waitFor(has('#st-plugins', 'Draws maps'), 30000);
+    await type(wb, 'map');
+    await wb.waitFor(`document.querySelectorAll('.st-pg-row').length === 1`, 5000);
+    await shot(wb, 'plugins');
+    await click(wb, '[data-pg="install"][data-id="maps@official"]');
+    await wb.waitFor(`[...document.querySelectorAll('button')].some((x) => x.offsetWidth && x.closest('.modal, dialog, .overlay, #modal') && x.innerText === 'Install')`, 5000);
+    assert.equal(lines(path.join(home, 'plugins.json')).length, 0, 'asked first');
+    await wb.eval(`[...document.querySelectorAll('button')].find((x) => x.offsetWidth && x.closest('.modal, dialog, .overlay, #modal') && x.innerText === 'Install').click()`);
+    await click(wb, '[data-pg="disable"][data-id="maps@official"]');
+    await wb.waitFor(`document.querySelector('[data-pg="enable"][data-id="maps@official"]')`, 20000);
+    assert.ok(!fs.readFileSync(path.join(home, 'plugin-calls'), 'utf8').includes('--yes'));
+    await wb.waitFor(`typeof wb.studioPlugins === 'function'`);
+    assert.match(await wb.eval(`wb.studioPlugins('install', '--yes').then(() => 'ran', (e) => e.message)`), /Not a plugin/);
+    assert.match(await wb.eval(`wb.studioPlugins('install', 'odd@other').then(() => 'ran', (e) => e.message)`), /runs a command/);
+    assert.equal(await wb.eval(`wb.studioAwake(true).then(() => wb.studioAwake(false))`), true);
+    await click(wb, '[data-pg="back"]');
     await key(wb, 'Escape', 'Escape', 27);
     await wb.waitFor(`!document.querySelector('#st-prefs')`, 5000);
     const before = lines(path.join(repo, '.prompts')).length;
@@ -217,6 +252,26 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
     assert.equal(lines(path.join(repo, '.prompts')).length, before);
     await key(wb, 'Enter', 'Enter', 13, MOD);
     await wb.waitFor(has('#st-feed', 'Did: By the other key'), 15000);
+
+    // ⌘F: the browser's search gets the whole conversation, the agent's steps unfolded.
+    const steps = `document.querySelectorAll('#st-feed details:not([open]), #st-feed [aria-expanded="false"]').length`;
+    const folded = await wb.eval(steps);
+    await key(wb, 'f', 'KeyF', 70, MOD);
+    await wb.waitFor(`stTask(stCurrent()).findAll === true && stTask(stCurrent()).shownTurns === Infinity && ${steps} < ${folded || 1}`, 5000);
+
+    // A past chat deleted: asked first, its record in the Trash, not in the list any more.
+    const slug = repo.replace(/[^a-zA-Z0-9]/g, '-');
+    const past = path.join(home, '.claude', 'projects', slug); fs.mkdirSync(past, { recursive: true });
+    fs.writeFileSync(path.join(past, 'old-chat-zz.jsonl'), JSON.stringify({ type: 'user', message: { role: 'user', content: 'An old one' }, sessionId: 'old-chat-zz' }) + '\n');
+    await click(wb, '#st-past');
+    await wb.waitFor(has('#st-past-menu', 'An old one'), 10000);
+    await wb.eval(`document.querySelector('[data-pastdel="old-chat-zz"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+    await wb.waitFor(`[...document.querySelectorAll('button')].some((x) => x.offsetWidth && x.innerText === 'Delete' && x.closest('.modal, dialog, .overlay, #modal'))`, 5000);
+    assert.ok(fs.existsSync(path.join(past, 'old-chat-zz.jsonl')));
+    await wb.eval(`[...document.querySelectorAll('button')].find((x) => x.offsetWidth && x.innerText === 'Delete' && x.closest('.modal, dialog, .overlay, #modal')).click()`);
+    for (let i = 0; i < 100 && fs.existsSync(path.join(past, 'old-chat-zz.jsonl')); i++) await sleep(100);
+    assert.equal(fs.existsSync(path.join(past, 'old-chat-zz.jsonl')), false);
+    fs.rmSync(path.join(os.homedir(), '.Trash', 'old-chat-zz.jsonl'), { force: true });
   } catch (e) {
     // What was on screen when it stopped.
     const wb = await b.page('chrome://workbench').catch(() => null);

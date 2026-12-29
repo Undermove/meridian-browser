@@ -774,7 +774,7 @@ async function stPastMenu(on) {
   menu.setAttribute('role', 'menu');
   menu.setAttribute('aria-label', w.pastTasks);
   menu.innerHTML = list.length
-    ? list.map((e) => `<button role="menuitem" data-past="${esc(e.id)}" title="${esc(w.pastOpen)}">${icon('history', 13)}<span><b>${esc(e.name || w.taskFallback)}</b>${e.at ? `<small>${esc(stAgo(e.at))}</small>` : ''}</span></button>`).join('')
+    ? list.map((e) => `<button role="menuitem" data-past="${esc(e.id)}" title="${esc(w.pastOpen)}">${icon('history', 13)}<span><b>${esc(e.name || w.taskFallback)}</b>${e.at ? `<small>${esc(stAgo(e.at))}</small>` : ''}</span><i class="st-past-del" data-pastdel="${esc(e.id)}" title="${esc(stsw().del)}">${icon('trash', 12)}</i></button>`).join('')
     : `<div class="st-past-none">${esc(w.pastNone)}</div>`;
   ST.el.appendChild(menu);
   const b = btn.getBoundingClientRect();
@@ -784,6 +784,7 @@ async function stPastMenu(on) {
   menu.addEventListener('click', (e) => {
     const id = e.target.closest('[data-past]')?.dataset.past;
     stPastMenu(false);
+    if (e.target.closest('[data-pastdel]')) { const gone = list.find((x) => x.id === id); if (gone) stPastDelete(gone); return; }
     const pick = list.find((x) => x.id === id);
     if (pick) stPastOpen(pick);
   });

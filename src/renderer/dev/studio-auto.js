@@ -7,7 +7,7 @@
  * its own: it asks as any chat does, unless the person picked a freer mode for it here.
  * The times (nextRun) are pure: node tests require this file.
  */
-/* global ST, S, $, esc, icon, toast, launch, activateTerm, basename, stTerms, stTask, stStatus, stType, stSession, stRender, stOpenChat, stWhenReady, stTrustAsked, stEnsureDelivered, stSetMode, stIsClaude, stAgentForNew, stPastList, stPastOpen, stShow, reposOpen, StudioAgents, syncTermMeta, confirmBox */
+/* global ST, S, $, esc, icon, toast, launch, activateTerm, basename, stTerms, stTask, stStatus, stType, stSession, stRender, stOpenChat, stWhenReady, stTrustAsked, stEnsureDelivered, stSetMode, stIsClaude, stAgentForNew, stPastList, stPastOpen, stShow, reposOpen, StudioAgents, syncTermMeta, confirmBox, wb */
 (function (root) {
   'use strict';
   const EVERY = ['hour', 'day', 'weekdays', 'week', 'minutes'];
@@ -31,23 +31,35 @@
   }
   // What is due now. (A computer asleep for a week owes one run, not seven.)
   const due = (list, now) => list.filter((a) => a.on && a.next && a.next <= now);
-  const api = { nextRun, due, EVERY };
+  // An AI's answer to «every morning at 9…» as an automation's fields; null when it isn't one.
+  function fromAnswer(text) {
+    let v;
+    try { v = JSON.parse(String(text).slice(String(text).indexOf('{'), String(text).lastIndexOf('}') + 1)); } catch { return null; }
+    if (!v || typeof v.prompt !== 'string' || !v.prompt.trim() || !EVERY.includes(v.every)) return null;
+    const out = { name: String(v.name || v.prompt).trim().slice(0, 80), prompt: v.prompt.trim().slice(0, 8000), every: v.every };
+    const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(v.at || '');
+    if (m) out.at = `${m[1].padStart(2, '0')}:${m[2]}`;
+    if (Number.isInteger(v.day) && v.day >= 0 && v.day <= 6) out.day = v.day;
+    if (Number(v.minutes) >= 5 && Number(v.minutes) <= 10080) out.minutes = Math.round(Number(v.minutes));
+    return out;
+  }
+  const api = { nextRun, due, fromAnswer, EVERY };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.StudioAuto = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 
 const SAU_WORDS = {
   ru: {
-    title: 'Автоматизации', lead: 'Сообщение, которое агент получает по расписанию: например, каждое утро коротко рассказать, что изменилось за вчера.', add: 'Новая автоматизация', back: 'К чатам', name: 'Название', what: 'Что делать при каждом запуске', whatPh: 'Например: посмотри вчерашние коммиты и коротко расскажи, что изменилось', repo: 'Репозиторий', when: 'Когда',
+    title: 'Автоматизации', lead: 'Сообщение, которое агент получает по расписанию: например, каждое утро коротко рассказать, что изменилось за вчера.', words: 'Или опиши словами: каждое утро в 9 рассказывай, что изменилось', make: 'Составить', making: 'Составляю…', unclear: 'Не получилось составить, заполни форму', add: 'Новая автоматизация', back: 'К чатам', name: 'Название', what: 'Что делать при каждом запуске', whatPh: 'Например: посмотри вчерашние коммиты и коротко расскажи, что изменилось', repo: 'Репозиторий', when: 'Когда',
     every: { hour: 'Каждый час', day: 'Каждый день', weekdays: 'По будням', week: 'Раз в неделю', minutes: 'Каждые N минут' }, days: ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'], at: 'в', min: 'мин', chat: 'Чат', same: 'Один и тот же чат', fresh: 'Каждый раз новый чат', mode: 'Права', modes: { ask: 'Спрашивать обо всём', edits: 'Правки в файлах без вопросов', plan: 'Только план, без правок' },
     save: 'Сохранить', cancel: 'Отмена', edit: 'Изменить', del: 'Удалить', delAsk: (n) => `Удалить «${n}»?`, delText: 'Чаты прошлых запусков останутся.', delOk: 'Удалить', run: 'Запустить сейчас', next: (s) => `Следующий запуск: ${s}`, off: 'Выключена', runs: 'Запуски', noRuns: 'Ещё не запускалась', note: 'Работают, пока открыт Workbench. Пропущенный запуск выполнится один раз, когда ты его откроешь.', on: 'Включена', started: (n) => `Автоматизация «${n}» запущена`, failed: (n) => `Автоматизация «${n}» не запустилась`, st: { ok: 'запущена', late: 'запущена с опозданием', failed: 'не запустилась', busy: 'пропущена: чат ещё работал' },
   },
   en: {
-    title: 'Automations', lead: 'A message an agent gets on a schedule: a short summary of yesterday’s changes every morning, for example.', add: 'New automation', back: 'Back to chats', name: 'Name', what: 'What to do on each run', whatPh: 'For example: look at yesterday’s commits and say briefly what changed', repo: 'Repository', when: 'When',
+    title: 'Automations', lead: 'A message an agent gets on a schedule: a short summary of yesterday’s changes every morning, for example.', words: 'Or say it: every morning at 9 tell me what changed', make: 'Set it up', making: 'Setting it up…', unclear: 'That didn’t work, fill in the form', add: 'New automation', back: 'Back to chats', name: 'Name', what: 'What to do on each run', whatPh: 'For example: look at yesterday’s commits and say briefly what changed', repo: 'Repository', when: 'When',
     every: { hour: 'Every hour', day: 'Every day', weekdays: 'On weekdays', week: 'Every week', minutes: 'Every N minutes' }, days: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], at: 'at', min: 'min', chat: 'Chat', same: 'The same chat each time', fresh: 'A new chat each time', mode: 'Permissions', modes: { ask: 'Ask about everything', edits: 'Edit files without questions', plan: 'Plan only, no edits' },
     save: 'Save', cancel: 'Cancel', edit: 'Edit', del: 'Delete', delAsk: (n) => `Delete “${n}”?`, delText: 'The chats of its past runs stay.', delOk: 'Delete', run: 'Run now', next: (s) => `Next run: ${s}`, off: 'Off', runs: 'Runs', noRuns: 'Hasn’t run yet', note: 'They run while a Workbench is open. A missed run happens once, when you open it.', on: 'On', started: (n) => `Automation “${n}” started`, failed: (n) => `Automation “${n}” didn’t start`, st: { ok: 'started', late: 'started late', failed: 'didn’t start', busy: 'skipped: the chat was still working' },
   },
   ko: {
-    title: '자동화', lead: '에이전트가 예약된 시간에 받는 메시지입니다. 예: 매일 아침 어제의 변경 사항 요약.', add: '새 자동화', back: '채팅으로', name: '이름', what: '실행할 때마다 할 일', whatPh: '예: 어제 커밋을 보고 무엇이 바뀌었는지 간단히 알려 줘', repo: '저장소', when: '시간',
+    title: '자동화', lead: '에이전트가 예약된 시간에 받는 메시지입니다. 예: 매일 아침 어제의 변경 사항 요약.', words: '또는 말로 설명하세요: 매일 아침 9시에 변경 사항 알려 줘', make: '만들기', making: '만드는 중…', unclear: '만들지 못했습니다. 양식을 채워 주세요', add: '새 자동화', back: '채팅으로', name: '이름', what: '실행할 때마다 할 일', whatPh: '예: 어제 커밋을 보고 무엇이 바뀌었는지 간단히 알려 줘', repo: '저장소', when: '시간',
     every: { hour: '매시간', day: '매일', weekdays: '평일', week: '매주', minutes: 'N분마다' }, days: ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'], at: '', min: '분', chat: '채팅', same: '매번 같은 채팅', fresh: '매번 새 채팅', mode: '권한', modes: { ask: '모두 묻기', edits: '묻지 않고 파일 수정', plan: '계획만, 수정 없음' },
     save: '저장', cancel: '취소', edit: '수정', del: '삭제', delAsk: (n) => `‘${n}’을(를) 삭제할까요?`, delText: '이전 실행의 채팅은 유지됩니다.', delOk: '삭제', run: '지금 실행', next: (s) => `다음 실행: ${s}`, off: '꺼짐', runs: '실행 기록', noRuns: '아직 실행되지 않았습니다', note: '워크벤치가 열려 있는 동안 실행됩니다. 놓친 실행은 워크벤치를 열 때 한 번 실행됩니다.', on: '켜짐', started: (n) => `자동화 ‘${n}’을(를) 시작했습니다`, failed: (n) => `자동화 ‘${n}’을(를) 시작하지 못했습니다`, st: { ok: '시작됨', late: '늦게 시작됨', failed: '시작하지 못함', busy: '건너뜀: 채팅이 아직 작업 중' },
   },
@@ -55,7 +67,7 @@ const SAU_WORDS = {
 if (typeof window !== 'undefined' && typeof window.workbench !== 'undefined') (() => {
   const w = () => SAU_WORDS[ST.lang] || SAU_WORDS.en;
   const KEY = 'wb.studioAutomations', LATE = 5 * 60000;
-  const A = { form: null, el: null, touched: 0, running: false };
+  const A = { form: null, el: null, touched: 0, running: false, words: '', making: false };
   const load = () => { try { const l = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(l) ? l.filter((a) => a && a.id && a.prompt) : []; } catch { return []; } };
   const store = (list) => { try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 100))); } catch {} };
   // (Read again right before writing: another Workbench tab may have changed the list.)
@@ -157,9 +169,22 @@ if (typeof window !== 'undefined' && typeof window.workbench !== 'undefined') ((
   function draw() {
     if (!A.el) return;
     const x = w(), list = load();
-    const body = A.form ? formHtml(A.form) : `<p class="st-au-lead">${esc(x.lead)}</p><button type="button" class="st-btn pri" data-au="add">${icon('plus', 13)}<span>${esc(x.add)}</span></button>${list.map(cardHtml).join('')}<p class="st-au-lead">${esc(x.note)}</p>`;
+    const body = A.form ? formHtml(A.form) : `<p class="st-au-lead">${esc(x.lead)}</p><button type="button" class="st-btn pri" data-au="add">${icon('plus', 13)}<span>${esc(x.add)}</span></button><form class="st-au-say" data-au-say><input name="words" maxlength="2000" placeholder="${esc(x.words)}" aria-label="${esc(x.words)}" value="${esc(A.words)}"${A.making ? ' disabled' : ''}><button class="st-btn"${A.making ? ' disabled' : ''}>${esc(A.making ? x.making : x.make)}</button></form>${list.map(cardHtml).join('')}<p class="st-au-lead">${esc(x.note)}</p>`;
     A.el.innerHTML = `<div class="st-au-page"><button type="button" class="st-link-btn" data-au="${A.form ? 'cancel' : 'close'}">${icon('arrowLeft', 13)} ${esc(A.form ? x.title : x.back)}</button><h2>${esc(A.form ? (A.form.id ? x.edit : x.add) : x.title)}</h2>${body}</div>`;
     if (A.form) { fit(); A.el.querySelector(A.form.name ? '[name="prompt"]' : '[name="name"]').focus({ preventScroll: true }); }
+  }
+  // «Every morning at 9…» → the form, filled in: saved only by the person.
+  async function say(words) {
+    if (!words.trim() || A.making) return;
+    A.words = words; A.making = true; draw();
+    const empty = { id: '', name: '', prompt: words.trim(), root: S.project?.root, every: 'day', at: '09:00', day: 1, minutes: 60, same: true, mode: 'ask' };
+    let got = null;
+    try { got = StudioAuto.fromAnswer(await wb.studioSchedule(words.trim())); } catch {}
+    A.making = false;
+    if (!A.el) return;
+    if (!got) toast(w().unclear); else A.words = '';
+    A.form = { ...empty, ...got };
+    draw();
   }
   // The fields its schedule has.
   function fit() {
@@ -206,7 +231,8 @@ if (typeof window !== 'undefined' && typeof window.workbench !== 'undefined') ((
     el.setAttribute('aria-label', w().title);
     el.addEventListener('click', (e) => { const b = e.target.closest('[data-au]'); if (b) act(b); });
     el.addEventListener('change', (e) => { if (e.target.name === 'every') fit(); });
-    el.addEventListener('submit', (e) => { e.preventDefault(); save(e.target); });
+    el.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.matches('[data-au-say]')) say(e.target.words.value); else save(e.target); });
+    el.addEventListener('input', (e) => { if (e.target.name === 'words') A.words = e.target.value; });
     el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); if (A.form) { A.form = null; draw(); } else window.stAutoClose(); } });
     A.el = el;
     $('.st-body', ST.el).appendChild(el);

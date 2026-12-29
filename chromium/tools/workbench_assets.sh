@@ -23,7 +23,7 @@ fi
 
 rm -rf "$dest.tmp"
 mkdir -p "$dest.tmp/vendor"
-for f in workbench.html workbench.js workbench-pro.js workbench.css secret-detect.js mission-chip.js context-insights.js source-control.js terminal-extras.js session-status.js chat-repos.js chats.js chat-actions.js chat-changes.js line-comments.js chat-jump.js chat-unread.js chat-reopen.js chat-prompts.js chat-resume.js chat-copy.js pr-view.js health.js agent-permissions.js limit-resume.js chats.css studio.js studio-site.js studio-words.js studio-transcript.js studio-agents.js studio-haptics.js studio-list.js studio-panel.js studio-files.js studio-plan.js studio-model.js studio-mention.js studio-answer.js studio-find.js studio-overview.js studio-aside.js studio-term.js studio-auto.js studio-prefs.js studio-intro.js studio.css studio-view.css studio-plan.css studio-intro.css; do
+for f in workbench.html workbench.js workbench-pro.js workbench.css secret-detect.js mission-chip.js context-insights.js source-control.js terminal-extras.js session-status.js chat-repos.js chats.js chat-actions.js chat-changes.js line-comments.js chat-jump.js chat-unread.js chat-reopen.js chat-prompts.js chat-resume.js chat-copy.js pr-view.js health.js agent-permissions.js limit-resume.js chats.css studio.js studio-site.js studio-words.js studio-transcript.js studio-agents.js studio-haptics.js studio-list.js studio-panel.js studio-files.js studio-plan.js studio-model.js studio-mention.js studio-answer.js studio-find.js studio-overview.js studio-aside.js studio-term.js studio-auto.js studio-prefs.js studio-plugins.js studio-intro.js studio.css studio-view.css studio-plan.css studio-intro.css; do
   cp "$repo/src/renderer/dev/$f" "$dest.tmp/$f"
 done
 cp "$repo/src/renderer/icons.js" "$dest.tmp/icons.js"

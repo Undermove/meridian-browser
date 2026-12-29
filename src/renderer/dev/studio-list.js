@@ -111,6 +111,7 @@ async function stOpenChat(id) {
   const was = ST.current;
   stAutoClose();
   stPrefsClose();
+  stPluginsClose();
   ST.current = id;
   ST.chosen = true;
   ST.preview = null;
@@ -130,6 +131,7 @@ async function stOpenChat(id) {
 
 // A new chat, in a repository when it's named.
 async function stNewChat(root = '') {
+  stPluginsClose();
   stAutoClose();
   stPrefsClose();
   ST.current = '';
@@ -162,8 +164,8 @@ function stListBuild(el) {
     try { localStorage.setItem('wb.studioGroup', STL.by); } catch {}
     stRender();
   });
-  $('#st-auto', el).addEventListener('click', () => { stPrefsClose(); stAutoOpen(); });
-  $('#st-prefs-btn', el).addEventListener('click', () => { stAutoClose(); stPrefsOpen(); });
+  $('#st-auto', el).addEventListener('click', () => { stPrefsClose(); stPluginsClose(); stAutoOpen(); });
+  $('#st-prefs-btn', el).addEventListener('click', () => { stAutoClose(); stPluginsClose(); stPrefsOpen(); });
   $('#st-add', el).addEventListener('click', (e) => projectMenu(e.currentTarget));
 }
 // The list's own buttons; true when it was one of them.

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Tue, 29 Dec 2026 13:13:31 +0400
-Subject: [PATCH 618/619] Meridian: an agent's tab draws in the background
+Subject: [PATCH 618/620] Meridian: an agent's tab draws in the background
  after it was on the screen
 
 The owner, 29.12 (YouTube Studio through the MCP): in a tab that was on

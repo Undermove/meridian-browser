@@ -3,7 +3,7 @@
  * the sites it opened; each opens where it is shown. And ⇧⌘P (Ctrl+Shift+P): every command of Studio by
  * its name, with its keys.
  */
-/* global ST, STP, STJ, STW, S, SCM, COPY, IS_MAC, wb, $, esc, icon, basename, stTask, stCurrent, stTerms, stStatus, stRender, stPanel, stPanelWide, stNewChat, stjOpen, stjClose, stPin, stPinned, stMarkUnread, stChatText, stTitle, stFork, stCanFork, stPromptStep, stShow, stTitleEdit, stInterrupt, stSetMode, stIsClaude, stCodeFiles, stEditsOf, stShownPath, stqw, stfGo, stfFindOpen, toast, stjw, projectMenu, staw, stAsideOpen, stAutoName, stAutoOpen, stsw, stPrefsOpen, stCanAside, StudioTranscript */
+/* global ST, STP, STJ, STW, S, SCM, COPY, IS_MAC, wb, $, esc, icon, basename, stTask, stCurrent, stTerms, stStatus, stRender, stPanel, stPanelWide, stNewChat, stjOpen, stjClose, stPin, stPinned, stMarkUnread, stChatText, stTitle, stFork, stCanFork, stPromptStep, stShow, stTitleEdit, stInterrupt, stSetMode, stIsClaude, stCodeFiles, stEditsOf, stShownPath, stqw, stfGo, stfFindOpen, toast, stjw, projectMenu, staw, stAsideOpen, stAutoName, stAutoOpen, stsw, stPrefsOpen, stgw, stPluginsOpen, stCanAside, StudioTranscript */
 const STO_WORDS = {
   ru: {
     empty: 'Здесь появятся план, задачи, правки и файлы этого чата.', tasks: 'Задачи', plan: 'План', wait: 'ждёт ответа', helpers: 'Помощники', busy: 'работает', done: 'готово', changes: 'Правки', files: (n) => `Изменено файлов: ${n}`, docs: 'Документы и картинки', sites: 'Сайты',
@@ -67,6 +67,7 @@ function stCommands() {
   add(w.studio, c.model, () => $('[data-llm-open], [data-who-open]', ST.el)?.click());
   add(w.studio, stAutoName(), () => stAutoOpen());
   add(w.studio, stsw().title, () => stPrefsOpen());
+  add(w.studio, stgw().title, () => stPluginsOpen());
   add(w.studio, c.wb, () => stShow('workbench'));
   if (t && k) {
     if (stStatus(t) === 'work') add(w.chat, c.stop, () => stInterrupt(t));

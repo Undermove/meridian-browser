@@ -308,6 +308,10 @@
     // `mode` "tail" (a long session opens at its end) or "before" (the page before `offset`).
     studioTranscript: (id, offset, mode) => invoke('studioTranscript', str(id), Math.max(0, Number(offset) || 0), mode === 'tail' || mode === 'before' ? mode : ''),
     studioAnswer: (askId, choice) => invoke('studioAnswer', str(askId), ['allow', 'deny', 'session'].includes(choice) || /^(answers:\{|plan:(edits$|ask$|notes:))/.test(String(choice)) ? String(choice).slice(0, 7000) : 'deny'),
+    studioSchedule: (words) => invoke('studioSchedule', str(words)),
+    studioPlugins: (op, id) => invoke('studioPlugins', str(op), str(id)),
+    studioAwake: (on) => invoke('studioAwake', !!on),
+    studioForget: (id) => invoke('studioForget', str(id)),
     studioAside: (termId, question, chat) => invoke('studioAside', str(termId), str(question), str(chat)),
     studioBoost: (op, host, ...rest) => invoke('studioBoost', str(op), str(host), ...JSON.parse(JSON.stringify(rest.slice(0, 2)))),
 

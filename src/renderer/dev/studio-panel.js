@@ -397,7 +397,7 @@ function stWorkHtml(k, turn, ti, parts, running) {
   let cut = parts.length;
   if (!running) while (cut > 0 && parts[cut - 1].text) cut--;
   const key = `${ti}${running ? 'r' : ''}`;
-  const open = k.folds?.has(key) ? k.folds.get(key) : running || STS.steps === 'show';
+  const open = k.folds?.has(key) ? k.folds.get(key) : running || k.findAll || STS.steps === 'show';
   const steps = turn.items.filter((x) => x.type === 'steps').flatMap((x) => x.steps).filter((s) => s.tool !== 'TodoWrite');
   const end = Math.max(0, ...turn.items.map((x) => x.at || 0), ...steps.map((s) => s.endedAt || 0));
   const secs = turn.at && end > turn.at ? Math.max(1, Math.round((end - turn.at) / 1000)) : 0;
