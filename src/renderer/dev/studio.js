@@ -1716,7 +1716,7 @@ async function stSubmit() {
   // A question waits: answered first (the message stays in the box), never silently queued behind it.
   const asked = stCurrent();
   // Words sent while a plan waits are an answer to it.
-  if (text && !noted && !ST.attach.length && stPlanAsk(asked)) { stPlanAnswer('notes'); return; }
+  if (text && !noted && !ST.attach?.length && stPlanAsk(asked)) { stPlanAnswer('notes'); return; }
   if ((text || noted) && asked && !asked.exited && stStatus(asked) === 'needs') {
     stTask(asked).answerFirst = Date.now();
     toast(STW().cc.answerFirst);

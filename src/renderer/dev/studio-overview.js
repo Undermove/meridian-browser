@@ -76,12 +76,12 @@ function stCommands() {
     if (k.model.turns.length) add(w.chat, c.copy, () => navigator.clipboard.writeText(stChatText(k, stTitle(t))).then(() => toast(stjw().copied), () => {}));
     if (stCanFork(t)) add(w.chat, c.fork, () => stFork(t));
     if (stIsClaude(t) && !t.exited && stStatus(t) === 'idle') for (const [m, name] of [['ask', c.mAsk], ['edits', c.mEdits], ['plan', c.mPlan]]) add(w.chat, name, () => stSetMode(t, m));
+    if (stCanAside(t)) add(w.chat, staw().ph.replace('…', ''), () => stAsideOpen());
     if (k.model.turns.length) {
       add(w.move, c.prev, () => stPromptStep(-1), stKeys('⌥⌘↑', 'Ctrl+Alt+↑'));
       add(w.move, c.next, () => stPromptStep(1), stKeys('⌥⌘↓', 'Ctrl+Alt+↓'));
     }
   }
-  if (stCanAside(t)) add(w.chat, staw().ph.replace('…', ''), () => stAsideOpen());
   add(w.move, c.file, () => stfFindOpen(), stKeys('⌘P', 'Ctrl+P'));
   for (const b of document.querySelectorAll('.st-ptabs [data-ptab]')) if (!b.hidden || b.dataset.ptab === 'side') add(w.panel, b.textContent, () => stPanel(b.dataset.ptab));
   if (STP.tab) {

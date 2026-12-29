@@ -98,7 +98,7 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
   standIn(bin, 'claude', FAKE_CLAUDE.replace("process.env.HOME", JSON.stringify(home)));
   realGit(bin);
   const profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-')));
-  const b = await launch(['about:blank'], { profile, args: [`--meridian-test-studio-home=${path.join(profile, 'Meridian Studio')}`, `--meridian-test-project=${repo}`, `--meridian-agents-path=${bin}`, '--meridian-no-notifications'] });
+  const b = await launch(['about:blank'], { profile, args: [`--meridian-test-studio-home=${path.join(profile, 'Meridian Studio')}`, `--meridian-test-project=${repo}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify', `--meridian-test-home=${home}`, `--meridian-accounts-home=${home}`, '--lang=en-US'] });
   try {
     await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000);
     await b.eval('app.$.tabstrip.runCommand(16, 0)');
@@ -108,6 +108,7 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
     await click(wb, '#open-folder');
     await wb.waitFor(`S.project?.root === ${JSON.stringify(repo)}`, 15000);
     await click(wb, '#st-switch-dock [data-view="studio"]');
+    await wb.waitFor(has('.st-hello h2', 'shop'), 15000);
     await say(wb, 'First job');
     await wb.waitFor(has('#st-feed', 'Did: First job'), 25000);
     const first = await wb.eval('ST.current');
@@ -216,6 +217,12 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
     assert.equal(lines(path.join(repo, '.prompts')).length, before);
     await key(wb, 'Enter', 'Enter', 13, MOD);
     await wb.waitFor(has('#st-feed', 'Did: By the other key'), 15000);
+  } catch (e) {
+    // What was on screen when it stopped.
+    const wb = await b.page('chrome://workbench').catch(() => null);
+    const seen = await wb?.eval(`JSON.stringify({ input: document.querySelector('#st-input')?.value, sending: ST.sending, asked: document.querySelector('dialog[open], .modal, .sheet')?.innerText, feed: document.querySelector('#st-feed')?.innerText, panel: document.querySelector('#st-pbody')?.innerText, toasts: [...document.querySelectorAll('.toast')].map((x) => x.innerText), terms: S.terms.map((t) => [t.kind, t.sessionId, String(t.exited), stStatus(t), stScreen(t, 12)]) })`).catch((x) => String(x));
+    console.log(`# seen: ${String(seen).slice(0, 1500)}`);
+    throw e;
   } finally {
     await b.close();
     fs.rmSync(home, { recursive: true, force: true });

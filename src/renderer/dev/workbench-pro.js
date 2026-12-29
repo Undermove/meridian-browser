@@ -508,7 +508,8 @@ function initProKeys() {
   window.addEventListener('keydown', (e) => {
     if (e.type !== 'keydown' || e.repeat) return;
     const combo = comboOf(e);
-    if (combo === 'mod+shift+p') { e.preventDefault(); e.stopPropagation(); commandPalette(); return; }
+    // (Studio has a list of its own: studio-overview.js.)
+    if (combo === 'mod+shift+p' && !document.body.classList.contains('studio-view')) { e.preventDefault(); e.stopPropagation(); commandPalette(); return; }
     for (const k of PRO.reg.keys.values()) {
       if (k.combo === combo) { e.preventDefault(); e.stopPropagation(); k.run(); return; }
     }
