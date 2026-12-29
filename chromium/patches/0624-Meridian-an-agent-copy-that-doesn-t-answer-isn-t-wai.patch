@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 29 Dec 2026 18:59:10 +0400
+Subject: [PATCH] Meridian: an agent copy that doesn't answer isn't waited for
+ before every terminal
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/ai/cli_versions.cc    | 18 ++++++++--
+ .../meridian/ai/cli_versions_unittest.cc      | 36 +++++++++++++++++++
+ .../meridian/workbench/agents_unittest.cc     |  2 ++
+ 3 files changed, 53 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/meridian/ai/cli_versions.cc b/chrome/browser/meridian/ai/cli_versions.cc
+index a1ecd5c2c46..bf605e3a1f2 100644
+--- a/chrome/browser/meridian/ai/cli_versions.cc
++++ b/chrome/browser/meridian/ai/cli_versions.cc
+@@ -87,11 +87,17 @@ std::vector<std::string> Folders(const std::string& search_path,
+   return out;
+ }
+ 
+-// What --version says, per file and its change time and size.
++// How long a copy that said nothing isn't asked again.
++constexpr base::TimeDelta kSilentFor = base::Minutes(10);
++
++// What --version says, per file and its change time and size. A copy that
++// doesn't answer (macOS holds a freshly installed one until the person allows
++// it) is asked once in kSilentFor: every new terminal waits for this.
+ std::string VersionOf(const std::string& path,
+                       const std::map<std::string, std::string>& env) {
+   static base::NoDestructor<base::Lock> lock;
+   static base::NoDestructor<std::map<std::string, std::string>> known;
++  static base::NoDestructor<std::map<std::string, base::TimeTicks>> silent;
+   base::File::Info info;
+   base::GetFileInfo(base::FilePath::FromUTF8Unsafe(path), &info);
+   const std::string key =
+@@ -103,6 +109,10 @@ std::string VersionOf(const std::string& path,
+     if (auto it = known->find(key); it != known->end()) {
+       return it->second;
+     }
++    if (auto it = silent->find(key);
++        it != silent->end() && base::TimeTicks::Now() - it->second < kSilentFor) {
++      return std::string();
++    }
+   }
+   // Its HOME is never the real one in a test (CliHome), and it runs in an
+   // empty folder of its own, not in the home folder: a CLI that looks around
+@@ -125,8 +135,10 @@ std::string VersionOf(const std::string& path,
+                                         &exit_code);
+   base::DeletePathRecursively(cwd);
+   const std::string version = ParseCliVersion(out);
+-  if (!version.empty()) {
+-    base::AutoLock hold(*lock);
++  base::AutoLock hold(*lock);
++  if (version.empty()) {
++    (*silent)[key] = base::TimeTicks::Now();
++  } else {
+     (*known)[key] = version;
+   }
+   return version;
+diff --git a/chrome/browser/meridian/ai/cli_versions_unittest.cc b/chrome/browser/meridian/ai/cli_versions_unittest.cc
+index 1e4ff8b46f3..8f193fb5fcd 100644
+--- a/chrome/browser/meridian/ai/cli_versions_unittest.cc
++++ b/chrome/browser/meridian/ai/cli_versions_unittest.cc
+@@ -99,6 +99,42 @@ TEST(CliVersionsTest, NewestCliIsAskedWithTheGivenHomeInAnEmptyFolder) {
+   SetInstallerFoldersForTesting(nullptr);
+ }
+ 
++// A copy that doesn't say its version (macOS holds it, it is broken) is asked
++// once: every new terminal used to wait for it again (29.12: 16 s with two).
++// Replaced by another file, it is asked at once.
++TEST(CliVersionsTest, ACopyThatSaysNothingIsNotAskedAgainAtOnce) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath root = base::MakeAbsoluteFilePath(temp.GetPath());
++  const base::FilePath log = root.AppendASCII("runs.log");
++  const base::FilePath silent_dir = root.AppendASCII("silent");
++  const base::FilePath good_dir = root.AppendASCII("good");
++  ASSERT_TRUE(base::CreateDirectory(silent_dir));
++  const base::FilePath silent = silent_dir.AppendASCII("claude");
++  ASSERT_TRUE(base::WriteFile(
++      silent, "#!/bin/sh\necho silent >> '" + log.value() + "'\n"));
++  ASSERT_TRUE(base::SetPosixFilePermissions(silent, 0755));
++  StandIn(good_dir, "2.1.332", root.AppendASCII("good.log"));
++  const std::vector<std::string> none;
++  SetInstallerFoldersForTesting(&none);
++  const std::string path = silent_dir.value() + ":" + good_dir.value();
++  auto runs = [&] {
++    std::string out;
++    base::ReadFileToString(log, &out);
++    return base::SplitString(out, "\n", base::TRIM_WHITESPACE,
++                             base::SPLIT_WANT_NONEMPTY)
++        .size();
++  };
++  for (int i = 0; i < 3; ++i) {
++    EXPECT_EQ(FindNewestCli("claude", path, nullptr),
++              good_dir.AppendASCII("claude").value());
++  }
++  EXPECT_EQ(runs(), 1u);
++  StandIn(silent_dir, "2.1.400", log);
++  EXPECT_EQ(FindNewestCli("claude", path, nullptr), silent.value());
++  SetInstallerFoldersForTesting(nullptr);
++}
++
+ TEST(CliVersionsTest, RealHomeIsTheSystemsWhateverHomeSays) {
+   base::ScopedTempDir temp;
+   ASSERT_TRUE(temp.CreateUniqueTempDir());
+diff --git a/chrome/browser/meridian/workbench/agents_unittest.cc b/chrome/browser/meridian/workbench/agents_unittest.cc
+index d6d7d2a6e8a..d5fa076a2ca 100644
+--- a/chrome/browser/meridian/workbench/agents_unittest.cc
++++ b/chrome/browser/meridian/workbench/agents_unittest.cc
+@@ -251,6 +251,8 @@ class WorkbenchZshTest : public testing::Test {
+     ASSERT_TRUE(base::WriteFile(home_.GetPath().AppendASCII(".zshrc"), text));
+   }
+ 
++  // Never the computer's own agents: each was asked its version here.
++  OnlyTestFolders only_test_folders_;
+   base::ScopedTempDir home_;
+   base::FilePath suggest_;
+ };
