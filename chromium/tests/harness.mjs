@@ -260,6 +260,15 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
   for (const sw of ['arc', 'chrome', 'brave', 'edge', 'vivaldi', 'opera', 'yandex', 'firefox', 'safari'].map((k) => `--meridian-${k}-dir`)) {
     if (!args.some((a) => a.startsWith(sw + '='))) args = [...args, `${sw}=${empty}`];
   }
+  // A home of the test's own, gone with it: without one Meridian makes a temp folder it never
+  // removes, and the AI programs started there fill it (one unpacked 577 MB into each: 42 GB in a
+  // full run on 29.12). A test that gives HOME or the switch keeps its own.
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-empty-home-'));
+  leftovers.add(home);
+  if (!env?.HOME && !env?.USERPROFILE && [undefined, os.userInfo().homedir].includes(process.env[process.platform === 'win32' ? 'USERPROFILE' : 'HOME']) && !args.some((a) => a.startsWith('--meridian-test-home='))) args = [...args, `--meridian-test-home=${home}`];
+  // The welcome looks for AI programs: a test that doesn't bring its own finds none, never the
+  // computer's real ones (they started here, took seconds, and one fetched itself into the test home).
+  if (args.includes('--meridian-onboarding') && !args.some((a) => a.startsWith('--meridian-agents-path='))) args = [...args, `--meridian-agents-path=${empty}`];
   // No cookie banner list from the internet: an empty one unless a test gives its own.
   if (!args.some((a) => a.startsWith('--meridian-cookie-list='))) {
     const none = path.join(os.tmpdir(), 'meridian-empty-cookie-list.txt');
@@ -533,7 +542,8 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
       // must not hide the test's own result.
       try { if (!keep) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
       try { fs.rmSync(empty, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
-      leftovers.delete(profile); leftovers.delete(empty);
+      try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
+      leftovers.delete(profile); leftovers.delete(empty); leftovers.delete(home);
       // What the browser left in the temp folder (downloads in progress, sockets) when killed. Not
       // what another browser still uses: test files run side by side (run.sh -j), and one's leftovers
       // since its start were also the sockets and app copy of the browser next to it.

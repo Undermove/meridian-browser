@@ -88,6 +88,9 @@ test('Reader in and out again and again: every exit lands on the page', async ()
       if (i % 2) await sleep(1500);
       assert.equal(await b.eval(`app.$.tabstrip.handler_.toggleReader().then((r) => r.state)`), 'off', `out, round ${i + 1}`);
       await b.waitFor(`(${active}) === ${JSON.stringify(page)}`, 15000, active);
+      // Left while the reading view was still coming in, it may show for a moment and is left again
+      // within the second (ToggleReader): the page is what stays.
+      for (let still = 0; still < 6;) { await sleep(250); still = await b.eval(`(${active}) === ${JSON.stringify(page)}`) ? still + 1 : 0; }
     }
   } finally { await b.close(); server.close(); }
 });
