@@ -16,7 +16,11 @@ const T = 'app.$.tabstrip';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8DAwMDAAAAMCAEB5rYvBAAAAABJRU5ErkJggg==', 'base64');
 
 async function workbench(project, extra = []) {
-  const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, ...extra] });
+  // A home of its own for the shell, not the person's .zshrc (slow on a busy Mac).
+  const home = path.join(project, '.home');
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(path.join(home, '.zshrc'), '');
+  const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, ...extra], ...(WIN ? {} : { env: { HOME: home } }) });
   await b.waitFor(`typeof app !== 'undefined' && !!${T}?.state_`);
   await b.eval(`${T}.openUrl('chrome://workbench')`);
   const wb = await b.page('chrome://workbench');
@@ -31,6 +35,15 @@ async function workbench(project, extra = []) {
 }
 const run = (wb, cmd) => wb.eval(`(() => { window.workbench.ptyWrite(S.activeTerm.id, ${JSON.stringify(cmd + '\r')}); return true; })()`);
 const say = (wb, text) => run(wb, WIN ? `Write-Output '${text}'` : `printf '%s\\n' '${text}'`);
+// An empty screen, once the shell is there and has really cleared it: on a loaded computer a clear came
+// after the next command's output and took it along.
+async function cleared(wb) {
+  await say(wb, 'shell-is-here');
+  await printed(wb, 'shell-is-here');
+  await run(wb, WIN ? 'Clear-Host' : 'clear');
+  await wb.waitFor(`(() => { const b = S.activeTerm.xterm.buffer.active; for (let i = 0; i < b.length; i++) if (b.getLine(i)?.translateToString(true).includes('shell-is-here')) return false; return true; })()`, 10000);
+  await sleep(300);
+}
 const printed = (wb, needle, n = 2) => wb.waitFor(`(() => { const b = S.activeTerm.xterm.buffer.active; let all = ''; for (let i = 0; i < b.length; i++) { const l = b.getLine(i); all += (l?.isWrapped ? '' : '\\n') + (l?.translateToString(true) || ''); } return all.split(${JSON.stringify(needle)}).length > ${n}; })()`, 10000);
 async function cell(wb, needle) {
   // The last place it is printed: the command's output, not the command.
@@ -104,8 +117,7 @@ test('image paths with spaces in their folders open whole, quoted or not', async
   const { b, wb } = await workbench(f.project);
   try {
     for (const printedAs of [pic, `"${pic}"`]) {
-      await run(wb, WIN ? 'Clear-Host' : 'clear');
-      await sleep(300);
+      await cleared(wb);
       await say(wb, `saved ${printedAs} done`);
       await printed(wb, 'shot.png');
       await sleep(300);
@@ -179,8 +191,7 @@ test('a right click: Copy joins wrapped lines, Paste, Select All, Clear; a link 
   const long = 'W'.repeat(40) + 'z'.repeat(400);
   try {
     await stubClipboard(wb, 'pasted-by-menu');
-    await run(wb, WIN ? 'Clear-Host' : 'clear');
-    await sleep(300);
+    await cleared(wb);
     await say(wb, long);
     await printed(wb, 'zzzz', 1);
     await sleep(300);

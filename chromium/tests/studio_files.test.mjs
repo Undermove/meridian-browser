@@ -414,6 +414,8 @@ test('Permission by its number, «no» with words; files into the message; going
     await shot(wb, 'ask-instead');
     await click(wb, '.st-perm [data-answer="deny"]');
     assert.match((await until(answers, 2))[1], /deny/);
+    // (The agent has its answer a moment before the chat has written it down.)
+    await wb.waitFor(`stTask(stCurrent()).answered.length === 2`);
     // Each answer stands under the message it was about.
     assert.deepEqual(await wb.eval(`stTask(stCurrent()).answered.map((a) => [a.choice, stTask(stCurrent()).model.turns[a.turn].prompt])`), [['allow', 'ask'], ['deny', 'ask']]);
     assert.deepEqual(await wb.eval(`stTask(stCurrent()).answered.map((a) => a.turn)`), [1, 2]);

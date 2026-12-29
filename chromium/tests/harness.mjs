@@ -33,6 +33,16 @@ const BINARY = { darwin: 'Meridian.app/Contents/MacOS/Meridian', win32: 'chrome.
 export const APP = process.env.MERIDIAN_APP || path.join(DIR, 'src/out/Release', BINARY);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// What Studio knew when a wait there ran out: the chat's status, what its hooks last said, how far
+// its record was read, and its last turn.
+async function studioSaid(page) {
+  try {
+    const said = await page.eval(`(() => { if (typeof ST !== 'object' || typeof stCurrent !== 'function') return null; const t = stCurrent(), k = t && ST.tasks.get(t.id), m = t && ST.mission[t.id]; if (!t) return { chat: null };
+      return { chat: t.id, status: stStatus(t), mission: m && { status: m.status, asks: m.asks?.length }, reading: k?.reading, offset: k?.offset, turns: k?.model.turns.length, last: JSON.stringify(k?.model.turns.at(-1) || null).slice(-300) }; })()`);
+    return said ? `; Studio: ${JSON.stringify(said)}` : '';
+  } catch { return ''; }
+}
+
 class Cdp {
   constructor(url) { this.url = url; this.id = 0; this.pending = new Map(); this.listeners = []; }
   async open() {
@@ -260,6 +270,15 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
   for (const sw of ['arc', 'chrome', 'brave', 'edge', 'vivaldi', 'opera', 'yandex', 'firefox', 'safari'].map((k) => `--meridian-${k}-dir`)) {
     if (!args.some((a) => a.startsWith(sw + '='))) args = [...args, `${sw}=${empty}`];
   }
+  // A home of the test's own, gone with it: without one Meridian makes a temp folder it never
+  // removes, and the AI programs started there fill it (one unpacked 577 MB into each: 42 GB in a
+  // full run on 29.12). A test that gives HOME or the switch keeps its own.
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-empty-home-'));
+  leftovers.add(home);
+  if (!env?.HOME && !env?.USERPROFILE && [undefined, os.userInfo().homedir].includes(process.env[process.platform === 'win32' ? 'USERPROFILE' : 'HOME']) && !args.some((a) => a.startsWith('--meridian-test-home='))) args = [...args, `--meridian-test-home=${home}`];
+  // The welcome looks for AI programs: a test that doesn't bring its own finds none, never the
+  // computer's real ones (they started here, took seconds, and one fetched itself into the test home).
+  if (args.includes('--meridian-onboarding') && !args.some((a) => a.startsWith('--meridian-agents-path='))) args = [...args, `--meridian-agents-path=${empty}`];
   // No cookie banner list from the internet: an empty one unless a test gives its own.
   if (!args.some((a) => a.startsWith('--meridian-cookie-list='))) {
     const none = path.join(os.tmpdir(), 'meridian-empty-cookie-list.txt');
@@ -365,7 +384,7 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
         async waitFor(expr, ms = 10000) {
           const stop = Date.now() + ms; let last;
           while (Date.now() < stop) { try { last = await p.eval(expr); if (last) return last; } catch (e) { last = e.message; } await sleep(100); }
-          throw new Error(`timed out waiting for: ${expr} (last: ${JSON.stringify(last)})`);
+          throw new Error(`timed out waiting for: ${expr} (last: ${JSON.stringify(last)})${await studioSaid(p)}`);
         },
         close: () => c.close(),
       };
@@ -533,7 +552,8 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
       // must not hide the test's own result.
       try { if (!keep) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
       try { fs.rmSync(empty, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
-      leftovers.delete(profile); leftovers.delete(empty);
+      try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
+      leftovers.delete(profile); leftovers.delete(empty); leftovers.delete(home);
       // What the browser left in the temp folder (downloads in progress, sockets) when killed. Not
       // what another browser still uses: test files run side by side (run.sh -j), and one's leftovers
       // since its start were also the sockets and app copy of the browser next to it.

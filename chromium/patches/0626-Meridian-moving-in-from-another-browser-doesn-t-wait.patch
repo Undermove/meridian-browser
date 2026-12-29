@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 29 Dec 2026 21:57:24 +0400
+Subject: [PATCH] Meridian: moving in from another browser doesn't wait for the
+ AI search; background tests are never the front app
+
+The welcome waited for the AI apps before its second page even when the next
+page was the move from Arc or Chrome. It waits only where the answer matters.
+
+A test in the background is "prohibited" before the app finishes launching: on
+a very first launch macOS made it the front app for a moment and switched the
+person's Space.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/chrome_browser_main_mac.mm     |  9 +++++
+ .../webui_browser/meridian/onboarding.ts      | 36 ++++++++-----------
+ 2 files changed, 24 insertions(+), 21 deletions(-)
+
+diff --git a/chrome/browser/chrome_browser_main_mac.mm b/chrome/browser/chrome_browser_main_mac.mm
+index f36fd4cbb12..72c7a7ff72c 100644
+--- a/chrome/browser/chrome_browser_main_mac.mm
++++ b/chrome/browser/chrome_browser_main_mac.mm
+@@ -30,6 +30,7 @@
+ #include "chrome/browser/first_run/first_run.h"
+ #include "chrome/browser/mac/install_from_dmg.h"
+ #include "chrome/browser/mac/metrics.h"
++#include "chrome/browser/meridian/test_switches.h"
+ #include "chrome/browser/ui/cocoa/main_menu_builder.h"
+ #include "chrome/browser/ui/cocoa/renderer_context_menu/chrome_swizzle_services_menu_updater.h"
+ #include "chrome/browser/updater/updater.h"
+@@ -159,6 +160,14 @@
+   // setting.
+   NSWindow.allowsAutomaticWindowTabbing = NO;
+ 
++  // Meridian: a test in the background is never the active app, from before the
++  // app finishes launching. On a very first launch macOS made it the front app
++  // for a moment before applicationWillFinishLaunching: said so, and its window
++  // then took the person to another Space.
++  if (meridian::HasTestSwitch("meridian-test-background")) {
++    [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
++  }
++
+   // Create the app delegate by requesting the shared AppController.
+   CHECK_EQ(nil, NSApp.delegate);
+   AppController* app_controller = AppController.sharedController;
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index 8ffb6072e9a..fc55966bf82 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -404,7 +404,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+       const search = this.findAi_().catch(() => {}).then(() => {
+         if (this.aiSearch_ === search) {
+           this.aiSearch_ = null;
+-          if (this.step_ === 'hello' || this.step_ === 'hero') {
++          if (this.steps_[0] === 'hello') {
+             this.steps_ = this.tourSteps_();
+           }
+         }
+@@ -824,19 +824,11 @@ export class MeridianOnboardingElement extends CrLitElement {
+     this.step_ = step;
+   }
+ 
+-  private advance_() {
+-    const next = this.steps_[this.stepIndex_ + 1];
+-    if (next) {
+-      this.goTo_(next);
+-    } else {
+-      this.finish_();
+-    }
+-  }
+-
+-  // What comes next depends on the AI apps here: if they're still being looked
+-  // for, the button says so for a moment.
+-  private async advanceWithAi_() {
+-    if (this.aiSearch_) {
++  private async advance_() {
++    // Past these two, what comes next depends on the AI apps here: if they're
++    // still being looked for, the button says so for a moment.
++    if (this.aiSearch_ &&
++        !['hero', 'arc'].includes(this.steps_[this.stepIndex_ + 1]!)) {
+       const from = this.step_;
+       this.busy_ = tr('Секунду…', 'One moment…', '잠시만 기다려 주세요…');
+       await this.aiSearch_;
+@@ -845,7 +837,12 @@ export class MeridianOnboardingElement extends CrLitElement {
+         return;
+       }
+     }
+-    this.advance_();
++    const next = this.steps_[this.steps_.indexOf(this.step_) + 1];
++    if (next) {
++      this.goTo_(next);
++    } else {
++      this.finish_();
++    }
+   }
+ 
+   private finish_() {
+@@ -896,15 +893,11 @@ export class MeridianOnboardingElement extends CrLitElement {
+       return;
+     }
+     switch (this.step_) {
+-      case 'hello':
+-        return this.steps_[this.stepIndex_ + 1] === 'hero' ?
+-            this.advance_() :
+-            this.advanceWithAi_();
+       case 'hero':
+         this.heroDone_ = true;
+         // From Settings: kept and opened now; in the tour, opened at its end.
+         this.handler_.setStudioPersona(this.heroPersona_, this.heroOnly_);
+-        return this.heroOnly_ ? this.finish_() : this.advanceWithAi_();
++        return this.heroOnly_ ? this.finish_() : this.advance_();
+       case 'arc':
+         return this.arc_ && !this.arc_.needsAccess ? this.bringArc_() :
+                                                      this.advance_();
+@@ -1536,7 +1529,8 @@ export class MeridianOnboardingElement extends CrLitElement {
+   private applyProposal_() {
+     const p = this.proposal_;
+     if (!p) {
+-      return this.advance_();
++      this.advance_();
++      return;
+     }
+     this.busy_ = tr('Настраиваю…', 'Setting up…', '설정 중…');
+     const spaces: Space[] = p.spaces.filter((_, i) => this.pickedSpaces_[i]);

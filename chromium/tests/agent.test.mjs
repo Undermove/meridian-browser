@@ -459,7 +459,7 @@ test('translate: the site controls translate a Georgian page to English and back
     await b.waitFor(`app.$.siteControl.open && !!${SC}.getElementById('translateRow')`);
     assert.match(await b.eval(`${SC}.getElementById('translateRow').textContent`), /Translate to English[\s\S]*The page is in Georgian/);
     await b.click(`${SC}.getElementById('translateRow')`);
-    await b.waitFor(`${SC}.getElementById('translateRow')?.textContent.includes('From Georgian')`, 20000);
+    await b.waitFor(`${SC}.getElementById('translateRow')?.textContent.includes('From Georgian')`, 20000, `JSON.stringify({ open: app.$.siteControl.open, row: ${SC}.getElementById('translateRow')?.textContent.replace(/\\s+/g, ' '), info: app.$.siteControl.info_ })`);
     for (let i = 0; i < 40 && !(await translated()); i++) await sleep(250);
     assert.equal(await translated(), true, 'the page shows the translation');
     await b.click(`${SC}.getElementById('translateRow')`);
