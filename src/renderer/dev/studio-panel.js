@@ -13,7 +13,7 @@ const STP_WORDS = {
     changed: (n) => `Изменено файлов: ${n}`, look: 'Посмотреть', openSite: 'Открыть сайт', noDiff: 'Этот чат пока не менял файлы.', noSite: 'Сайта у этого чата пока нет. Попроси агента запустить проект или открыть страницу.',
     against: 'По сравнению с последним коммитом', asEdited: 'Правки этого чата', noteHint: 'Нажми на строку, чтобы оставить замечание', notePh: 'Что здесь поправить?', noteAdd: 'Добавить к сообщению', cancel: 'Отмена',
     noteDrop: 'Убрать замечание', cut: 'Показаны не все строки', openWb: 'Открыть в Workbench', noTerm: 'Выбери чат, чтобы увидеть его терминал.',
-    worked: (d) => `Работал ${d}`, working: 'Работает', steps: (n) => `Шагов: ${n}`, showTerm: 'Показать терминал', dur: (s) => (s < 60 ? `${s} с` : s < 3600 ? `${Math.floor(s / 60)} мин${s % 60 ? ` ${s % 60} с` : ''}` : `${Math.floor(s / 3600)} ч ${Math.floor((s % 3600) / 60)} мин`),
+    worked: (d) => `Работал ${d}`, working: 'Работает', steps: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'шаг' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'шага' : 'шагов'}`, showTerm: 'Показать терминал', dur: (s) => (s < 60 ? `${s} с` : s < 3600 ? `${Math.floor(s / 60)} мин${s % 60 ? ` ${s % 60} с` : ''}` : `${Math.floor(s / 3600)} ч ${Math.floor((s % 3600) / 60)} мин`),
     notes: 'Замечания к коду:', binary: 'Двоичный файл', wide: 'На всю ширину и обратно', split: 'В две колонки', spaces: 'Без пробелов', foldAll: 'Свернуть все', unfoldAll: 'Развернуть все', fold: 'Свернуть или развернуть', undo: 'Отменить правки в файле', undoAsk: (f) => `Отменить правки в ${f}?`, undoText: 'Файл станет таким, как в последнем коммите. Пропадут все незакоммиченные правки в нём, и твои тоже. Вернуть их нельзя.', undoOk: 'Отменить правки', undone: 'Правки отменены', commitPh: 'Что сделано? Одной строкой', commit: 'Закоммитить', committed: 'Готово, закоммичено', commitHint: 'В коммит войдут только эти файлы', onlySpaces: 'Поменялись только пробелы',
   },
   en: {
@@ -21,7 +21,7 @@ const STP_WORDS = {
     changed: (n) => `Files changed: ${n}`, look: 'Review', openSite: 'Open the site', noDiff: 'This chat hasn’t changed any files yet.', noSite: 'This chat has no site yet. Ask the agent to run the project or open a page.',
     against: 'Compared with the last commit', asEdited: 'This chat’s edits', noteHint: 'Click a line to leave a note', notePh: 'What should change here?', noteAdd: 'Add to the message', cancel: 'Cancel',
     noteDrop: 'Remove the note', cut: 'Not all lines are shown', openWb: 'Open in Workbench', noTerm: 'Pick a chat to see its terminal.',
-    worked: (d) => `Worked for ${d}`, working: 'Working', steps: (n) => `Steps: ${n}`, showTerm: 'Show the terminal', dur: (s) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ''}` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`),
+    worked: (d) => `Worked for ${d}`, working: 'Working', steps: (n) => `${n} ${n === 1 ? 'step' : 'steps'}`, showTerm: 'Show the terminal', dur: (s) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ''}` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`),
     notes: 'Notes on the code:', binary: 'Binary file', wide: 'Full width and back', split: 'Side by side', spaces: 'Hide whitespace', foldAll: 'Collapse all', unfoldAll: 'Expand all', fold: 'Collapse or expand', undo: 'Undo the changes in this file', undoAsk: (f) => `Undo the changes in ${f}?`, undoText: 'The file goes back to the last commit. Every uncommitted change in it is lost, yours too. This can’t be undone.', undoOk: 'Undo the changes', undone: 'Changes undone', commitPh: 'What was done? In one line', commit: 'Commit', committed: 'Committed', commitHint: 'Only these files go into the commit', onlySpaces: 'Only whitespace changed',
   },
   ko: {
@@ -29,7 +29,7 @@ const STP_WORDS = {
     changed: (n) => `변경된 파일: ${n}개`, look: '검토', openSite: '사이트 열기', noDiff: '이 채팅에서 변경한 파일이 아직 없습니다.', noSite: '이 채팅에는 아직 사이트가 없습니다. 에이전트에게 프로젝트를 실행하거나 페이지를 열어 달라고 하세요.',
     against: '마지막 커밋과 비교', asEdited: '이 채팅의 변경 사항', noteHint: '줄을 클릭해 메모를 남기세요', notePh: '무엇을 고칠까요?', noteAdd: '메시지에 추가', cancel: '취소',
     noteDrop: '메모 삭제', cut: '일부 줄만 표시됩니다', openWb: '워크벤치에서 열기', noTerm: '터미널을 보려면 채팅을 선택하세요.',
-    worked: (d) => `${d} 동안 작업함`, working: '작업 중', steps: (n) => `단계: ${n}개`, showTerm: '터미널 보기', dur: (s) => (s < 60 ? `${s}초` : s < 3600 ? `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초` : ''}` : `${Math.floor(s / 3600)}시간 ${Math.floor((s % 3600) / 60)}분`),
+    worked: (d) => `${d} 동안 작업함`, working: '작업 중', steps: (n) => `${n}단계`, showTerm: '터미널 보기', dur: (s) => (s < 60 ? `${s}초` : s < 3600 ? `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초` : ''}` : `${Math.floor(s / 3600)}시간 ${Math.floor((s % 3600) / 60)}분`),
     notes: '코드 메모:', binary: '바이너리 파일', wide: '전체 너비로 보기 및 되돌리기', split: '나란히 보기', spaces: '공백 숨기기', foldAll: '모두 접기', unfoldAll: '모두 펼치기', fold: '접기 또는 펼치기', undo: '이 파일의 변경 취소', undoAsk: (f) => `${f}의 변경을 취소할까요?`, undoText: '파일이 마지막 커밋 상태로 돌아갑니다. 내가 수정한 내용을 포함해 커밋하지 않은 모든 변경이 사라지며 되돌릴 수 없습니다.', undoOk: '변경 취소', undone: '변경을 취소했습니다', commitPh: '무엇을 했나요? 한 줄로', commit: '커밋', committed: '커밋했습니다', commitHint: '이 파일들만 커밋됩니다', onlySpaces: '공백만 변경됨',
   },
 };
@@ -388,21 +388,33 @@ function stPanelBuild(el) {
 
 // ---------------------------------------------------------------- the agent's work, folded
 
-// «Worked for 45s» over a turn's steps: open while it works, folded once it's done; the person's own
-// click wins. `parts`: the turn's pieces in order, { html, text } (text: Claude's words).
-function stWorkHtml(k, turn, ti, parts, running) {
-  if (!turn.items.some((x) => x.type === 'steps')) return parts.map((p) => p.html).join('');
-  const w = stpw();
-  // Its answer: the words after the last step. While it works there is none yet.
-  let cut = parts.length;
-  if (!running) while (cut > 0 && parts[cut - 1].text) cut--;
-  const key = `${ti}${running ? 'r' : ''}`;
-  const open = k.folds?.has(key) ? k.folds.get(key) : running || k.findAll || STS.steps === 'show';
-  const steps = turn.items.filter((x) => x.type === 'steps').flatMap((x) => x.steps).filter((s) => s.tool !== 'TodoWrite');
+// A turn with steps, short: while it works, its latest remark and one line of what it does now; once
+// it's done, «Worked for 12m · 48 steps» and its answer. A click on the line opens all of it, in order;
+// the person's own click wins. `parts`: the turn's pieces in order, { html, ii (an item of words),
+// asked (the person's answer to a question) }; `live`: { status, progress } while it works.
+const stWorkKey = (ti, running) => `${ti}${running ? 'r' : ''}`;
+const stWorkOpen = (k, key) => (k.folds?.has(key) ? k.folds.get(key) : !!k.findAll || STS.steps === 'show');
+// The line says what goes on now: no second one below the feed.
+const stWorkSaysNow = (k, ti) => ti >= 0 && StudioTranscript.workSteps(k.model.turns[ti]).length > 0 && !stWorkOpen(k, stWorkKey(ti, true));
+function stWorkHtml(k, turn, ti, parts, live) {
+  const steps = StudioTranscript.workSteps(turn);
+  if (!steps.length) return parts.map((p) => p.html).join('');
+  const w = stpw(), running = !!live, key = stWorkKey(ti, running), open = stWorkOpen(k, key);
+  const { answer, also } = StudioTranscript.outline(turn, running);
+  const html = (list) => list.map((p) => p.html).join('');
+  const said = parts.filter((p) => answer.includes(p.ii));
   const end = Math.max(0, ...turn.items.map((x) => x.at || 0), ...steps.map((s) => s.endedAt || 0));
   const secs = turn.at && end > turn.at ? Math.max(1, Math.round((end - turn.at) / 1000)) : 0;
-  const head = running ? `${esc(w.working)} <span class="st-worksince" data-worksince="${turn.at || k.sentAt || 0}"></span>` : esc(secs ? w.worked(w.dur(secs)) : w.steps(steps.length));
-  return `<div class="st-work${open ? ' open' : ''}${running ? ' running' : ''}" data-key="k${ti}"><button type="button" class="st-work-h" data-fold="${key}" data-open="${open}" aria-expanded="${open}">${running ? stDot('work') : ''}<span>${head}</span>${icon('chevronRight', 13)}</button>${open ? `<div class="st-work-b">${parts.slice(0, cut).map((p) => p.html).join('')}<button type="button" class="st-link-btn" data-panel="term">${esc(w.showTerm)}</button></div>` : ''}</div>${parts.slice(cut).map((p) => p.html).join('')}`;
+  const count = w.steps(steps.length);
+  const since = `<span class="st-worksince" data-worksince="${turn.at || k.sentAt || 0}"></span>`;
+  const head = !running ? `<span>${esc(secs ? `${w.worked(w.dur(secs))} · ${count}` : count)}</span>`
+    : open ? `<span>${esc(w.working)} ${since}</span>`
+      : `<span class="st-now"><span class="st-shimmer">${esc(stNowText(turn, live.progress))}</span></span><span class="st-now-n">${since} · ${esc(count)}</span>`;
+  // Open, everything stands in its order; only a finished turn's answer stays below.
+  const body = open ? `<div class="st-work-b">${html(running ? parts : parts.filter((p) => !said.includes(p)))}<button type="button" class="st-link-btn" data-panel="term">${esc(w.showTerm)}</button></div>` : '';
+  const line = `<div class="st-work${open ? ' open' : ''}${running ? ' running' : ''}" data-key="k${ti}"><button type="button" class="st-work-h" data-fold="${key}" data-open="${open}" aria-expanded="${open}">${running ? stDot(live.status) : ''}${head}${icon('chevronRight', 13)}</button>${body}</div>`;
+  if (running) return (open ? '' : html(said)) + line;
+  return line + (open ? '' : html(parts.filter((p) => !said.includes(p) && (p.asked || also.includes(p.ii))))) + html(said);
 }
 // (The seconds are set apart from the markup, so a tick never redraws what the person is clicking.)
 function stWorkTick() {

@@ -197,7 +197,10 @@
         const turn = lastTurn(m);
         for (const b of msg.content) {
           if (b?.type === 'text' && String(b.text || '').trim()) {
-            turn.items.push({ type: 'text', text: String(b.text).trim(), at });
+            // (Claude Code's own filler for a turn that needed no answer.)
+            if (msg.model === '<synthetic>' && String(b.text).trim() === 'No response requested.') continue;
+            // `reply`: Claude stopped after it, so it was said to the person, not on the way.
+            turn.items.push({ type: 'text', text: String(b.text).trim(), at, ...(msg.stop_reason === 'end_turn' ? { reply: true } : {}) });
             changed = true;
           } else if (b?.type === 'tool_use' && b.id) {
             const input = b.input && typeof b.input === 'object' ? b.input : {};
@@ -226,6 +229,34 @@
       }
     }
     return changed;
+  }
+
+  // What of a turn stays on screen when its work is folded, as indexes of its items:
+  // `answer`: the words after its last steps (of its last round: a turn may be woken again by a
+  // background job), or its last words when it ends on steps; while it works, its latest remark.
+  // `also`: said to the person before that and still needed: what a question was asked with, and the
+  // real answer when the last one is only a line («Still building, waiting»).
+  const SHORT_REPLY = 200;
+  const workSteps = (turn) => turn.items.flatMap((x) => (x.type === 'steps' ? x.steps : [])).filter((s) => s.tool !== 'TodoWrite');
+  function outline(turn, running = false) {
+    const { items } = turn;
+    const texts = items.map((x, i) => (x.type === 'text' ? i : -1)).filter((i) => i >= 0);
+    if (!texts.length) return { answer: [], also: [] };
+    if (running) return { answer: [texts.at(-1)], also: [] };
+    const lastSteps = items.findLastIndex((x) => x.type === 'steps' && x.steps.some((s) => s.tool !== 'TodoWrite'));
+    let answer = texts.filter((i) => i > lastSteps);
+    if (!answer.length) answer = [texts.at(-1)];
+    const round = answer.slice(0, -1).findLastIndex((i) => items[i].reply);
+    answer = answer.slice(round + 1);
+    const also = new Set();
+    items.forEach((x, i) => {
+      if (x.type === 'steps' && x.steps.some((s) => s.tool === 'AskUserQuestion') && items[i - 1]?.type === 'text' && i - 1 < answer[0]) also.add(i - 1);
+    });
+    if (answer.reduce((n, i) => n + items[i].text.length, 0) < SHORT_REPLY) {
+      const real = texts.filter((i) => i < answer[0] && items[i].reply && items[i].text.length >= SHORT_REPLY).at(-1);
+      if (real !== undefined) also.add(real);
+    }
+    return { answer, also: [...also].sort((a, b) => a - b) };
   }
 
   // ---------------------------------------------------------------- the other agents' records
@@ -539,7 +570,7 @@
 
   // The records Studio can read besides Claude Code's.
   const FORMATS = ['claude', ...Object.keys(ADAPTERS)];
-  const api = { newModel, feed, prepend, planProgress, planBlocks, planTitle, sitesOf, placeIn, linksOf, promptText, inside, beforeAfter, FORMATS };
+  const api = { newModel, feed, prepend, outline, workSteps, planProgress, planBlocks, planTitle, sitesOf, placeIn, linksOf, promptText, inside, beforeAfter, FORMATS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.StudioTranscript = api;
 })(typeof window !== 'undefined' ? window : globalThis);

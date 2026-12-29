@@ -878,8 +878,8 @@ function stRenderFeed(t) {
     const work = [];
     turn.items.forEach((it, ii) => {
       // An answer goes right after what was there when it was given.
-      for (const a of answeredHere.filter((x) => x.after === ii)) work.push({ html: answeredHtml(a) });
-      if (it.type === 'text') work.push({ text: true, html: `<div class="st-say" data-key="t${ti}.${ii}">${stText(it.text)}</div>` });
+      for (const a of answeredHere.filter((x) => x.after === ii)) work.push({ asked: a.choice === 'answer', html: answeredHtml(a) });
+      if (it.type === 'text') work.push({ ii, html: `<div class="st-say" data-key="t${ti}.${ii}">${stText(it.text)}</div>` });
       else if (it.type === 'steps') {
         // The plan itself isn't a step: it shows as "step i of n" on the step being done.
         const steps = it.steps.filter((s) => s.tool !== 'TodoWrite');
@@ -892,8 +892,8 @@ function stRenderFeed(t) {
       }
     });
     // (An answer given to the last step stays with the steps, before Claude's last words.)
-    for (const a of answeredHere.filter((x) => x.after >= turn.items.length)) work.push({ html: answeredHtml(a) });
-    parts.push(stWorkHtml(k, turn, ti, work, last && (status === 'work' || status === 'needs')));
+    for (const a of answeredHere.filter((x) => x.after >= turn.items.length)) work.push({ asked: a.choice === 'answer', html: answeredHtml(a) });
+    parts.push(stWorkHtml(k, turn, ti, work, last && (status === 'work' || status === 'needs') ? { status, progress } : null));
     // (The last answer's card is the chat's own, below: the same files twice would be noise.)
     if (!last || (m.files.size && m.turns.length > 1 && idle)) parts.push(stTurnFilesHtml(k, turn, ti));
   });
@@ -913,11 +913,10 @@ function stRenderFeed(t) {
   if (status === 'needs' && !(mission.asks || []).length && !k.trust && !t.exited) parts.push(stScreenAskHtml(t, k));
   else if (k.answerFirst && status === 'needs') parts.push(`<div class="st-note st-ask-note" data-key="answerfirst" role="alert">${icon('info', 12)}<span>${esc(w.cc.answerFirst)}</span></div>`);
   if (status !== 'needs') k.answerFirst = 0;
-  if (status === 'work' && !(mission.asks || []).length && !stHasRunningStep(m)) {
+  if (status === 'work' && !(mission.asks || []).length && !stHasRunningStep(m) && !stWorkSaysNow(k, m.turns.length - 1)) {
     // What Claude is doing now, and for how long: never a bare «Working…».
     const last = m.turns[m.turns.length - 1];
-    const lastStep = last?.items.filter((x) => x.type === 'steps').flatMap((x) => x.steps).filter((x) => x.tool !== 'TodoWrite').pop();
-    const now = progress?.now || (!m.turns.length ? w.live.starting : lastStep ? w.live.after(StudioWords.stepWords(lastStep.tool, lastStep.input, ST.lang)[2]) : w.live.thinking);
+    const now = stNowText(last, progress);
     const since = last?.at || k.sentAt || 0;
     parts.push(`<div class="st-thinking" data-key="thinking"><span class="st-shimmer">${esc(now)}</span>${since ? ` <span class="st-since" data-since="${since}">${esc(w.live.secs(Math.max(0, Math.round((Date.now() - since) / 1000))))}</span>` : ''}</div>`);
   }
@@ -1070,9 +1069,17 @@ function stFileRef(path, text) {
 // (A name without a folder is a file only with an ending files have: `app.js`, not `Math.max`.)
 const ST_FILE_EXT = /\.(?:[cm]?[jt]sx?|json[c5]?|md|mdx|txt|html?|css|s[ac]ss|less|vue|svelte|astro|py|rb|go|rs|java|kts?|cs|csproj|sln|fs|cpp|cc|cxx|c|h|hpp|mm?|swift|php|sh|bash|zsh|ps1|bat|sql|ya?ml|toml|ini|cfg|conf|env|xml|svg|png|jpe?g|gif|webp|lock|gradle|proto|graphql|tf|dart|lua|ex|exs|scala|r|ipynb|csv)$/i;
 
+// What the agent does this moment, in one line: its running step, else the plan's item or its thinking.
+function stNowText(turn, progress) {
+  const w = STW(), steps = turn ? StudioTranscript.workSteps(turn) : [];
+  const at = steps.findLast((s) => s.state === 'running');
+  if (at) return stStepText(at, true, progress);
+  const last = steps.at(-1);
+  return progress?.now || (!turn ? w.live.starting : last ? w.live.after(StudioWords.stepWords(last.tool, last.input, ST.lang)[2]) : w.live.thinking);
+}
 const stCommandOf = (tool, input) => (/^(Bash|PowerShell)$/.test(tool || '') && typeof input?.command === 'string' ? input.command.replace(/\s+/g, ' ').trim() : '');
-function stStepHtml(s, live, progress, status = 'work', checked = true) {
-  const [ic, done, doing] = StudioWords.stepWords(s.tool, s.input, ST.lang);
+function stStepText(s, live, progress) {
+  const [, done, doing] = StudioWords.stepWords(s.tool, s.input, ST.lang);
   let text = s.state === 'running' ? doing : done;
   // (In a repository a command shows as it is: «Checked the history» says nothing about a `git push`.)
   const cmd = stCommandOf(s.tool, s.input);
@@ -1080,6 +1087,11 @@ function stStepHtml(s, live, progress, status = 'work', checked = true) {
   if (s.state === 'running' && progress && live && progress.total > 1) {
     text += ` — ${STW().step(progress.index, progress.total)}`;
   }
+  return text;
+}
+function stStepHtml(s, live, progress, status = 'work', checked = true) {
+  const [ic] = StudioWords.stepWords(s.tool, s.input, ST.lang);
+  const text = stStepText(s, live, progress);
   const state = s.state === 'running' && !live ? 'stopped' : s.state;
   // One mark per step, on the thread: a filled check when done, a ring while it runs (warm when it
   // waits for the person), a cross when it was refused or failed.

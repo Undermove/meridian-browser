@@ -239,6 +239,9 @@ async function click(wb, sel, { steady = false } = {}) {
 
 const cleanup = (...dirs) => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); };
 
+// The work is folded to one line while it goes on too: opened, then looked through.
+const STEP_SEEN = (words) => `(() => { document.querySelectorAll('#st-feed .st-work-h[data-open="false"]').forEach((h) => h.click()); return document.querySelector('#st-feed').innerText.includes(${JSON.stringify(words)}); })()`;
+
 test('Studio: a task in plain words, a permission card answered with a button, file cards, the same session in the Workbench', async () => {
   const s = await setup();
   fs.writeFileSync(path.join(s.project, '.ask-trust'), '');
@@ -275,7 +278,7 @@ test('Studio: a task in plain words, a permission card answered with a button, f
     assert.doesNotMatch(argv.join('\n'), /Never overwrite, move or delete the person's original files/);
 
     // Steps in plain words; the read file is a step, not a file card.
-    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Created palette.png')`, 15000);
+    await wb.waitFor(STEP_SEEN('Created palette.png'), 15000);
     const feed = await wb.eval(`document.querySelector('#st-feed').innerText`);
     assert.match(feed, /Looked at brief\.md/);
     assert.match(feed, /Look at the brief first\./);
@@ -854,7 +857,7 @@ test('No folder question: Studio opens its own folder, a new task gets a folder 
     assert.equal(fs.readFileSync(path.join(dir, '.trusted'), 'utf8'), 'yes');
     assert.equal(await wb.eval(`!!document.querySelector('.st-ask[data-key="trust"]')`), false);
     assert.equal(await wb.eval(`document.querySelector('.st-task.active .st-task-name').textContent`), 'Two pictures side by side');
-    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Created palette.png')`, 15000).catch(async (e) => { console.log('# feed: ' + await wb.eval(`JSON.stringify([document.querySelector('#st-feed').innerText, stStatus(stCurrent()), ST.mission?.[stCurrent().id], stTask(stCurrent()).model.turns.length, stScreen(stCurrent(), 14)])`)); throw e; });
+    await wb.waitFor(STEP_SEEN('Created palette.png'), 15000).catch(async (e) => { console.log('# feed: ' + await wb.eval(`JSON.stringify([document.querySelector('#st-feed').innerText, stStatus(stCurrent()), ST.mission?.[stCurrent().id], stTask(stCurrent()).model.turns.length, stScreen(stCurrent(), 14)])`)); throw e; });
     assert.ok(fs.existsSync(path.join(dir, 'Drafts', 'palette.png')));
     assert.equal(await wb.eval('stCurrent().taskDir'), name);
     // The task's menu: «Show in Finder» reveals its folder (recorded here instead of opening Finder).
@@ -1018,7 +1021,7 @@ test('Folder question: «No» then again is still one task; «Allow» lets Claud
     for (let i = 0; i < 150 && !fs.existsSync(path.join(s.project, '.prompt')); i++) await sleep(100);
     assert.equal(fs.readFileSync(path.join(s.project, '.trusted'), 'utf8'), 'yes');
     assert.equal(fs.readFileSync(path.join(s.project, '.prompt'), 'utf8'), 'Make a palette');
-    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Created palette.png')`, 15000);
+    await wb.waitFor(STEP_SEEN('Created palette.png'), 15000);
   } finally {
     wb?.close();
     await b.close();

@@ -146,14 +146,21 @@ test('Studio: chats by repository, the work folded, changes with a note on a lin
 
     // A message starts the person's own agent there: none of Studio's folder rules.
     await say(wb, 'Make the explosion bigger');
-    await wb.waitFor(`!!document.querySelector('.st-work.running .st-step')`, 20000);
+    // At work: its latest remark and one line of what it does, not the whole log; a click opens the log.
+    await wb.waitFor(`!!document.querySelector('.st-work.running .st-now')`, 20000);
+    assert.equal(await wb.eval(`document.querySelectorAll('#st-feed .st-step').length`), 0);
+    assert.ok(await wb.eval(`document.querySelectorAll('#st-feed > .st-say').length`) <= 1);
+    assert.match(await wb.eval(text('.st-work.running')), /\d+ steps?/);
+    assert.equal(await wb.eval(`!!document.querySelector('.st-thinking')`), false, 'said once');
     await shot(wb, 'view-2-working');
+    await wb.eval(`document.querySelector('.st-work.running .st-work-h')?.click()`);
+    assert.ok(await wb.eval(`!document.querySelector('.st-work.running') || document.querySelectorAll('.st-work.running .st-step').length > 0`));
     await wb.waitFor(`${text('#st-feed')}.includes('The explosion is bigger now.')`, 20000);
     await wb.waitFor(`!document.querySelector('.st-work.running')`, 10000);
     assert.equal(lines(path.join(alpha, '.argv')).length, 1);
     assert.doesNotMatch(JSON.stringify(lines(path.join(alpha, '.argv'))[0]), /original files/);
     // Done: one line for the work, the answer, the changes.
-    assert.match(await wb.eval(text('.st-work')), /^Worked for \d+s$/);
+    assert.match(await wb.eval(text('.st-work')), /^Worked for \d+s · 2 steps$/);
     assert.equal(await wb.eval(`document.querySelectorAll('#st-feed .st-step').length`), 0);
     await wb.waitFor(`/Files changed: 1\\s*\\+1\\s*−1/.test(${text('.st-changes')})`, 10000);
     await click(wb, '.st-work-h');

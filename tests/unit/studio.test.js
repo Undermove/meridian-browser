@@ -379,3 +379,30 @@ test('a plan in the parts a note can be left on', () => {
   assert.equal(ST.planTitle(''), '');
   assert.equal(ST.planBlocks('```\nnever closed').length, 1);
 });
+
+test('a turn in short: its answer, not every remark on the way', () => {
+  const say = (text, reply) => ({ type: 'text', text, ...(reply ? { reply: true } : {}) });
+  const did = (...tools) => ({ type: 'steps', steps: tools.map((tool) => ({ tool, state: 'ok' })) });
+  const of = (items, running) => ST.outline({ items }, running);
+  const long = 'x'.repeat(300);
+  assert.deepEqual(of([say('Looking'), did('Read'), say('Fixing'), did('Edit'), say('Done')]), { answer: [4], also: [] });
+  assert.deepEqual(of([did('Read'), say('Done'), say('And one more thing')]).answer, [1, 2]);
+  assert.deepEqual(of([did('Read'), say('Done'), did('TodoWrite')]).answer, [1], 'ticking the plan is not work');
+  assert.deepEqual(of([say('Looking'), did('Read'), say('Fixing'), did('Edit')]).answer, [2], 'stopped on a step: its last words');
+  assert.deepEqual(of([did('Read')]), { answer: [], also: [] });
+  assert.deepEqual(of([say('Looking'), did('Read'), say('Fixing'), did('Edit')], true), { answer: [2], also: [] });
+  // Woken again by a background job: only the last round; the real answer stays over a bare line.
+  assert.deepEqual(of([did('Bash'), say(long, true), say('Still building.', true)]), { answer: [2], also: [1] });
+  assert.deepEqual(of([did('Bash'), say(long, true), did('Bash'), say(long, true)]), { answer: [3], also: [] });
+  assert.deepEqual(of([did('Bash'), say('short', true), did('Bash'), say('Done', true)]).also, []);
+  // What a question was asked with.
+  assert.deepEqual(of([did('Read'), say('Two ways to do it'), did('AskUserQuestion'), did('Edit'), say(long)]), { answer: [4], also: [1] });
+  assert.equal(ST.workSteps({ items: [did('Read', 'TodoWrite'), did('Edit')] }).length, 2);
+});
+
+test('what was said to the person is told from remarks on the way; the filler for no answer is not shown', () => {
+  const m = ST.newModel();
+  const a = (uuid, text, stop_reason, model = 'claude-opus-5-6') => JSON.stringify({ type: 'assistant', uuid, message: { role: 'assistant', model, stop_reason, content: [{ type: 'text', text }] } });
+  ST.feed(m, [JSON.stringify({ type: 'user', uuid: 'u', message: { role: 'user', content: 'Go' } }), a('1', 'Looking', 'tool_use'), a('2', 'Done', 'end_turn'), a('3', 'No response requested.', 'stop_sequence', '<synthetic>')].join('\n'));
+  assert.deepEqual(m.turns[0].items.map((x) => [x.text, !!x.reply]), [['Looking', false], ['Done', true]]);
+});

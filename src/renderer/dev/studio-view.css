@@ -68,6 +68,8 @@
 /* the agent's work, folded */
 .st-work-h { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; font-size: 13.5px; color: var(--text-muted); border-radius: 7px; }
 .st-work-h:hover { color: var(--text); }
+.st-work-h { max-width: 100%; } .st-work-h > .ic { flex: none; }
+.st-now { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; } .st-now-n { flex: none; font-variant-numeric: tabular-nums; }
 .st-work-h > .ic { transition: transform 150ms ease-out; }
 .st-work.open .st-work-h > .ic { transform: rotate(90deg); }
 .st-work-b { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin: 4px 0 4px 6px; padding-left: 14px; border-left: 2px solid var(--border); color: var(--text-muted); font-size: 13.5px; }
