@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 29 Dec 2026 17:56:44 +0400
+Subject: [PATCH 628/628] Meridian: a step's picture says its size
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/agent/step_frames.cc | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/chrome/browser/meridian/agent/step_frames.cc b/chrome/browser/meridian/agent/step_frames.cc
+index 71eaeb0119b..8d8576bc7d5 100644
+--- a/chrome/browser/meridian/agent/step_frames.cc
++++ b/chrome/browser/meridian/agent/step_frames.cc
+@@ -378,6 +378,8 @@ void StepFrameRecorder::Keep(Step step,
+                               .Set("tool", step.tool)
+                               .Set("label", step.label)
+                               .Set("site", site)
++                              .Set("w", bitmap.width())
++                              .Set("h", bitmap.height())
+                               .Set("at", base::Time::Now()
+                                              .InMillisecondsFSinceUnixEpoch());
+   if (step.at) {
