@@ -1275,6 +1275,14 @@ async function stQuestionPick(btn) {
   stRender();
 }
 
+// Where an answer given now stands in the chat. Read before the answer goes: the record may be ahead
+// of what is shown (answered at once), and what the agent does next comes after the answer.
+async function stAnswerPlace(t, k) {
+  for (let i = 0; i < 20 && k.reading; i++) await new Promise((r) => setTimeout(r, 25));
+  await stRead(t, k);
+  const turn = Math.max(0, k.model.turns.length - 1);
+  return { turn, after: k.model.turns[turn]?.items.length || 0 };
+}
 async function stQuestionSend(t, ask, qs, card) {
   const w = STW();
   const picked = ST.qpick?.get(ask.id) || {};
@@ -1284,10 +1292,9 @@ async function stQuestionSend(t, ask, qs, card) {
   card.classList.add('answering');
   for (const b of card.querySelectorAll('button')) b.disabled = true;
   try {
+    const k = stTask(t), place = await stAnswerPlace(t, k);
     if (!(await wb.studioAnswer(ask.id, `answers:${JSON.stringify(answers)}`))) throw new Error('gone');
-    const k = stTask(t);
-    const ti = Math.max(0, k.model.turns.length - 1);
-    k.answered.push({ id: ask.id, choice: 'answer', title: Object.values(answers).join('; '), turn: ti, after: k.model.turns[ti]?.items.length || 0 });
+    k.answered.push({ id: ask.id, choice: 'answer', title: Object.values(answers).join('; '), ...place });
     ST.qpick.delete(ask.id);
     card.classList.add('st-allowed');
     const m = ST.mission[t.id];
@@ -1780,15 +1787,12 @@ async function stOnFeedClick(e) {
   for (const b of card.querySelectorAll('button')) b.disabled = true;
   const choice = btn.dataset.answer;
   try {
+    const k = stTask(t), place = await stAnswerPlace(t, k);
     const ok = await wb.studioAnswer(btn.dataset.ask, choice);
     if (!ok) throw new Error('gone');
-    const k = stTask(t);
     if (choice === 'deny') stSayInstead(k);
-    // (Answered at once: the message it is about may not be read from the record yet.)
-    await stRead(t, k);
     const what = (card.dataset.title || '').replace(/^(Разрешить|Allow):?\s+/, '').replace(/\?$/, '');
-    const ti = Math.max(0, k.model.turns.length - 1);
-    k.answered.push({ id: btn.dataset.ask, choice, title: what, turn: ti, after: k.model.turns[ti]?.items.length || 0 });
+    k.answered.push({ id: btn.dataset.ask, choice, title: what, ...place });
     // Collapses into one calm line (the check draws itself); the snapshot then drops the question.
     card.classList.add(choice === 'deny' ? 'st-denied' : 'st-allowed');
     const m = ST.mission[t.id];
