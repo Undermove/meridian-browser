@@ -25,3 +25,7 @@ workbench_customize_panel.test.mjs  the panel's animations under load
 isolation.test.mjs          starts a stand-in Arc.app on purpose: the Space guard of a file beside it fails on it (28.12, journey)
 sweep.test.mjs              every menu item and command: 93 s alone, 240 s beside two others, over the 180 s limit (28.12)
 journey.test.mjs            every real computer in turn: 128 s alone, over the 180 s limit beside others (29.12)
+studio_files.test.mjs       an agent whose every event is a program of its own: up to 18 s each on a loaded Mac (29.12)
+studio_view.test.mjs        the same (29.12)
+workbench_mcp.test.mjs      a shell's start and an agent's status under load (29.12)
+workbench_pro.test.mjs      an agent's hooks under load (29.12)

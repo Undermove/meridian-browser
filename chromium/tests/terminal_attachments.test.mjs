@@ -16,7 +16,11 @@ const T = 'app.$.tabstrip';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8DAwMDAAAAMCAEB5rYvBAAAAABJRU5ErkJggg==', 'base64');
 
 async function workbench(project, extra = []) {
-  const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, ...extra] });
+  // A home of its own for the shell, not the person's .zshrc (slow on a busy Mac).
+  const home = path.join(project, '.home');
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(path.join(home, '.zshrc'), '');
+  const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, ...extra], ...(WIN ? {} : { env: { HOME: home } }) });
   await b.waitFor(`typeof app !== 'undefined' && !!${T}?.state_`);
   await b.eval(`${T}.openUrl('chrome://workbench')`);
   const wb = await b.page('chrome://workbench');

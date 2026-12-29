@@ -33,6 +33,16 @@ const BINARY = { darwin: 'Meridian.app/Contents/MacOS/Meridian', win32: 'chrome.
 export const APP = process.env.MERIDIAN_APP || path.join(DIR, 'src/out/Release', BINARY);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// What Studio knew when a wait there ran out: the chat's status, what its hooks last said, how far
+// its record was read, and its last turn.
+async function studioSaid(page) {
+  try {
+    const said = await page.eval(`(() => { if (typeof ST !== 'object' || typeof stCurrent !== 'function') return null; const t = stCurrent(), k = t && ST.tasks.get(t.id), m = t && ST.mission[t.id]; if (!t) return { chat: null };
+      return { chat: t.id, status: stStatus(t), mission: m && { status: m.status, asks: m.asks?.length }, reading: k?.reading, offset: k?.offset, turns: k?.model.turns.length, last: JSON.stringify(k?.model.turns.at(-1) || null).slice(-300) }; })()`);
+    return said ? `; Studio: ${JSON.stringify(said)}` : '';
+  } catch { return ''; }
+}
+
 class Cdp {
   constructor(url) { this.url = url; this.id = 0; this.pending = new Map(); this.listeners = []; }
   async open() {
@@ -374,7 +384,7 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
         async waitFor(expr, ms = 10000) {
           const stop = Date.now() + ms; let last;
           while (Date.now() < stop) { try { last = await p.eval(expr); if (last) return last; } catch (e) { last = e.message; } await sleep(100); }
-          throw new Error(`timed out waiting for: ${expr} (last: ${JSON.stringify(last)})`);
+          throw new Error(`timed out waiting for: ${expr} (last: ${JSON.stringify(last)})${await studioSaid(p)}`);
         },
         close: () => c.close(),
       };
