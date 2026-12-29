@@ -64,13 +64,15 @@ function stMenuExtra(t) {
   const w = stjw(), id = esc(t.id);
   const row = (act, ic, label) => `<button role="menuitem" data-chat-act="${act}" data-chat="${id}">${icon(ic, 13)}<span>${esc(label)}</span></button>`;
   const k = ST.tasks.get(t.id);
-  return row('pin', 'pin', stPinned(t) ? w.unpin : w.pin) + (stStatus(t) === 'idle' ? row('unread', 'eyeOff', w.unread) : '') + (k?.model.turns.length ? row('copy', 'copy', w.copy) : '') + (stCanFork(t) ? row('fork', 'branch', w.fork) : '');
+  const side = ST.current && t.id !== ST.current ? row('side', 'layers', stsw().menuSide) : '';
+  return side + row('pin', 'pin', stPinned(t) ? w.unpin : w.pin) + (stStatus(t) === 'idle' ? row('unread', 'eyeOff', w.unread) : '') + (k?.model.turns.length ? row('copy', 'copy', w.copy) : '') + (stCanFork(t) ? row('fork', 'branch', w.fork) : '');
 }
 function stChatAct(e) {
   const b = e.target.closest('[data-chat-act]');
   if (!b) return false;
   const t = stTerms().find((x) => x.id === b.dataset.chat);
   ST.menuFor = '';
+  if (t && b.dataset.chatAct === 'side') { STS.side = t.id; stPanel('side'); }
   if (t && b.dataset.chatAct === 'pin') stPin(t);
   if (t && b.dataset.chatAct === 'fork') stFork(t);
   if (t && b.dataset.chatAct === 'unread') stMarkUnread(t);

@@ -9,7 +9,7 @@
  */
 const STP_WORDS = {
   ru: {
-    tabs: { over: 'Обзор', plan: 'План', diff: 'Правки', site: 'Сайт', files: 'Файлы', term: 'Терминал', aside: 'Вопрос' }, open: 'Открыть панель', close: 'Закрыть панель',
+    tabs: { over: 'Обзор', plan: 'План', diff: 'Правки', site: 'Сайт', files: 'Файлы', term: 'Терминал', aside: 'Вопрос', side: 'Рядом' }, open: 'Открыть панель', close: 'Закрыть панель',
     changed: (n) => `Изменено файлов: ${n}`, look: 'Посмотреть', openSite: 'Открыть сайт', noDiff: 'Этот чат пока не менял файлы.', noSite: 'Сайта у этого чата пока нет. Попроси агента запустить проект или открыть страницу.',
     against: 'По сравнению с последним коммитом', asEdited: 'Правки этого чата', noteHint: 'Нажми на строку, чтобы оставить замечание', notePh: 'Что здесь поправить?', noteAdd: 'Добавить к сообщению', cancel: 'Отмена',
     noteDrop: 'Убрать замечание', cut: 'Показаны не все строки', openWb: 'Открыть в Workbench', noTerm: 'Выбери чат, чтобы увидеть его терминал.',
@@ -17,7 +17,7 @@ const STP_WORDS = {
     notes: 'Замечания к коду:', binary: 'Двоичный файл', wide: 'На всю ширину и обратно', split: 'В две колонки', spaces: 'Без пробелов', foldAll: 'Свернуть все', unfoldAll: 'Развернуть все', fold: 'Свернуть или развернуть', undo: 'Отменить правки в файле', undoAsk: (f) => `Отменить правки в ${f}?`, undoText: 'Файл станет таким, как в последнем коммите. Пропадут все незакоммиченные правки в нём, и твои тоже. Вернуть их нельзя.', undoOk: 'Отменить правки', undone: 'Правки отменены', commitPh: 'Что сделано? Одной строкой', commit: 'Закоммитить', committed: 'Готово, закоммичено', commitHint: 'В коммит войдут только эти файлы', onlySpaces: 'Поменялись только пробелы',
   },
   en: {
-    tabs: { over: 'Overview', plan: 'Plan', diff: 'Changes', site: 'Site', files: 'Files', term: 'Terminal', aside: 'Ask' }, open: 'Open the panel', close: 'Close the panel',
+    tabs: { over: 'Overview', plan: 'Plan', diff: 'Changes', site: 'Site', files: 'Files', term: 'Terminal', aside: 'Ask', side: 'Next to it' }, open: 'Open the panel', close: 'Close the panel',
     changed: (n) => `Files changed: ${n}`, look: 'Review', openSite: 'Open the site', noDiff: 'This chat hasn’t changed any files yet.', noSite: 'This chat has no site yet. Ask the agent to run the project or open a page.',
     against: 'Compared with the last commit', asEdited: 'This chat’s edits', noteHint: 'Click a line to leave a note', notePh: 'What should change here?', noteAdd: 'Add to the message', cancel: 'Cancel',
     noteDrop: 'Remove the note', cut: 'Not all lines are shown', openWb: 'Open in Workbench', noTerm: 'Pick a chat to see its terminal.',
@@ -25,7 +25,7 @@ const STP_WORDS = {
     notes: 'Notes on the code:', binary: 'Binary file', wide: 'Full width and back', split: 'Side by side', spaces: 'Hide whitespace', foldAll: 'Collapse all', unfoldAll: 'Expand all', fold: 'Collapse or expand', undo: 'Undo the changes in this file', undoAsk: (f) => `Undo the changes in ${f}?`, undoText: 'The file goes back to the last commit. Every uncommitted change in it is lost, yours too. This can’t be undone.', undoOk: 'Undo the changes', undone: 'Changes undone', commitPh: 'What was done? In one line', commit: 'Commit', committed: 'Committed', commitHint: 'Only these files go into the commit', onlySpaces: 'Only whitespace changed',
   },
   ko: {
-    tabs: { over: '개요', plan: '계획', diff: '변경 사항', site: '사이트', files: '파일', term: '터미널', aside: '질문' }, open: '패널 열기', close: '패널 닫기',
+    tabs: { over: '개요', plan: '계획', diff: '변경 사항', site: '사이트', files: '파일', term: '터미널', aside: '질문', side: '나란히' }, open: '패널 열기', close: '패널 닫기',
     changed: (n) => `변경된 파일: ${n}개`, look: '검토', openSite: '사이트 열기', noDiff: '이 채팅에서 변경한 파일이 아직 없습니다.', noSite: '이 채팅에는 아직 사이트가 없습니다. 에이전트에게 프로젝트를 실행하거나 페이지를 열어 달라고 하세요.',
     against: '마지막 커밋과 비교', asEdited: '이 채팅의 변경 사항', noteHint: '줄을 클릭해 메모를 남기세요', notePh: '무엇을 고칠까요?', noteAdd: '메시지에 추가', cancel: '취소',
     noteDrop: '메모 삭제', cut: '일부 줄만 표시됩니다', openWb: '워크벤치에서 열기', noTerm: '터미널을 보려면 채팅을 선택하세요.',
@@ -36,7 +36,7 @@ const STP_WORDS = {
 const stpw = () => STP_WORDS[ST.lang] || STP_WORDS.en;
 const STP = { tab: '', line: null, split: false, spaces: false, message: '' };
 try { Object.assign(STP, JSON.parse(localStorage.getItem('meridian.studio.diff') || '{}')); } catch {}
-const STP_TABS = ['over', 'plan', 'diff', 'site', 'files', 'term', 'aside'];
+const STP_TABS = ['over', 'plan', 'diff', 'site', 'files', 'term', 'aside', 'side'];
 const STP_LINES = 1500;
 
 function stPanel(tab) {
@@ -288,7 +288,11 @@ function stPanelRender(t) {
     b.setAttribute('aria-selected', String(on));
     // (The plan's tab is there once the chat has a plan.)
     if (b.dataset.ptab === 'plan') b.hidden = !on && !k?.model.planDoc;
+    // (A question on the side and a second chat: under «+» until they're used.)
+    if (b.dataset.ptab === 'aside') b.hidden = !on && !k?.asides?.length;
+    if (b.dataset.ptab === 'side') b.hidden = !on && !stSide();
   }
+  $('.st-ptabs [data-pmore]', ST.el).hidden = !stMoreTabs(t).length;
   const site = STP.tab === 'site';
   const own = site || STP.tab === 'files';
   $('#st-files').hidden = STP.tab !== 'files';
@@ -297,20 +301,21 @@ function stPanelRender(t) {
   body.hidden = own;
   if (STP.tab === 'files') return stfRender();
   if (own) return;
-  const html = STP.tab === 'over' ? stOverviewHtml(t, k) : STP.tab === 'aside' ? stAsideHtml(t, k) : STP.tab === 'plan' ? stPlanHtml(t, k) : STP.tab === 'diff' ? (k ? stDiffHtml(k) : `<p class="st-p-none">${esc(w.noDiff)}</p>`)
+  const html = STP.tab === 'over' ? stOverviewHtml(t, k) : STP.tab === 'side' ? stSideHtml() : STP.tab === 'aside' ? stAsideHtml(t, k) : STP.tab === 'plan' ? stPlanHtml(t, k) : STP.tab === 'diff' ? (k ? stDiffHtml(k) : `<p class="st-p-none">${esc(w.noDiff)}</p>`)
     : t ? `<div class="st-p-term"><button type="button" class="st-btn" data-go="workbench">${icon('code', 13)}<span>${esc(w.openWb)}</span></button><pre>${esc(stScreen(t, 400))}</pre></div>` : `<p class="st-p-none">${esc(w.noTerm)}</p>`;
   if (body.dataset.html === html) return;
   const same = body.dataset.tab === `${STP.tab}|${t?.id || ''}`;
   const top = body.scrollTop, end = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
-  const asking = !!document.activeElement?.closest?.('[data-asform]');
+  const asking = !!document.activeElement?.closest?.('[data-asform], [data-sideform]');
   const typed = body.querySelector('.st-dnote textarea')?.value;
   const committing = document.activeElement?.closest?.('[data-dcommit]') ? document.activeElement.selectionStart ?? -1 : -1;
   body.innerHTML = html;
   body.dataset.html = html;
   body.dataset.tab = `${STP.tab}|${t?.id || ''}`;
   // (The terminal follows its last line; the rest stays where the person was.)
-  body.scrollTop = STP.tab === 'term' && (end || !same) ? body.scrollHeight : same ? top : 0;
+  body.scrollTop = ['term', 'side'].includes(STP.tab) && (end || !same) ? body.scrollHeight : same ? top : 0;
   if (STP.tab === 'plan') return stPlanDrawn(body);
+  if (STP.tab === 'side') return stSideDrawn(body, asking);
   if (STP.tab === 'aside') return stAsideDrawn(body, asking);
   const note = body.querySelector('.st-dnote textarea');
   if (note) { if (typed) note.value = typed; note.focus({ preventScroll: true }); }
@@ -320,13 +325,14 @@ function stPanelRender(t) {
 
 function stPanelHtml() {
   const w = stpw();
-  return `<div class="st-ptabs" role="tablist">${STP_TABS.map((x) => `<button type="button" role="tab" data-ptab="${x}">${esc(w.tabs[x])}</button>`).join('')}<div class="grow"></div><button type="button" class="st-link" data-pwide title="${esc(w.wide)} (${IS_MAC ? '⇧⌘M' : 'Ctrl+Shift+M'})" aria-label="${esc(w.wide)}">${icon('expand', 13)}</button><button type="button" class="st-link" data-pclose title="${esc(w.close)}" aria-label="${esc(w.close)}">${icon('x', 14)}</button></div>
+  return `<div class="st-ptabs" role="tablist">${STP_TABS.map((x) => `<button type="button" role="tab" data-ptab="${x}">${esc(w.tabs[x])}</button>`).join('')}<button type="button" class="st-link" data-pmore aria-haspopup="menu" title="${esc(stsw().more)}" aria-label="${esc(stsw().more)}">${icon('plus', 14)}</button><div class="grow"></div><button type="button" class="st-link" data-pwide title="${esc(w.wide)} (${IS_MAC ? '⇧⌘M' : 'Ctrl+Shift+M'})" aria-label="${esc(w.wide)}">${icon('expand', 13)}</button><button type="button" class="st-link" data-pclose title="${esc(w.close)}" aria-label="${esc(w.close)}">${icon('x', 14)}</button></div>
     <div class="st-pbody" id="st-pbody"></div>${stfHtml()}`;
 }
 function stPanelBuild(el) {
   stfBuild(el);
   stPlanBuild(el);
   stAsideBuild(el);
+  stSideBuild(el);
   // ⇧⌘B (Ctrl+Shift+B): the panel; ⇧⌘M: the panel over the whole Studio and back.
   document.addEventListener('keydown', (e) => {
     if (!ST.on || ST.view !== 'studio' || ST.el?.hidden || !S.project || !e.shiftKey || e.altKey || !(IS_MAC ? e.metaKey : e.ctrlKey)) return;
@@ -340,9 +346,11 @@ function stPanelBuild(el) {
   });
   const stage = $('.st-stage', el);
   stage.addEventListener('click', (e) => {
+    const more = e.target.closest('[data-pmore]');
+    if (more) return stMoreMenu(more);
     const tab = e.target.closest('[data-ptab]');
     if (tab) return stPanel(tab.dataset.ptab);
-    if (stPlanClick(e) || stAsideClick(e)) return;
+    if (stPlanClick(e) || stAsideClick(e) || stSideClick(e)) return;
     if (e.target.closest('[data-pclose]')) return stPanel('');
     if (e.target.closest('[data-pwide]')) return stPanelWide();
     if (e.target.closest('[data-go="workbench"]')) return stShow('workbench');
@@ -387,7 +395,7 @@ function stWorkHtml(k, turn, ti, parts, running) {
   let cut = parts.length;
   if (!running) while (cut > 0 && parts[cut - 1].text) cut--;
   const key = `${ti}${running ? 'r' : ''}`;
-  const open = k.folds?.has(key) ? k.folds.get(key) : running;
+  const open = k.folds?.has(key) ? k.folds.get(key) : running || STS.steps === 'show';
   const steps = turn.items.filter((x) => x.type === 'steps').flatMap((x) => x.steps).filter((s) => s.tool !== 'TodoWrite');
   const end = Math.max(0, ...turn.items.map((x) => x.at || 0), ...steps.map((s) => s.endedAt || 0));
   const secs = turn.at && end > turn.at ? Math.max(1, Math.round((end - turn.at) / 1000)) : 0;

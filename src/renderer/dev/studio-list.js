@@ -56,7 +56,7 @@ function stRowHtml(t, withRepo) {
 function stRenderTasks(terms) {
   const l = stlw();
   const list = $('#st-task-list');
-  const shown = stListed(terms);
+  const shown = stInOrder(stListed(terms));
   const waiting = shown.filter((t) => stStatus(t) === 'needs');
   const need = $('#st-need');
   need.hidden = !waiting.length;
@@ -109,6 +109,8 @@ async function stOpenChat(id) {
   const t = stTerms().find((x) => x.id === id);
   if (!t) return;
   const was = ST.current;
+  stAutoClose();
+  stPrefsClose();
   ST.current = id;
   ST.chosen = true;
   ST.preview = null;
@@ -128,6 +130,8 @@ async function stOpenChat(id) {
 
 // A new chat, in a repository when it's named.
 async function stNewChat(root = '') {
+  stAutoClose();
+  stPrefsClose();
   ST.current = '';
   ST.chosen = true;
   ST.preview = null;
@@ -158,6 +162,8 @@ function stListBuild(el) {
     try { localStorage.setItem('wb.studioGroup', STL.by); } catch {}
     stRender();
   });
+  $('#st-auto', el).addEventListener('click', () => { stPrefsClose(); stAutoOpen(); });
+  $('#st-prefs-btn', el).addEventListener('click', () => { stAutoClose(); stPrefsOpen(); });
   $('#st-add', el).addEventListener('click', (e) => projectMenu(e.currentTarget));
 }
 // The list's own buttons; true when it was one of them.

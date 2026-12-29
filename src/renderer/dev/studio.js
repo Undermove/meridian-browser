@@ -367,7 +367,8 @@ function stBuild() {
         <button class="st-new" id="st-new">${icon('plus', 14)}<span>${esc(stlw().newChat)}</span></button>
         <button class="st-need" id="st-need" title="${esc(stlw().needsTitle)}" hidden></button>
         <button class="st-past" id="st-past" title="${esc(w.pastTasks)}" aria-haspopup="menu" aria-expanded="false">${icon('history', 14)}<span>${esc(w.pastTasks)}</span></button>
-        <div class="st-group"><span id="st-group-t"></span><button type="button" id="st-group">${icon('layers', 13)}</button></div>
+        <button class="st-past" id="st-auto">${icon('clock', 14)}<span>${esc(stAutoName())}</span></button>
+        <div class="st-group"><span id="st-group-t"></span><button type="button" id="st-group">${icon('layers', 13)}</button><button type="button" id="st-prefs-btn" title="${esc(stsw().title)}" aria-label="${esc(stsw().title)}">${icon('sliders', 13)}</button></div>
         <div class="st-task-list" id="st-task-list" role="list"></div>
         <button type="button" class="st-add" id="st-add">${icon('plus', 13)}<span>${esc(stlw().add)}</span></button>
       </aside>
@@ -512,7 +513,8 @@ function stBuild() {
   document.addEventListener('pointerdown', (e) => { if (ST.whoMenu && !e.target.closest('#st-model')) { ST.whoMenu = false; stRender(); } });
   $('#st-input', el).addEventListener('input', () => { stGrow(); stRenderSend(stCurrent()); });
   $('#st-input', el).addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); stSubmit(); }
+    // (⌘↵ with an empty box answers a waiting plan: studio-plan.js.)
+    if (stSends(e) && !((e.metaKey || e.ctrlKey) && stPlanAsk(stCurrent()))) { e.preventDefault(); stSubmit(); }
   });
   $('#st-chips', el).addEventListener('click', (e) => {
     if (e.target.closest('[data-unpick]')) { ST.picked = []; stRender(); return; }
@@ -576,6 +578,7 @@ function stRender() {
   // Only what says something: the person's own folder, when it's that.
   $('#st-sub').textContent = stRepoName(t ? reposOf(t) : S.project.root);
   document.title = t ? stTitle(t) : w.studio;
+  stChimes(terms);
   stRenderTasks(terms);
   const ln = $('#st-list-n');
   const count = terms.length;
@@ -1785,7 +1788,7 @@ async function stSubmit() {
     input.value = '';
     const k = stTask(t);
     if (ST.attachShown) { stSaid(k, ST.attachShown.full, ST.attachShown.shown); ST.attachShown = null; }
-    if (stStatus(t) === 'work' || stStatus(t) === 'needs') {
+    if ((stStatus(t) === 'work' && STS.busy !== 'now') || stStatus(t) === 'needs') {
       k.queue.push({ id: `q${++stQueueSeq}`, text });
       stRender();
       return;
