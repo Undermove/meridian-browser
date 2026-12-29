@@ -181,6 +181,26 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
     await wb.waitFor(has('#st-pbody', 'Did: First job'), 5000);
     await wb.eval(`stPanel('')`);
 
+    // A working shell in the panel, then two; back in the Workbench they are where they were.
+    await wb.eval(`stPanel('term')`);
+    await click(wb, '[data-stt-add]');
+    await wb.waitFor(`STT.placed.length === 1 && STT.placed[0].el.closest('#st-pt-host') && STT.placed[0].xterm.cols > 20`, 15000);
+    await wb.waitFor(`document.activeElement?.closest('#st-pt-host')`, 5000);
+    await sleep(800);
+    await type(wb, 'echo two-$((40+2))');
+    await key(wb, 'Enter', 'Enter', 13);
+    await wb.waitFor(`stScreen(STT.placed[0], 60).includes('two-42')`, 15000);
+    await click(wb, '[data-stt-split]');
+    await wb.waitFor(`STT.placed.length === 2 && STT.placed.every((x) => x.el.offsetWidth > 100)`, 15000);
+    await shot(wb, 'terminals');
+    await wb.eval(`stShow('workbench')`);
+    assert.equal(await wb.eval(`document.querySelectorAll('#st-pt-host .term').length`), 0);
+    await wb.eval(`stShow('studio')`);
+    await wb.waitFor(`STT.placed.length === 2`, 5000);
+    await click(wb, '.st-pt-x');
+    await wb.waitFor(`document.querySelectorAll('.st-pt-tab').length === 1`, 5000);
+    await wb.eval(`stPanel('')`);
+
     // Settings: Enter makes a new line once ⌘↵ sends.
     await click(wb, '#st-prefs-btn');
     await click(wb, '[data-pref="send"][data-v="mod"]');

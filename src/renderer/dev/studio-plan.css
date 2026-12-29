@@ -45,3 +45,8 @@
 .st-sd-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--border); background: var(--surface); font-size: 13px; } .st-sd-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-ptabs { overflow-x: auto; scrollbar-width: none; } .st-ptabs > * { flex: none; } .st-ptabs > .grow { flex: 1 0 0; }
 @media (max-width: 760px) { .st-over { left: 0; } .st-au-when { flex-wrap: wrap; } }
+/* Terminals in the panel (studio-term.js). */
+.st-pt { flex: none; display: flex; flex-direction: column; min-height: 0; } .st-pt[hidden] { display: none; } .st-pt.shells { flex: 1; } .st-pt:not(.shells) .st-pt-host { display: none; }
+.st-pt-tabs { flex: none; display: flex; align-items: center; gap: 2px; padding: 6px 8px; overflow-x: auto; scrollbar-width: none; } #studio .st-pt-tabs button:not(.st-link) { height: 24px; padding: 0 8px; border-radius: 6px; font-size: 12px; color: var(--text-muted); white-space: nowrap; } #studio .st-pt-tabs :is(button.on, .on > button:first-child) { color: var(--text); font-weight: 600; }
+.st-pt-tab { flex: none; display: flex; align-items: center; border-radius: 6px; } .st-pt-tab.on { background: var(--surface-2); } #studio .st-pt-tabs .st-pt-x { padding: 0 5px; }
+.st-pt-host { flex: 1; min-height: 0; position: relative; display: flex; } #st-pt-host > .term { position: relative; inset: auto; flex: 1; min-width: 0; margin: 4px 4px 4px 12px; visibility: visible; } #st-pt-host.two > .term + .term { padding-left: 10px; border-left: 1px solid var(--border); }

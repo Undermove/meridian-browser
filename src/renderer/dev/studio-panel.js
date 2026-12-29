@@ -281,6 +281,7 @@ function stPanelRender(t) {
   btn.setAttribute('aria-pressed', String(!!STP.tab));
   const k = t && stTask(t);
   if (k && stStatus(t) !== 'work') stDiffLoad(t, k);
+  const shells = stTermRender(t);
   if (!STP.tab) return;
   for (const b of ST.el.querySelectorAll('.st-ptabs [data-ptab]')) {
     const on = b.dataset.ptab === STP.tab;
@@ -294,7 +295,7 @@ function stPanelRender(t) {
   }
   $('.st-ptabs [data-pmore]', ST.el).hidden = !stMoreTabs(t).length;
   const site = STP.tab === 'site';
-  const own = site || STP.tab === 'files';
+  const own = site || shells || STP.tab === 'files';
   $('#st-files').hidden = STP.tab !== 'files';
   $('.st-psite', ST.el).hidden = !site;
   const body = $('#st-pbody');
@@ -326,11 +327,12 @@ function stPanelRender(t) {
 function stPanelHtml() {
   const w = stpw();
   return `<div class="st-ptabs" role="tablist">${STP_TABS.map((x) => `<button type="button" role="tab" data-ptab="${x}">${esc(w.tabs[x])}</button>`).join('')}<button type="button" class="st-link" data-pmore aria-haspopup="menu" title="${esc(stsw().more)}" aria-label="${esc(stsw().more)}">${icon('plus', 14)}</button><div class="grow"></div><button type="button" class="st-link" data-pwide title="${esc(w.wide)} (${IS_MAC ? '⇧⌘M' : 'Ctrl+Shift+M'})" aria-label="${esc(w.wide)}">${icon('expand', 13)}</button><button type="button" class="st-link" data-pclose title="${esc(w.close)}" aria-label="${esc(w.close)}">${icon('x', 14)}</button></div>
-    <div class="st-pbody" id="st-pbody"></div>${stfHtml()}`;
+    ${stTermHtml()}<div class="st-pbody" id="st-pbody"></div>${stfHtml()}`;
 }
 function stPanelBuild(el) {
   stfBuild(el);
   stPlanBuild(el);
+  stTermBuild(el);
   stAsideBuild(el);
   stSideBuild(el);
   // ⇧⌘B (Ctrl+Shift+B): the panel; ⇧⌘M: the panel over the whole Studio and back.
