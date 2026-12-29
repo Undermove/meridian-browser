@@ -55,13 +55,12 @@ function stOverviewHtml(t, k) {
 
 // ---------------------------------------------------------------- ⇧⌘P
 
-const stKeys = (mac, other) => (IS_MAC ? mac : other);
 // Every command that makes sense right now: { group, name, keys, run }.
 function stCommands() {
   const w = stow(), c = w.c, t = stCurrent(), k = t && stTask(t), out = [];
   const add = (group, name, run, keys = '') => out.push({ group, name, run, keys });
   add(w.studio, c.newChat, () => stNewChat());
-  add(w.studio, c.find, () => stjOpen(), stKeys('⌘J', 'Ctrl+J'));
+  add(w.studio, c.find, () => stjOpen(), IS_MAC ? '⌘J' : 'Ctrl+J');
   add(w.studio, c.repo, () => projectMenu($('#st-add')));
   add(w.studio, c.group, () => $('#st-group').click());
   add(w.studio, c.model, () => $('[data-llm-open], [data-who-open]', ST.el)?.click());
@@ -79,15 +78,15 @@ function stCommands() {
     if (stIsClaude(t) && !t.exited && stStatus(t) === 'idle') for (const [m, name] of [['ask', c.mAsk], ['edits', c.mEdits], ['plan', c.mPlan]]) add(w.chat, name, () => stSetMode(t, m));
     if (stCanAside(t)) add(w.chat, staw().ph.replace('…', ''), () => stAsideOpen());
     if (k.model.turns.length) {
-      add(w.move, c.prev, () => stPromptStep(-1), stKeys('⌥⌘↑', 'Ctrl+Alt+↑'));
-      add(w.move, c.next, () => stPromptStep(1), stKeys('⌥⌘↓', 'Ctrl+Alt+↓'));
+      add(w.move, c.prev, () => stPromptStep(-1), IS_MAC ? '⌥⌘↑' : 'Ctrl+Alt+↑');
+      add(w.move, c.next, () => stPromptStep(1), IS_MAC ? '⌥⌘↓' : 'Ctrl+Alt+↓');
     }
   }
-  add(w.move, c.file, () => stfFindOpen(), stKeys('⌘P', 'Ctrl+P'));
+  add(w.move, c.file, () => stfFindOpen(), IS_MAC ? '⌘P' : 'Ctrl+P');
   for (const b of document.querySelectorAll('.st-ptabs [data-ptab]')) if (!b.hidden || b.dataset.ptab === 'side') add(w.panel, b.textContent, () => stPanel(b.dataset.ptab));
   if (STP.tab) {
-    add(w.panel, c.wide, () => stPanelWide(), stKeys('⇧⌘M', 'Ctrl+Shift+M'));
-    add(w.panel, c.close, () => stPanel(''), stKeys('⇧⌘B', 'Ctrl+Shift+B'));
+    add(w.panel, c.wide, () => stPanelWide(), IS_MAC ? '⇧⌘M' : 'Ctrl+Shift+M');
+    add(w.panel, c.close, () => stPanel(''), IS_MAC ? '⇧⌘B' : 'Ctrl+Shift+B');
   }
   return out;
 }

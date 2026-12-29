@@ -1,0 +1,356 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 29 Dec 2026 17:39:47 +0400
+Subject: [PATCH 622/622] Meridian: what a chat was allowed holds when it is
+ resumed
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/prefs.cc              |  1 +
+ chrome/browser/meridian/prefs.h               |  4 ++
+ .../browser/meridian/workbench/guard_hook.cc  | 66 ++++++++++++++++++-
+ .../browser/meridian/workbench/guard_hook.h   | 16 +++++
+ .../meridian/workbench/guard_hook_unittest.cc | 40 +++++++++++
+ .../meridian/workbench/guard_server.cc        | 10 +++
+ .../browser/meridian/workbench/guard_server.h |  2 +
+ .../browser/meridian/workbench/studio_more.cc |  6 ++
+ .../meridian/workbench/workbench_handler.cc   | 28 +++++++-
+ 9 files changed, 170 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
+index 3a7039db004..bd735ac9299 100644
+--- a/chrome/browser/meridian/prefs.cc
++++ b/chrome/browser/meridian/prefs.cc
+@@ -29,6 +29,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterDictionaryPref(kAgentSpaceLevels);
+   registry->RegisterListPref(kAgentSiteGrants);
+   registry->RegisterDictionaryPref(kWorkbenchClaudeSessions);
++  registry->RegisterDictionaryPref(kWorkbenchSessionAllows);
+   registry->RegisterBooleanPref(kAgentAllowJs, false);
+   registry->RegisterStringPref(kAgentUploads, "ask");
+   registry->RegisterListPref(kAgentUploadSites);
+diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
+index d295c0cdef8..eec8562b629 100644
+--- a/chrome/browser/meridian/prefs.h
++++ b/chrome/browser/meridian/prefs.h
+@@ -53,6 +53,10 @@ inline constexpr char kAgentAccessDecided[] = "meridian.agent_access_decided";
+ // {id, name}, reopened with `claude --resume` after the browser restarts.
+ inline constexpr char kWorkbenchClaudeSessions[] =
+     "meridian.workbench.claude_sessions";
++// What the person allowed «for this chat», by Claude Code's session id:
++// {at, rules}. The same chat resumed gets them back.
++inline constexpr char kWorkbenchSessionAllows[] =
++    "meridian.workbench.session_allows";
+ // Agents may run JavaScript in pages (on top of ask/full).
+ inline constexpr char kAgentAllowJs[] = "meridian.agent_allow_js";
+ // Files agents upload from the computer: "ask" (each one, unless its site is
+diff --git a/chrome/browser/meridian/workbench/guard_hook.cc b/chrome/browser/meridian/workbench/guard_hook.cc
+index 35fd1e9ddcc..f803da5132f 100644
+--- a/chrome/browser/meridian/workbench/guard_hook.cc
++++ b/chrome/browser/meridian/workbench/guard_hook.cc
+@@ -14,6 +14,7 @@
+ #include "base/files/file_util.h"
+ #include "base/json/json_reader.h"
+ #include "base/json/json_writer.h"
++#include "base/strings/strcat.h"
+ #include "base/strings/string_util.h"
+ #include "chrome/browser/meridian/local_socket.h"
+ #include "chrome/browser/meridian/real_path.h"
+@@ -211,7 +212,9 @@ int RunPermissionHook(const base::DictValue& ev) {
+                suggestions ? DescribeSuggestions(*suggestions) : std::string())
+           .Set("session_rules", suggestions
+                                     ? DescribeSuggestions(ForSession(*suggestions))
+-                                    : std::string()),
++                                    : std::string())
++          .Set("session_allow",
++               suggestions ? AllowRulesOf(*suggestions) : base::ListValue()),
+       590000);
+   std::optional<base::Value> reply = base::JSONReader::Read(
+       base::TrimWhitespaceASCII(answer, base::TRIM_ALL), 0);
+@@ -317,6 +320,67 @@ std::optional<base::DictValue> PlanDecision(std::string_view decision,
+                    .Set("destination", "session")));
+ }
+ 
++base::ListValue AllowRulesOf(const base::ListValue& suggestions) {
++  base::ListValue out;
++  for (const base::Value& s : suggestions) {
++    const base::DictValue* d = s.GetIfDict();
++    const std::string* type = d ? d->FindString("type") : nullptr;
++    const std::string* behavior = d ? d->FindString("behavior") : nullptr;
++    const base::ListValue* rules = d ? d->FindList("rules") : nullptr;
++    if (!type || *type != "addRules" || !behavior || *behavior != "allow" ||
++        !rules) {
++      continue;
++    }
++    for (const base::Value& r : *rules) {
++      const base::DictValue* rule = r.GetIfDict();
++      const std::string* tool = rule ? rule->FindString("toolName") : nullptr;
++      if (!tool || tool->empty()) {
++        continue;
++      }
++      const std::string* what = rule->FindString("ruleContent");
++      out.Append(what && !what->empty() ? *tool + "(" + *what + ")" : *tool);
++    }
++  }
++  return out;
++}
++
++bool ShowsAllowRule(std::string_view shown, std::string_view rule) {
++  return !rule.empty() &&
++         base::StrCat({"\n", shown})
++             .contains(base::StrCat({"\nAllow ", rule, " ("}));
++}
++
++void KeepSessionAllows(base::DictValue& kept,
++                       const std::string& session_id,
++                       const std::vector<std::string>& rules,
++                       base::Time now) {
++  if (session_id.empty() || session_id.size() > 80 || rules.empty()) {
++    return;
++  }
++  base::DictValue* entry = kept.EnsureDict(session_id);
++  entry->Set("at", now.InSecondsFSinceUnixEpoch());
++  base::ListValue* list = entry->EnsureList("rules");
++  for (const std::string& rule : rules) {
++    if (list->size() < 100 && !list->contains(rule)) {
++      list->Append(rule);
++    }
++  }
++  while (kept.size() > 200) {
++    std::string oldest;
++    double at = 0;
++    for (const auto [id, value] : kept) {
++      const double t = value.is_dict()
++                           ? value.GetDict().FindDouble("at").value_or(0)
++                           : 0;
++      if (oldest.empty() || t < at) {
++        oldest = id;
++        at = t;
++      }
++    }
++    kept.Remove(oldest);
++  }
++}
++
+ std::string DescribeSuggestions(const base::ListValue& suggestions) {
+   std::vector<std::string> lines;
+   for (const base::Value& v : suggestions) {
+diff --git a/chrome/browser/meridian/workbench/guard_hook.h b/chrome/browser/meridian/workbench/guard_hook.h
+index 5e28aa886ee..d2cfe2a80d0 100644
+--- a/chrome/browser/meridian/workbench/guard_hook.h
++++ b/chrome/browser/meridian/workbench/guard_hook.h
+@@ -7,8 +7,10 @@
+ 
+ #include <optional>
+ #include <string>
++#include <string_view>
+ #include <vector>
+ 
++#include "base/time/time.h"
+ #include "base/values.h"
+ 
+ namespace meridian::workbench {
+@@ -51,6 +53,20 @@ std::optional<base::DictValue> PlanDecision(std::string_view decision,
+ 
+ std::string DescribeSuggestions(const base::ListValue& suggestions);
+ 
++// The rules among them that allow a tool, as Claude Code writes them in
++// `permissions.allow` ("Bash(npm run *)", "WebFetch"): what «allow for this
++// chat» keeps for the same chat when it is resumed.
++base::ListValue AllowRulesOf(const base::ListValue& suggestions);
++// Whether the card's text (DescribeSuggestions) named this very rule.
++bool ShowsAllowRule(std::string_view shown, std::string_view rule);
++
++// The rules a chat was allowed «for this chat», by its session id, in
++// prefs::kWorkbenchSessionAllows: kept for the last 200 chats.
++void KeepSessionAllows(base::DictValue& kept,
++                       const std::string& session_id,
++                       const std::vector<std::string>& rules,
++                       base::Time now);
++
+ }  // namespace meridian::workbench
+ 
+ #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_GUARD_HOOK_H_
+diff --git a/chrome/browser/meridian/workbench/guard_hook_unittest.cc b/chrome/browser/meridian/workbench/guard_hook_unittest.cc
+index 87d126cf744..2cb3c1aebf5 100644
+--- a/chrome/browser/meridian/workbench/guard_hook_unittest.cc
++++ b/chrome/browser/meridian/workbench/guard_hook_unittest.cc
+@@ -7,6 +7,8 @@
+ #include "base/files/file_util.h"
+ #include "base/files/scoped_temp_dir.h"
+ #include "base/json/json_reader.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/time/time.h"
+ #include "chrome/browser/meridian/real_path.h"
+ #include "chrome/browser/meridian/test_links.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+@@ -117,6 +119,44 @@ TEST(GuardHookTest, DescribesWhatAlwaysAllowSaves) {
+   EXPECT_EQ(DescribeSuggestions(base::ListValue()), "");
+ }
+ 
++// «Allow for this chat» holds when the chat is resumed: only allow rules, only
++// those the card named, the oldest chats forgotten.
++TEST(GuardHookTest, KeepsWhatAChatWasAllowed) {
++  std::optional<base::Value> suggestions = base::JSONReader::Read(R"([
++    {"type": "addRules", "behavior": "allow", "destination": "session",
++     "rules": [{"toolName": "Bash", "ruleContent": "npm run *"},
++               {"toolName": "WebFetch"}]},
++    {"type": "addRules", "behavior": "deny", "destination": "session",
++     "rules": [{"toolName": "Read"}]},
++    {"type": "setMode", "mode": "bypassPermissions", "destination": "session"}
++  ])", 0);
++  ASSERT_TRUE(suggestions && suggestions->is_list());
++  EXPECT_EQ(AllowRulesOf(suggestions->GetList()),
++            base::ListValue().Append("Bash(npm run *)").Append("WebFetch"));
++
++  const std::string shown = DescribeSuggestions(suggestions->GetList());
++  EXPECT_TRUE(ShowsAllowRule(shown, "Bash(npm run *)"));
++  EXPECT_TRUE(ShowsAllowRule(shown, "WebFetch"));
++  for (const char* other : {"", "Bash", "Bash(*)", "Bash(npm run *", "Read"}) {
++    EXPECT_FALSE(ShowsAllowRule(shown, other)) << other;
++  }
++
++  base::DictValue kept;
++  const base::Time now = base::Time::FromSecondsSinceUnixEpoch(1000000);
++  KeepSessionAllows(kept, "first", {"WebFetch"}, now);
++  KeepSessionAllows(kept, "first", {"WebFetch", "Bash(npm run *)"}, now);
++  EXPECT_EQ(kept.FindDict("first")->FindList("rules")->size(), 2u);
++  KeepSessionAllows(kept, "", {"WebFetch"}, now);
++  KeepSessionAllows(kept, "none", {}, now);
++  EXPECT_EQ(kept.size(), 1u);
++  for (int i = 1; i <= 200; ++i) {
++    KeepSessionAllows(kept, base::NumberToString(i), {"WebFetch"},
++                      now + base::Seconds(i));
++  }
++  EXPECT_EQ(kept.size(), 200u);
++  EXPECT_FALSE(kept.Find("first"));
++}
++
+ TEST(MeridianGuardHook, AnswersAPlan) {
+   const base::DictValue input = base::DictValue().Set("plan", "# Do it");
+   std::optional<base::DictValue> go = PlanDecision("plan:edits", input);
+diff --git a/chrome/browser/meridian/workbench/guard_server.cc b/chrome/browser/meridian/workbench/guard_server.cc
+index d154d5f18fa..bef544f834a 100644
+--- a/chrome/browser/meridian/workbench/guard_server.cc
++++ b/chrome/browser/meridian/workbench/guard_server.cc
+@@ -26,6 +26,7 @@
+ #include "base/time/time.h"
+ #include "chrome/browser/meridian/local_socket.h"
+ #include "chrome/browser/meridian/private_file.h"
++#include "chrome/browser/meridian/workbench/guard_hook.h"
+ #include "crypto/secure_util.h"
+ 
+ namespace meridian::workbench {
+@@ -279,6 +280,15 @@ class GuardServer::Core : public base::RefCountedThreadSafe<Core> {
+       if (const std::string* rules = req.FindString("session_rules")) {
+         request.session_rules = rules->substr(0, 4000);
+       }
++      if (const base::ListValue* allow = req.FindList("session_allow")) {
++        for (const base::Value& rule : *allow) {
++          // Only what the person was shown (session_rules) is ever kept.
++          if (rule.is_string() && request.session_allow.size() < 50 &&
++              ShowsAllowRule(request.session_rules, rule.GetString())) {
++            request.session_allow.push_back(rule.GetString());
++          }
++        }
++      }
+     }
+     decide_.Run(session, std::move(request),
+                 base::BindOnce(&Core::Answer, base::WrapRefCounted(this), conn));
+diff --git a/chrome/browser/meridian/workbench/guard_server.h b/chrome/browser/meridian/workbench/guard_server.h
+index 4d4c800ea4f..5377d681e91 100644
+--- a/chrome/browser/meridian/workbench/guard_server.h
++++ b/chrome/browser/meridian/workbench/guard_server.h
+@@ -41,6 +41,8 @@ class GuardServer {
+     std::string always_rules;
+     // The same for "for this session".
+     std::string session_rules;
++    // The allow rules among those, for the chat's later resumes.
++    std::vector<std::string> session_allow;
+     // The Claude Code session that asks (its main transcript's name, the
+     // same for its subagents) and the subagent, if one asks.
+     std::string session_id;
+diff --git a/chrome/browser/meridian/workbench/studio_more.cc b/chrome/browser/meridian/workbench/studio_more.cc
+index 5c005bf3e14..84ab9fcd31f 100644
+--- a/chrome/browser/meridian/workbench/studio_more.cc
++++ b/chrome/browser/meridian/workbench/studio_more.cc
+@@ -25,10 +25,14 @@
+ #include "chrome/browser/meridian/ai/local_agents.h"
+ #include "chrome/browser/meridian/ai/process_runner.h"
+ #include "chrome/browser/meridian/ai/providers.h"
++#include "chrome/browser/meridian/prefs.h"
+ #include "chrome/browser/meridian/workbench/agent_insights.h"
+ #include "chrome/browser/meridian/workbench/agents.h"
+ #include "chrome/browser/meridian/workbench/project_fs.h"
+ #include "chrome/browser/meridian/workbench/workbench_handler.h"
++#include "chrome/browser/profiles/profile.h"
++#include "components/prefs/pref_service.h"
++#include "components/prefs/scoped_user_pref_update.h"
+ #include "content/public/browser/device_service.h"
+ #include "services/device/public/mojom/wake_lock_provider.mojom.h"
+ 
+@@ -316,6 +320,8 @@ void WorkbenchHandler::StudioForget(const std::string& session_id,
+   if (!project_) {
+     return std::move(reply).Run(base::unexpected("no project is open"));
+   }
++  ScopedDictPrefUpdate(profile_->GetPrefs(), prefs::kWorkbenchSessionAllows)
++      ->Remove(session_id);
+   std::optional<ai::SpaceAccount> chosen =
+       ai::SpaceAccountFor(profile_, SpaceForTerminals(), "claude");
+   ai::ListAccountsAsync(
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 1ea5ea70bed..c82d52f4be5 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -63,6 +63,7 @@
+ #include "net/base/url_util.h"
+ #include "chrome/browser/meridian/workbench/chat_copies.h"
+ #include "chrome/browser/meridian/workbench/git_command.h"
++#include "chrome/browser/meridian/workbench/guard_hook.h"
+ #include "chrome/browser/meridian/workbench/hubs.h"
+ #include "chrome/browser/meridian/workbench/native_dialog.h"
+ #include "chrome/browser/meridian/workbench/agents_background.h"
+@@ -3354,10 +3355,19 @@ void WorkbenchHandler::GuardDecision(
+         tab->GetHandle().raw_value(), term_id, request.tool, request.summary,
+         request.answerable, request.can_always,
+         base::BindOnce(
+-            [](GuardServer::Answer answer, const std::string& choice) {
++            [](base::WeakPtr<WorkbenchHandler> self, std::string session_id,
++               std::vector<std::string> allow, GuardServer::Answer answer,
++               const std::string& choice) {
++              if (self && choice == "session") {
++                ScopedDictPrefUpdate update(self->profile_->GetPrefs(),
++                                            prefs::kWorkbenchSessionAllows);
++                KeepSessionAllows(*update, session_id, allow,
++                                  base::Time::Now());
++              }
+               std::move(answer).Run(choice, std::string());
+             },
+-            std::move(answer)),
++            weak_factory_.GetWeakPtr(), request.session_id,
++            request.session_allow, std::move(answer)),
+         request.agent_id, "permission", /*can_project=*/false,
+         request.always_rules, request.session_rules);
+     return;
+@@ -4626,6 +4636,20 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+     // Merged, never replaced: the guard's blocking hook first, then Mission
+     // Control's observers.
+     bridge.claude_settings = GuardHookSettings();
++    // Resumed: Claude Code forgets what was allowed «for this chat» when it
++    // stops, and would ask the same again.
++    if (!resume_id.empty() && kind == "claude" &&
++        !opts.FindBool("resumeFork").value_or(false)) {
++      const base::DictValue* kept =
++          profile_->GetPrefs()
++              ->GetDict(prefs::kWorkbenchSessionAllows)
++              .FindDict(resume_id);
++      if (const base::ListValue* rules =
++              kept ? kept->FindList("rules") : nullptr) {
++        bridge.claude_settings->Set(
++            "permissions", base::DictValue().Set("allow", rules->Clone()));
++      }
++    }
+   }
+   // Every agent shows in Mission Control (OpenCode, Copilot and the others
+   // without live status); a shell only once Claude Code runs in it.
