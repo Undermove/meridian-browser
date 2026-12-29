@@ -3,7 +3,7 @@
  * the sites it opened; each opens where it is shown. And ⇧⌘P (Ctrl+Shift+P): every command of Studio by
  * its name, with its keys.
  */
-/* global ST, STP, STJ, STW, S, SCM, COPY, IS_MAC, wb, $, esc, icon, basename, stTask, stCurrent, stTerms, stStatus, stRender, stPanel, stPanelWide, stNewChat, stjOpen, stjClose, stPin, stPinned, stMarkUnread, stChatText, stTitle, stFork, stCanFork, stPromptStep, stShow, stTitleEdit, stInterrupt, stSetMode, stIsClaude, stCodeFiles, stEditsOf, stShownPath, stqw, stfGo, stfFindOpen, toast, stjw, projectMenu, staw, stAsideOpen, stAutoName, stAutoOpen, stsw, stPrefsOpen, stgw, stPluginsOpen, stCanAside, StudioTranscript */
+/* global stHelperRow, ST, STP, STJ, STW, S, SCM, COPY, IS_MAC, wb, $, esc, icon, basename, stTask, stCurrent, stTerms, stStatus, stRender, stPanel, stPanelWide, stNewChat, stjOpen, stjClose, stPin, stPinned, stMarkUnread, stChatText, stTitle, stFork, stCanFork, stPromptStep, stShow, stTitleEdit, stInterrupt, stSetMode, stIsClaude, stCodeFiles, stEditsOf, stShownPath, stqw, stfGo, stfFindOpen, toast, stjw, projectMenu, staw, stAsideOpen, stAutoName, stAutoOpen, stsw, stPrefsOpen, stgw, stPluginsOpen, stCanAside, StudioTranscript */
 const STO_WORDS = {
   ru: {
     empty: 'Здесь появятся план, задачи, правки и файлы этого чата.', tasks: 'Задачи', plan: 'План', wait: 'ждёт ответа', helpers: 'Помощники', busy: 'работает', done: 'готово', changes: 'Правки', files: (n) => `Изменено файлов: ${n}`, docs: 'Документы и картинки', sites: 'Сайты',
@@ -32,7 +32,7 @@ function stOverviewOf(m) {
   const seen = new Set();
   return {
     tasks: m.plan || [],
-    helpers: steps.filter((s) => /^(Task|Agent)$/.test(s.tool)).slice(-8).map((s) => ({ name: String(s.input.description || s.input.subagent_type || '').slice(0, 90), running: s.state === 'running' })).filter((h) => h.name),
+    helpers: steps.filter((s) => /^(Task|Agent)$/.test(s.tool) && (s.input.description || s.input.subagent_type)).slice(-8),
     docs: [...m.files.values()].filter((f) => f.created && ST_DOC.test(f.abs)).slice(-30).reverse(),
     sites: steps.filter((s) => s.place).map((s) => s.place).reverse().filter((u) => { const o = u.replace(/[?#].*$/, ''); return !seen.has(o) && seen.add(o); }).slice(0, 6),
   };
@@ -46,7 +46,7 @@ function stOverviewHtml(t, k) {
   const row = (attr, ic, label, small = '') => `<button type="button" class="st-ov-row" ${attr}>${icon(ic, 14)}<span>${esc(label)}</span>${small ? `<small>${esc(small)}</small>` : ''}</button>`;
   const html = part(w.plan, doc ? row('data-ptab="plan"', 'layers', StudioTranscript.planTitle(doc.text) || w.plan, doc.state === 'asked' && live ? w.wait : '') : '')
     + part(w.tasks, o.tasks.map((x) => `<div class="st-ov-task ${esc(x.status)}">${x.status === 'completed' ? icon('check', 13) : '<i></i>'}<span>${esc(x.status === 'in_progress' ? x.active : x.text)}</span></div>`).join(''))
-    + part(w.helpers, o.helpers.map((h) => `<div class="st-ov-task ${h.running && live ? 'in_progress' : 'completed'}">${h.running && live ? '<i></i>' : icon('check', 13)}<span>${esc(h.name)}</span><small>${esc(h.running && live ? w.busy : w.done)}</small></div>`).join(''))
+    + part(w.helpers, o.helpers.length ? `<div class="st-hps">${o.helpers.map((h) => stHelperRow(k, h, live)).join('')}</div>` : '')
     + part(w.changes, changed ? row('data-ptab="diff"', 'pencil', w.files(changed)) : '')
     + part(w.docs, o.docs.map((f) => row(`data-openfile="${esc(f.rel || f.abs)}" title="${esc(f.rel || f.abs)}"`, 'file', basename(f.abs))).join(''))
     + part(w.sites, o.sites.map((u) => row(`data-ovsite="${esc(u)}" title="${esc(u)}"`, 'globe', u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 80))).join(''));

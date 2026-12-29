@@ -96,7 +96,7 @@
 
   // Adds the lines of `text` (whole lines) to the model `m`; returns true if anything changed.
   // `format`: whose record it is ("claude", the default, or an adapter's: "codex", "opencode"…).
-  function feed(m, text, { root: rootDir = '', format = 'claude' } = {}) {
+  function feed(m, text, { root: rootDir = '', format = 'claude', side = false } = {}) {
     let changed = false;
     const adapt = format && format !== 'claude' ? ADAPTERS[format] : null;
     if (format && format !== 'claude' && !adapt) return false;
@@ -106,17 +106,17 @@
       let raw;
       try { raw = JSON.parse(line); } catch { continue; }
       if (!raw || typeof raw !== 'object') continue;
-      for (const ev of adapt ? adapt(raw, m.adapt) : [raw]) if (feedEvent(m, ev, rootDir)) changed = true;
+      for (const ev of adapt ? adapt(raw, m.adapt) : [raw]) if (feedEvent(m, ev, rootDir, side)) changed = true;
     }
     return changed;
   }
 
   // One event (Claude Code's shape) into the model; true if anything changed.
-  function feedEvent(m, ev, rootDir) {
+  function feedEvent(m, ev, rootDir, side = false) {
     let changed = false;
     {
       if (!ev || typeof ev !== 'object') return false;
-      if (ev.isSidechain) return false; // a helper's own work: its parent's step says it
+      if (ev.isSidechain && !side) return false; // a helper's own work: read from its own record (`side`)
       if (ev.uuid) { if (m.seen.has(ev.uuid)) return false; m.seen.add(ev.uuid); }
       if (typeof ev.sessionId === 'string' && ev.sessionId) m.sessionId = ev.sessionId;
       if (ev.type === 'summary' && typeof ev.summary === 'string') { m.title = ev.summary; return true; }

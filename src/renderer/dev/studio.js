@@ -916,6 +916,7 @@ function stRenderFeed(t) {
     // (An answer given to the last step stays with the steps, before Claude's last words.)
     for (const a of answeredHere.filter((x) => x.after >= turn.items.length)) work.push({ asked: a.choice === 'answer', html: answeredHtml(a) });
     parts.push(stWorkHtml(k, turn, ti, work, last && (status === 'work' || status === 'needs') ? { status, progress } : null));
+    parts.push(stHelpersHtml(k, turn, ti, stHelpersLive(t, k)));
     parts.push(stBrowserHtml(k, turn, ti, last));
     // (The last answer's card is the chat's own, below: the same files twice would be noise.)
     if (!last || (m.files.size && m.turns.length > 1 && idle)) parts.push(stTurnFilesHtml(k, turn, ti));
@@ -955,6 +956,7 @@ function stRenderFeed(t) {
     const total = [...k.model.files.values()].filter(stShowable).length + k.model.shots.length;
     parts.push(`<div class="st-files-l" data-key="fl">${esc(w.filesTitle)}${!k.allFiles && total > files.length ? ` <button class="st-link-btn" data-allfiles>${esc(w.allFiles(total))}</button>` : ''}</div><div class="st-files" data-key="files">${files.map((f, i) => stFileCard(k, f, i)).join('')}</div>`);
   }
+  stHelpersSee(t, k);
   const html = parts.join('');
   if (feed.dataset.html === html) return;
   const atBottom = !ST.away || feed.dataset.term !== t.id;
@@ -978,6 +980,7 @@ function stRenderFeed(t) {
   feed.dataset.html = html;
   stFillImages(feed);
   stPicsFill(feed);
+  stWorkTick();
   onPicture?.();
   stLoadThumbs(k);
   if (firstPaint) {
@@ -1043,7 +1046,9 @@ function stMorph(o, n) {
     }));
     return;
   }
-  o.className = n.className;
+  // (Its own attributes too: a card's number of pictures, a question's title. Not the mark of one seen.)
+  for (const { name } of [...o.attributes]) if (name !== 'data-seen' && !n.hasAttribute(name)) o.removeAttribute(name);
+  for (const { name, value } of [...n.attributes]) if (o.getAttribute(name) !== value) o.setAttribute(name, value);
   o.innerHTML = n.innerHTML;
 }
 
@@ -1055,6 +1060,11 @@ function stHasRunningStep(m) {
 // Light formatting of Claude's text: paragraphs, **bold**, lists, tables, blocks of code, `code`; a
 // file's name in `…` or in a link opens it in Files (studio-files.js).
 function stText(text, { pics = false } = {}) {
+  const ST_CALLOUTS = {
+    ru: { note: 'Заметка', tip: 'Совет', important: 'Важно', warning: 'Внимание', caution: 'Осторожно' },
+    en: { note: 'Note', tip: 'Tip', important: 'Important', warning: 'Warning', caution: 'Caution' },
+    ko: { note: '참고', tip: '팁', important: '중요', warning: '주의', caution: '경고' },
+  };
   const lines = String(text).split('\n');
   let out = '', list = '';
   const close = () => { if (list) { out += `</${list}>`; list = ''; } };
@@ -1095,7 +1105,10 @@ function stText(text, { pics = false } = {}) {
       const quote = [];
       for (; i < lines.length && /^\s*>/.test(lines[i]); i++) quote.push(lines[i].replace(/^\s*> ?/, ''));
       i--;
-      out += `<blockquote>${stText(quote.join('\n'))}</blockquote>`;
+      // GitHub's notes («> [!WARNING]»): a card with its name.
+      const kind = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.exec(quote[0])?.[1].toLowerCase();
+      out += kind ? `<div class="st-callout ${kind}" role="note"><p class="h">${icon(kind === 'tip' ? 'sparkles' : 'info', 14)}<span>${esc((ST_CALLOUTS[ST.lang] || ST_CALLOUTS.en)[kind])}</span></p>${stText(quote.slice(1).join('\n'))}</div>`
+        : `<blockquote>${stText(quote.join('\n'))}</blockquote>`;
       continue;
     }
     const li = /^\s*(?:[-*•]|(\d{1,9})\.)\s+(.*)$/.exec(line);
@@ -1661,7 +1674,7 @@ function stOnResultClick(e) {
 // ---------------------------------------------------------------- chat actions
 
 async function stOnFeedClick(e) {
-  if (stPicClick(e) || stBrowserClick(e) || stHelloClick(e) || stWorkClick(e) || stqClick(e) || stPlanClick(e)) return;
+  if (stPicClick(e) || stBrowserClick(e) || stHelperClick(e) || stHelloClick(e) || stWorkClick(e) || stqClick(e) || stPlanClick(e)) return;
   const link = e.target.closest('a.st-a');
   if (link) { e.preventDefault(); wb.toHost({ type: 'link', url: link.href }); return; }
   const file = e.target.closest('[data-openfile]');

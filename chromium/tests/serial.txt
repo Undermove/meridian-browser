@@ -27,5 +27,7 @@ sweep.test.mjs              every menu item and command: 93 s alone, 240 s besid
 journey.test.mjs            every real computer in turn: 128 s alone, over the 180 s limit beside others (29.12)
 studio_files.test.mjs       an agent whose every event is a program of its own: up to 18 s each on a loaded Mac (29.12)
 studio_view.test.mjs        the same (29.12)
+studio_browser.test.mjs     the same (30.12)
+studio_helpers.test.mjs     the same (30.12)
 workbench_mcp.test.mjs      a shell's start and an agent's status under load (29.12)
 workbench_pro.test.mjs      an agent's hooks under load (29.12)

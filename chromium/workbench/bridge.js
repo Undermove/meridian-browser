@@ -312,6 +312,10 @@
     studioPlugins: (op, id) => invoke('studioPlugins', str(op), str(id)),
     studioAwake: (on) => invoke('studioAwake', !!on),
     studioForget: (id) => invoke('studioForget', str(id)),
+    // The helpers a chat's agent called (no id), or a page of one's record: from `offset`, or its 'tail'.
+    studioHelpers: (termId, id, offset, mode) => invoke('studioHelpers', str(termId), str(id), Math.max(0, Number(offset) || 0), mode === 'tail' ? 'tail' : ''),
+    // Pictures of what the chat's agent did in its own tabs: 'keep' ('' reads, 'on' or 'off'), 'list', 'read' (one), 'clear'.
+    studioFrames: (op, chat, what) => invoke('studioFrames', str(op), str(chat), str(what)),
     studioAside: (termId, question, chat) => invoke('studioAside', str(termId), str(question), str(chat)),
     studioBoost: (op, host, ...rest) => invoke('studioBoost', str(op), str(host), ...JSON.parse(JSON.stringify(rest.slice(0, 2)))),
 

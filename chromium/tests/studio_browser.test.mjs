@@ -134,7 +134,7 @@ test('Studio: what the agent did in the browser', async () => {
     await wb.waitFor(has('#st-feed', 'Did: Buy it'), 30000);
     const br = `[...document.querySelectorAll('#st-feed .st-br')].at(-1)`;
     await wb.waitFor(`${br}?.dataset.n === '2' && ${br}.querySelector('img')?.naturalWidth > 200`, 15000)
-      .catch((e) => { throw new Error(`${e.message}\n${fs.readFileSync(path.join(repo, '.results'), 'utf8')}`); });
+      .catch(async (e) => { const page = await wb.eval(`(async () => { const k = stTask(stCurrent()); return JSON.stringify({ keep: STB.keep, frames: k.frames, chat: k.model.sessionId, marks: [...(k.frameMarks || [])], pics: [...STB.pics].map(([a, x]) => [a, x.length]), card: ${br}?.outerHTML.slice(0, 700), now: await wb.studioFrames('list', k.model.sessionId, '').catch((x) => String(x)) }); })()`); throw new Error(`${e.message}\npage: ${page}\n${fs.readFileSync(path.join(repo, '.results'), 'utf8')}\nkept: ${fs.existsSync(kept) ? fs.readdirSync(kept, { recursive: true }).join(', ') : 'nothing'}`); });
     assert.match(await wb.eval(`${br}.innerText`), /2 of 2/);
     const colour = `(() => { const i = ${br}.querySelector('img'), c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.drawImage(i, i.naturalWidth - 9, i.naturalHeight - 9, 1, 1, 0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => Math.round(v / 17).toString(16)).join(''); })()`;
     assert.equal(await wb.eval(colour), 'fc6');

@@ -53,6 +53,8 @@ test('«@»: the word at the cursor, not an e-mail; folders are offered too', ()
 
 test('an answer: files\' names open them, code is code, nothing gets out of its quotes', () => {
   const html = (t) => run(`stText(${JSON.stringify(t)})`);
+  assert.match(html('> [!WARNING]\n> Back up **first** <b>'), /^<div class="st-callout warning" role="note">.*Warning.*<p>Back up <b>first<\/b> &lt;b&gt;<\/p><\/div>$/);
+  assert.match(html('> [!OTHER]\n> a'), /^<blockquote>/);
   assert.match(html('See `src/a.js:12`.'), /<button type="button" class="st-code" data-openfile="src\/a\.js" data-line="12">src\/a\.js:12<\/button>/);
   assert.match(html('[the page](app/page.tsx#L7)'), /data-openfile="app\/page\.tsx" data-line="7">the page</);
   for (const plain of ['`Math.max`', '`npm run build`', '`a ** b ** c`']) { assert.doesNotMatch(html(plain), /data-openfile|<b>/, plain); assert.match(html(plain), /<code class="st-code">/); }
