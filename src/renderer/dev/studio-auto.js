@@ -49,17 +49,17 @@
 
 const SAU_WORDS = {
   ru: {
-    title: 'Автоматизации', lead: 'Сообщение, которое агент получает по расписанию: например, каждое утро коротко рассказать, что изменилось за вчера.', words: 'Или опиши словами: каждое утро в 9 рассказывай, что изменилось', make: 'Составить', making: 'Составляю…', unclear: 'Не получилось составить, заполни форму', add: 'Новая автоматизация', back: 'К чатам', name: 'Название', what: 'Что делать при каждом запуске', whatPh: 'Например: посмотри вчерашние коммиты и коротко расскажи, что изменилось', repo: 'Репозиторий', when: 'Когда',
+    title: 'Автоматизации', lead: 'Сообщение, которое агент получает по расписанию: например, каждое утро коротко рассказать, что изменилось за вчера.', llm: 'Модель', llmOwn: 'Как у Claude Code', words: 'Или опиши словами: каждое утро в 9 рассказывай, что изменилось', make: 'Составить', making: 'Составляю…', unclear: 'Не получилось составить, заполни форму', add: 'Новая автоматизация', back: 'К чатам', name: 'Название', what: 'Что делать при каждом запуске', whatPh: 'Например: посмотри вчерашние коммиты и коротко расскажи, что изменилось', repo: 'Репозиторий', when: 'Когда',
     every: { hour: 'Каждый час', day: 'Каждый день', weekdays: 'По будням', week: 'Раз в неделю', minutes: 'Каждые N минут' }, days: ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'], at: 'в', min: 'мин', chat: 'Чат', same: 'Один и тот же чат', fresh: 'Каждый раз новый чат', mode: 'Права', modes: { ask: 'Спрашивать обо всём', edits: 'Правки в файлах без вопросов', plan: 'Только план, без правок' },
     save: 'Сохранить', cancel: 'Отмена', edit: 'Изменить', del: 'Удалить', delAsk: (n) => `Удалить «${n}»?`, delText: 'Чаты прошлых запусков останутся.', delOk: 'Удалить', run: 'Запустить сейчас', next: (s) => `Следующий запуск: ${s}`, off: 'Выключена', runs: 'Запуски', noRuns: 'Ещё не запускалась', note: 'Работают, пока открыт Workbench. Пропущенный запуск выполнится один раз, когда ты его откроешь.', on: 'Включена', started: (n) => `Автоматизация «${n}» запущена`, failed: (n) => `Автоматизация «${n}» не запустилась`, st: { ok: 'запущена', late: 'запущена с опозданием', failed: 'не запустилась', busy: 'пропущена: чат ещё работал' },
   },
   en: {
-    title: 'Automations', lead: 'A message an agent gets on a schedule: a short summary of yesterday’s changes every morning, for example.', words: 'Or say it: every morning at 9 tell me what changed', make: 'Set it up', making: 'Setting it up…', unclear: 'That didn’t work, fill in the form', add: 'New automation', back: 'Back to chats', name: 'Name', what: 'What to do on each run', whatPh: 'For example: look at yesterday’s commits and say briefly what changed', repo: 'Repository', when: 'When',
+    title: 'Automations', lead: 'A message an agent gets on a schedule: a short summary of yesterday’s changes every morning, for example.', llm: 'Model', llmOwn: 'Claude Code’s own', words: 'Or say it: every morning at 9 tell me what changed', make: 'Set it up', making: 'Setting it up…', unclear: 'That didn’t work, fill in the form', add: 'New automation', back: 'Back to chats', name: 'Name', what: 'What to do on each run', whatPh: 'For example: look at yesterday’s commits and say briefly what changed', repo: 'Repository', when: 'When',
     every: { hour: 'Every hour', day: 'Every day', weekdays: 'On weekdays', week: 'Every week', minutes: 'Every N minutes' }, days: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], at: 'at', min: 'min', chat: 'Chat', same: 'The same chat each time', fresh: 'A new chat each time', mode: 'Permissions', modes: { ask: 'Ask about everything', edits: 'Edit files without questions', plan: 'Plan only, no edits' },
     save: 'Save', cancel: 'Cancel', edit: 'Edit', del: 'Delete', delAsk: (n) => `Delete “${n}”?`, delText: 'The chats of its past runs stay.', delOk: 'Delete', run: 'Run now', next: (s) => `Next run: ${s}`, off: 'Off', runs: 'Runs', noRuns: 'Hasn’t run yet', note: 'They run while a Workbench is open. A missed run happens once, when you open it.', on: 'On', started: (n) => `Automation “${n}” started`, failed: (n) => `Automation “${n}” didn’t start`, st: { ok: 'started', late: 'started late', failed: 'didn’t start', busy: 'skipped: the chat was still working' },
   },
   ko: {
-    title: '자동화', lead: '에이전트가 예약된 시간에 받는 메시지입니다. 예: 매일 아침 어제의 변경 사항 요약.', words: '또는 말로 설명하세요: 매일 아침 9시에 변경 사항 알려 줘', make: '만들기', making: '만드는 중…', unclear: '만들지 못했습니다. 양식을 채워 주세요', add: '새 자동화', back: '채팅으로', name: '이름', what: '실행할 때마다 할 일', whatPh: '예: 어제 커밋을 보고 무엇이 바뀌었는지 간단히 알려 줘', repo: '저장소', when: '시간',
+    title: '자동화', lead: '에이전트가 예약된 시간에 받는 메시지입니다. 예: 매일 아침 어제의 변경 사항 요약.', llm: '모델', llmOwn: 'Claude Code 기본값', words: '또는 말로 설명하세요: 매일 아침 9시에 변경 사항 알려 줘', make: '만들기', making: '만드는 중…', unclear: '만들지 못했습니다. 양식을 채워 주세요', add: '새 자동화', back: '채팅으로', name: '이름', what: '실행할 때마다 할 일', whatPh: '예: 어제 커밋을 보고 무엇이 바뀌었는지 간단히 알려 줘', repo: '저장소', when: '시간',
     every: { hour: '매시간', day: '매일', weekdays: '평일', week: '매주', minutes: 'N분마다' }, days: ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'], at: '', min: '분', chat: '채팅', same: '매번 같은 채팅', fresh: '매번 새 채팅', mode: '권한', modes: { ask: '모두 묻기', edits: '묻지 않고 파일 수정', plan: '계획만, 수정 없음' },
     save: '저장', cancel: '취소', edit: '수정', del: '삭제', delAsk: (n) => `‘${n}’을(를) 삭제할까요?`, delText: '이전 실행의 채팅은 유지됩니다.', delOk: '삭제', run: '지금 실행', next: (s) => `다음 실행: ${s}`, off: '꺼짐', runs: '실행 기록', noRuns: '아직 실행되지 않았습니다', note: '워크벤치가 열려 있는 동안 실행됩니다. 놓친 실행은 워크벤치를 열 때 한 번 실행됩니다.', on: '켜짐', started: (n) => `자동화 ‘${n}’을(를) 시작했습니다`, failed: (n) => `자동화 ‘${n}’을(를) 시작하지 못했습니다`, st: { ok: '시작됨', late: '늦게 시작됨', failed: '시작하지 못함', busy: '건너뜀: 채팅이 아직 작업 중' },
   },
@@ -86,7 +86,7 @@ if (typeof window !== 'undefined' && typeof window.workbench !== 'undefined') ((
       if (!t) {
         if (a.root !== back && !(await reposOpen(a.root))) throw new Error('folder');
         const kind = StudioAgents.AGENTS[a.kind] ? a.kind : 'claude';
-        t = await launch(kind, a.same && a.session && kind === 'claude' ? { resumeId: a.session, name: a.name } : {});
+        t = await launch(kind, { ...(a.same && a.session && kind === 'claude' ? { resumeId: a.session, name: a.name } : {}), ...(a.llm && kind === 'claude' ? { model: a.llm } : {}) });
         if (!t) throw new Error('launch');
         t.custom = a.name;
         syncTermMeta(t);
@@ -154,6 +154,7 @@ if (typeof window !== 'undefined' && typeof window.workbench !== 'undefined') ((
         <label data-for="at"><span>&nbsp;</span><input type="time" name="at" required value="${esc(a.at)}"></label>
         <label data-for="minutes"><span>${esc(x.min)}</span><input type="number" name="minutes" min="5" max="10080" value="${esc(a.minutes)}"></label></div>
       <label><span>${esc(x.chat)}</span><select name="same">${opt('1', x.same, a.same)}${opt('', x.fresh, !a.same)}</select></label>
+      ${(a.kind || stAgentForNew()) === 'claude' ? `<label><span>${esc(x.llm)}</span><select name="llm">${[['', x.llmOwn], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']].map(([m, l]) => opt(m, l, m === (a.llm || ''))).join('')}</select></label>` : ''}
       <label><span>${esc(x.mode)}</span><select name="mode">${['ask', 'edits', 'plan'].map((m) => opt(m, x.modes[m], m === a.mode)).join('')}</select></label>
       <div class="st-ask-btns"><button class="st-btn pri">${esc(x.save)}</button><button type="button" class="st-btn" data-au="cancel">${esc(x.cancel)}</button></div></form>`;
   }
@@ -193,7 +194,7 @@ if (typeof window !== 'undefined' && typeof window.workbench !== 'undefined') ((
   }
   function save(f) {
     const v = (n) => String(f[n]?.value ?? ''), list = load(), old = list.find((x) => x.id === A.form.id);
-    const a = { ...(old || { id: `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, on: true, runs: [], kind: stAgentForNew() }), name: v('name').trim(), prompt: v('prompt').trim(), root: v('root'), repo: roots().get(v('root')) || basename(v('root')), every: v('every'), at: v('at') || '09:00', day: Number(v('day')) || 0, minutes: Math.max(5, Number(v('minutes')) || 60), same: !!v('same'), mode: v('mode') };
+    const a = { ...(old || { id: `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, on: true, runs: [], kind: stAgentForNew() }), name: v('name').trim(), prompt: v('prompt').trim(), root: v('root'), repo: roots().get(v('root')) || basename(v('root')), every: v('every'), at: v('at') || '09:00', day: Number(v('day')) || 0, minutes: Math.max(5, Number(v('minutes')) || 60), same: !!v('same'), mode: v('mode'), llm: v('llm') };
     if (!a.name || !a.prompt || !a.root) return;
     // (Another folder or a new chat each time: the old chat isn't its own any more.)
     if (old && (old.root !== a.root || !a.same)) a.session = '';

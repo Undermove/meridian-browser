@@ -35,6 +35,7 @@ if (args.includes('-p')) {
 } else {
 const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
 const sid = path.basename(cwd) + '-' + process.pid;
+fs.appendFileSync(path.join(cwd, '.models'), JSON.stringify(args.includes('--model') ? args[args.indexOf('--model') + 1] : '') + '\n');
 const tdir = path.join(cwd, '.transcripts'); fs.mkdirSync(tdir, { recursive: true });
 const tpath = path.join(tdir, sid + '.jsonl'); fs.writeFileSync(tpath, '');
 const ev = (event, f) => JSON.stringify({ hook_event_name: event, session_id: sid, transcript_path: tpath, cwd, ...f });
@@ -144,6 +145,7 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
     await click(wb, '[name="prompt"]');
     await type(wb, 'Summarise yesterday');
     await shot(wb, 'automation-form');
+    await wb.eval(`(() => { const e = document.querySelector('[data-au-form] [name="llm"]'); e.value = 'haiku'; return true; })()`);
     await click(wb, '[data-au-form] .st-btn.pri');
     await wb.waitFor(has('.st-au-card', 'Morning'), 5000);
     await click(wb, '[data-au="run"]');
@@ -151,6 +153,7 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
     await shot(wb, 'automations');
     assert.deepEqual(lines(path.join(repo, '.prompts')), ['First job', 'Summarise yesterday']);
     assert.equal(await wb.eval('ST.current'), first);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(repo, '.models'), 'utf8').trim().split('\n').at(-1)), 'haiku', 'its own model');
     // Due by the clock: once, in the same chat.
     await wb.eval(`(() => { const l = JSON.parse(localStorage.getItem('wb.studioAutomations')); l[0].next = Date.now() - 1000; localStorage.setItem('wb.studioAutomations', JSON.stringify(l)); })()`);
     await wb.eval('Promise.all([stAutoTick(), stAutoTick()]).then(() => true)');
