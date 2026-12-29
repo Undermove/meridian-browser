@@ -85,6 +85,21 @@
 .st-say blockquote > :last-child { margin-bottom: 0; }
 .st-callout { --c: var(--st-acc); margin: 0 0 10px; padding: 9px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); background: color-mix(in srgb, var(--c) 9%, transparent); } .st-callout > :last-child { margin-bottom: 0; }
 .st-callout .h { display: flex; align-items: center; gap: 7px; margin: 0 0 4px; } .st-callout .h .ic { flex: none; color: var(--c); } .st-callout.warning { --c: #c98500; } .st-callout.caution { --c: #d64545; } .st-callout.tip { --c: #2e9e5b; }
+/* A pull request the answer links: one line's height from the start, whatever is known of it yet. */
+.st-prs { display: grid; gap: 8px; margin: 2px 0 12px; }
+.st-pr { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 9px 14px 9px 12px; text-align: left; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; transition: border-color .15s, background .15s; }
+.st-pr:hover { border-color: color-mix(in srgb, var(--st-acc) 45%, var(--border)); background: var(--surface-2); }
+.st-pr:focus-visible { outline: 2px solid var(--st-acc); outline-offset: 1px; }
+.st-pr .i { --c: var(--text-muted); flex: none; width: 32px; height: 32px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); }
+.st-pr .i.open { --c: var(--ok); } .st-pr .i.merged { --c: #8b5cf6; } .st-pr .i.closed { --c: var(--danger); }
+.st-pr .m { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.st-pr .h { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-pr .f { display: flex; gap: 9px; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 12px; color: var(--text-muted); }
+.st-pr .f .s { font-style: normal; font-weight: 600; color: var(--text); } .st-pr .f b { font-weight: 500; }
+.st-pr .add { color: color-mix(in srgb, var(--ok) 78%, var(--text)); } .st-pr .del { color: color-mix(in srgb, var(--danger) 82%, var(--text)); }
+.st-pr .c { --c: var(--text-muted); flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: color-mix(in srgb, var(--c) 72%, var(--text)); }
+.st-pr .c .ic { color: var(--c); } .st-pr .c.ok { --c: var(--ok); } .st-pr .c.bad { --c: var(--danger); } .st-pr .c.wait { --c: #c98500; }
+@container chat (max-width: 480px) { .st-pr .c > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* A picture in an answer: a frame of one height, whatever is in it and before it is read. */
 .st-pics { margin: 4px 0 10px; }
 .st-pic-f { position: relative; height: 340px; border-radius: 12px; overflow: hidden; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); display: flex; align-items: center; justify-content: center; }

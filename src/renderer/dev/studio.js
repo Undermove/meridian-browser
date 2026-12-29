@@ -918,6 +918,7 @@ function stRenderFeed(t) {
     parts.push(stWorkHtml(k, turn, ti, work, last && (status === 'work' || status === 'needs') ? { status, progress } : null));
     parts.push(stHelpersHtml(k, turn, ti, stHelpersLive(t, k)));
     parts.push(stBrowserHtml(k, turn, ti, last));
+    parts.push(stPrsHtml(t, turn, ti));
     // (The last answer's card is the chat's own, below: the same files twice would be noise.)
     if (!last || (m.files.size && m.turns.length > 1 && idle)) parts.push(stTurnFilesHtml(k, turn, ti));
   });
@@ -968,7 +969,7 @@ function stRenderFeed(t) {
   tmp.innerHTML = html;
   const next = [...tmp.children];
   const firstPaint = feed.dataset.term !== t.id;
-  const onPicture = stPicFocus(feed) || stBrowserFocus(feed);
+  const onPicture = stPicFocus(feed) || stBrowserFocus(feed) || stPrFocus(feed);
   feed.dataset.term = t.id;
   feed.replaceChildren(...next.map((n) => {
     const o = old.get(n.dataset.key);
@@ -980,6 +981,7 @@ function stRenderFeed(t) {
   feed.dataset.html = html;
   stFillImages(feed);
   stPicsFill(feed);
+  stPrsSee(feed);
   stWorkTick();
   onPicture?.();
   stLoadThumbs(k);
@@ -1681,7 +1683,7 @@ function stOnResultClick(e) {
 // ---------------------------------------------------------------- chat actions
 
 async function stOnFeedClick(e) {
-  if (stPicClick(e) || stBrowserClick(e) || stHelperClick(e) || stHelloClick(e) || stWorkClick(e) || stqClick(e) || stPlanClick(e)) return;
+  if (stPicClick(e) || stPrClick(e) || stBrowserClick(e) || stHelperClick(e) || stHelloClick(e) || stWorkClick(e) || stqClick(e) || stPlanClick(e)) return;
   const link = e.target.closest('a.st-a');
   if (link) { e.preventDefault(); wb.toHost({ type: 'link', url: link.href }); return; }
   const file = e.target.closest('[data-openfile]');

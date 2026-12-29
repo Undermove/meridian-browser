@@ -1,4 +1,4 @@
-// Pictures in an answer in Studio's chat: a frame with arrows, the viewer, nothing from the internet. A stand-in Claude Code
+// Pictures, videos and pull requests in an answer in Studio's chat: a frame with arrows, the viewer, a card; nothing from the internet. A stand-in Claude Code
 // answers: nothing reaches a real AI.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -88,10 +88,14 @@ test('Studio: pictures in an answer', async () => {
   const far = `http://127.0.0.1:${net.address().port}/chart.png`;
   fs.writeFileSync(path.join(repo, '.answer'), ['Look:', '', '![Before](shots/before.png)', '![After](shots/after.png)', '', `Net: ![chart](${far})`, '', '![Secret](../secret.png)', '', '![Lost](shots/lost.png)', '', 'And moving:', '', '![Demo](shots/demo.webm)', '', 'And this:', '', '![Not one](shots/fake.mp4)', '', ...Array.from({ length: 30 }, (_, i) => `Line ${i}\n`)].join('\n'));
   const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd: repo, stdio: 'ignore' });
-  git('init', '-q'); git('add', '-A', '-f'); git('commit', '-qm', 'start');
+  git('init', '-q'); git('remote', 'add', 'origin', 'git@github.com:acme/shop.git'); git('add', '-A', '-f'); git('commit', '-qm', 'start');
   const bin = path.join(home, 'bin'); fs.mkdirSync(bin);
   standIn(bin, 'claude', FAKE_CLAUDE.replaceAll('process.env.HOME', JSON.stringify(home)));
   realGit(bin);
+  const ghLog = path.join(home, 'gh.log');
+  standIn(bin, 'gh', `require('fs').appendFileSync(${JSON.stringify(ghLog)}, JSON.stringify(process.argv.slice(2)) + '\\n');
+console.log(JSON.stringify({ title: 'Faster cart', url: 'https://github.com/acme/shop/pull/7', state: 'OPEN', isDraft: false, additions: 120, deletions: 8, changedFiles: 4,
+  statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'SUCCESS' }, { status: 'IN_PROGRESS', conclusion: '' }] }));`);
   const profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-')));
   const b = await launch(['about:blank'], { profile, args: [`--meridian-test-studio-home=${path.join(profile, 'Meridian Studio')}`, `--meridian-test-project=${repo}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify', `--meridian-test-home=${home}`, `--meridian-accounts-home=${home}`, '--lang=en-US'] });
   try {
@@ -157,6 +161,25 @@ test('Studio: pictures in an answer', async () => {
     await key(wb, 'Escape', 'Escape', 27);
     await wb.waitFor(`!document.querySelector('.st-viewer')`, 5000);
     await wb.waitFor(`document.querySelectorAll('#st-feed .st-pics').length === 2`, 5000);
+    // A pull request of this project: a card with its facts from gh; one of another project stays a link, and
+    // gh isn't asked about it.
+    fs.writeFileSync(path.join(repo, '.answer'), 'Done: [the PR](https://github.com/acme/shop/pull/7), like https://github.com/other/thing/pull/9.');
+    await say(wb, 'Second job');
+    await wb.waitFor(has('#st-feed', 'Did: Second job'), 25000);
+    await wb.waitFor(has('#st-feed .st-pr', 'Faster cart'), 10000);
+    const card = await wb.eval(`document.querySelector('#st-feed .st-pr').innerText.replace(/\\s+/g, ' ')`);
+    for (const x of ['Open', '#7', '4 files', '+120', '−8', '1 check running']) assert.ok(card.includes(x), `${x} in: ${card}`);
+    assert.equal(await wb.eval(`document.querySelectorAll('#st-feed .st-pr').length`), 1);
+    assert.deepEqual([...new Set(fs.readFileSync(ghLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l)[2]))], ['https://github.com/acme/shop/pull/7']);
+    if (process.env.MERIDIAN_SHOTS) for (const mode of ['light', 'dark']) {
+      await wb.cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: mode }] });
+      await sleep(400);
+      fs.writeFileSync(path.join(process.env.MERIDIAN_SHOTS, `pr-${mode}.png`), Buffer.from((await wb.cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    }
+    // A click opens it in the browser.
+    await wb.eval(`(() => { window.prSent = []; const to = wb.toHost; wb.toHost = (m) => (m.type === 'link' ? window.prSent.push(m.url) : to(m)); })()`);
+    await click(wb, '#st-feed .st-pr');
+    assert.deepEqual(await wb.eval('window.prSent'), ['https://github.com/acme/shop/pull/7']);
   } finally {
     await b.close();
     net.close();
