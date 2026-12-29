@@ -44,9 +44,12 @@ test('an agent\'s screen: busy, the folder question and its answer, the answer o
   assert.equal(A.busy('gemini', '⠏ Thinking… (esc to cancel, 3s)'), true);
   assert.equal(A.busy('cursor', 'Generating… ctrl+c to stop'), true);
   assert.equal(A.busy('codex', '› Ask Codex to do anything'), false);
-  for (const q of ['Do you trust the files in this folder?', 'Do you trust the contents of this directory?', 'Do you trust this folder?', 'Workspace Trust Required']) assert.equal(A.trustAsked(q), true, q);
+  for (const q of ['Do you trust the files in this folder?', 'Do you trust the contents of this directory?', 'Do you trust this folder?', 'Trust this repository?', '   Yes, I trust this repository', 'Workspace Trust Required']) assert.equal(A.trustAsked(q), true, q);
   assert.equal(A.trustAsked('Ready'), false);
   assert.equal(A.trustFocus('❯ 1. Yes, I trust this folder'), 'yes');
+  // (Claude Code 2.1.358, in a git repository: no numbers, «No» first.)
+  assert.equal(A.trustFocus(' ❯ No, exit'), 'no');
+  assert.equal(A.trustFocus(' ❯ Yes, I trust this repository'), 'yes');
   assert.equal(A.trustFocus('› 1. Yes, allow Codex to work in this folder without asking for approval'), 'yes');
   assert.equal(A.trustFocus('● 1. Trust folder (shop)'), 'yes');
   assert.equal(A.trustFocus('▶ [a] Trust this workspace'), 'yes');
