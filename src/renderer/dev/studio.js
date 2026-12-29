@@ -547,6 +547,7 @@ function stBuild() {
     try { await stEarlier(t); } finally { setTimeout(() => { earlierBusy = false; }, 250); }
   }, { passive: true });
   $('#st-feed', el).addEventListener('keydown', stPicKey);
+  $('#st-feed', el).addEventListener('keydown', stBrowserKey);
   $('#st-result', el).addEventListener('click', stOnResultClick);
   $('#st-result', el).addEventListener('pointerdown', stWipeDrag);
   $('#st-result', el).addEventListener('dblclick', stWipeDrag);
@@ -916,6 +917,7 @@ function stRenderFeed(t) {
     // (An answer given to the last step stays with the steps, before Claude's last words.)
     for (const a of answeredHere.filter((x) => x.after >= turn.items.length)) work.push({ asked: a.choice === 'answer', html: answeredHtml(a) });
     parts.push(stWorkHtml(k, turn, ti, work, last && (status === 'work' || status === 'needs') ? { status, progress } : null));
+    parts.push(stBrowserHtml(k, turn, ti, last));
     // (The last answer's card is the chat's own, below: the same files twice would be noise.)
     if (!last || (m.files.size && m.turns.length > 1 && idle)) parts.push(stTurnFilesHtml(k, turn, ti));
   });
@@ -965,7 +967,7 @@ function stRenderFeed(t) {
   tmp.innerHTML = html;
   const next = [...tmp.children];
   const firstPaint = feed.dataset.term !== t.id;
-  const onPicture = stPicFocus(feed);
+  const onPicture = stPicFocus(feed) || stBrowserFocus(feed);
   feed.dataset.term = t.id;
   feed.replaceChildren(...next.map((n) => {
     const o = old.get(n.dataset.key);
@@ -1650,7 +1652,7 @@ function stOnResultClick(e) {
 // ---------------------------------------------------------------- chat actions
 
 async function stOnFeedClick(e) {
-  if (stPicClick(e) || stHelloClick(e) || stWorkClick(e) || stqClick(e) || stPlanClick(e)) return;
+  if (stPicClick(e) || stBrowserClick(e) || stHelloClick(e) || stWorkClick(e) || stqClick(e) || stPlanClick(e)) return;
   const link = e.target.closest('a.st-a');
   if (link) { e.preventDefault(); wb.toHost({ type: 'link', url: link.href }); return; }
   const file = e.target.closest('[data-openfile]');
