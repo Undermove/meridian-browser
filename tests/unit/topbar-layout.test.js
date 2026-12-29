@@ -29,7 +29,7 @@ function page(appLang = 'en') {
 <script>${BRIDGE}</script>
 <script>${fs.readFileSync(path.join(DEV, '../icons.js'), 'utf8')}</script>
 <script>${read('workbench.js')}</script><script>${read('workbench-pro.js')}</script>
-<script>${read('studio-words.js')}</script><script>${read('studio-transcript.js')}</script><script>${read('studio-agents.js')}</script>
+<script>${read('studio-words.js')}</script><script>${read('studio-output.js')}</script><script>${read('studio-transcript.js')}</script><script>${read('studio-agents.js')}</script>
 <script>${read('studio-haptics.js')}</script><script>${read('studio.js')}</script>
 <script>
   $('#welcome').hidden = true; $('#main').hidden = false;

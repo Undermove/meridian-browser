@@ -1132,8 +1132,9 @@ function stStepHtml(s, live, progress, status = 'work', checked = true) {
   // waits for the person), a cross when it was refused or failed.
   const knot = state === 'ok' ? icon('check', 12) : state === 'denied' || state === 'error' ? icon('x', 12) : icon(ic, 12);
   const mark = state === 'running' && status === 'needs' ? '<span class="st-wait" aria-hidden="true"></span>' : '';
-  const more = ST.openSteps?.has(s.id) ? `<div class="st-step-more">${esc(StudioWords.stepDetail(s.tool, s.input))}</div>` : '';
-  return `<div class="st-step ${state}${more ? ' open' : ''}" data-step="${esc(s.id)}" title="${esc(STW().details)}"><span class="st-si">${knot}</span><span class="st-st">${esc(text)}</span>${mark}${more}</div>`;
+  const isOpen = !!ST.openSteps?.has(s.id);
+  const more = (isOpen ? `<div class="st-step-more">${esc(StudioWords.stepDetail(s.tool, s.input))}</div>` : '') + stOutputHtml(s, state, isOpen, STW().live.secs);
+  return `<div class="st-step ${state}${isOpen ? ' open' : ''}" data-step="${esc(s.id)}" title="${esc(STW().details)}"><span class="st-si">${knot}</span><span class="st-st">${esc(text)}</span>${mark}${more}</div>`;
 }
 
 // Claude's own reason for the step it asks about: the first sentence of what it said last in this turn.
@@ -1642,6 +1643,7 @@ async function stOnFeedClick(e) {
   }
   if (e.target.closest('[data-earlier]')) { const t = stCurrent(); if (t) stEarlier(t); return; }
   if (e.target.closest('[data-allfiles]')) { const t = stCurrent(); if (t) { stTask(t).allFiles = true; stRender(); } return; }
+  if (stOutputClick(e)) return;
   const step = e.target.closest('.st-step[data-step]');
   if (step && !e.target.closest('a,button')) {
     ST.openSteps = ST.openSteps || new Set();
