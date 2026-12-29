@@ -17,6 +17,8 @@ const T = 'app.$.tabstrip';
 const CMD = 1 << 20, SHIFT = 1 << 17, OPT = 1 << 19;
 const IDC_SHOW_READING_MODE = 40273, IDC_NEW_WINDOW = 34000, IDC_CLOSE_WINDOW = 34012;
 const alive = (b) => b.proc.exitCode === null && b.proc.signalCode === null;
+// (0 is a quit, not a crash.)
+const how = (b) => `exit code ${b.proc.exitCode}, signal ${b.proc.signalCode}`;
 
 function site() {
   const server = http.createServer((req, res) => {
@@ -104,7 +106,7 @@ test('a new window: reading mode and tab switches while it is being made, then w
         return true; })()`).catch(() => {});
       other.close();
       await sleep(1500);
-      assert.ok(alive(b), `Meridian crashed making or closing a window (round ${round + 1})`);
+      assert.ok(alive(b), `Meridian crashed making or closing a window (round ${round + 1}): ${how(b)}`);
       assert.equal(await b.eval('1 + 1'), 2);
     }
   } finally {
