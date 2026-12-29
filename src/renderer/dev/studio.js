@@ -531,14 +531,13 @@ function stBuild() {
   let earlierBusy = false;
   // At the very end of the chat the newest stays in view; a step up from there and the page is the
   // person's: nothing pulls it down. (The chat growing is no scroll: it doesn't change this.)
-  $('#st-feed', el).addEventListener('scroll', (e) => {
-    // Gone up is away, at the end is not. (The event comes a frame late: by then an answer may have
-    // grown below a person who touched nothing, so the distance alone says nothing.)
-    const f = e.currentTarget, top = f.scrollTop;
-    if (f.scrollHeight - top - f.clientHeight <= 8) ST.away = false;
-    else if (top < (ST.feedTop ?? 0) - 1) ST.away = true;
-    ST.feedTop = top;
-  }, { passive: true });
+  $('#st-feed', el).addEventListener('scroll', (e) => stFeedScrolled(e.currentTarget), { passive: true });
+  // The room for the chat changes (the field grows or shrinks, the window): the end stays in view.
+  new ResizeObserver(() => {
+    const f = $('#st-feed', el);
+    if (!ST.away && f.dataset.term) f.scrollTop = f.scrollHeight;
+    stFeedAt(f);
+  }).observe($('#st-feed', el));
   $('#st-feed', el).addEventListener('scroll', async (e) => {
     if (earlierBusy || e.target.scrollTop > 40 || !e.target.querySelector('[data-earlier]')) return;
     const t = stCurrent();
@@ -989,8 +988,18 @@ function stRenderFeed(t) {
     stKeepVisible(feed, ask);
     ST.away = feed.scrollHeight - feed.scrollTop - feed.clientHeight > 8;
   }
-  ST.feedTop = feed.scrollTop;
+  stFeedAt(feed);
 }
+
+// Gone up is away, at the end is not. The event comes a frame late: by then an answer may have grown below
+// a person who touched nothing, or the browser moved the page itself because the feed got taller. So only a
+// step up in a feed of the same height is the person's.
+function stFeedScrolled(f) {
+  if (f.scrollHeight - f.scrollTop - f.clientHeight <= 8) ST.away = false;
+  else if (f.scrollTop < (ST.feedTop ?? 0) - 1 && f.clientHeight === ST.feedRoom) ST.away = true;
+  stFeedAt(f);
+}
+function stFeedAt(f) { ST.feedTop = f.scrollTop; ST.feedRoom = f.clientHeight; }
 
 // Scrolls the feed so `el` shows whole (its top first, when it is taller than the feed).
 function stKeepVisible(feed, el) {
