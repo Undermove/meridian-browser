@@ -44,8 +44,8 @@ def tool(tid, name, inp, result='ok'):
     line('user', [{'type': 'tool_result', 'tool_use_id': tid, 'content': result}])
     hook('PostToolUse', tool_name=name, tool_input=inp, tool_use_id=tid, tool_response={})
 open(tpath, 'w').close()
-# A new folder: Claude Code asks whether to trust it before anything else, as 2.1.332 does: «No,
-# exit» first and focused, ↓ moves to «Yes, I trust this folder», Enter picks; «No» ends it.
+# A new folder: Claude Code asks whether to trust it before anything else, as 2.1.358 does: «No,
+# exit» first and focused, ↓ moves to «Yes, I trust this repository», Enter picks; «No» ends it.
 ask_trust = os.environ.get('STAND_IN_TRUST') or os.path.exists(os.path.join(cwd, '.ask-trust')) or os.path.exists(os.path.join(os.path.dirname(cwd), '.ask-trust'))
 if ask_trust:
     # Keys one by one, not echoed (Claude Code's own terminal mode), so ↓ arrives without Enter.
@@ -53,9 +53,9 @@ if ask_trust:
     tty.setcbreak(0)
     focus = 0
     def draw():
-        print('Quick safety check: Is this a project you created or one you trust?', flush=True)
+        print('Trust this repository?', flush=True)
         print((' ❯ ' if focus == 0 else '   ') + 'No, exit', flush=True)
-        print((' ❯ ' if focus == 1 else '   ') + 'Yes, I trust this folder', flush=True)
+        print((' ❯ ' if focus == 1 else '   ') + 'Yes, I trust this repository', flush=True)
     draw()
     keys = []
     while True:
@@ -147,7 +147,7 @@ async function keys() { while (!pending) await new Promise((r) => (waiting = r))
   const askTrust = process.env.STAND_IN_TRUST || fs.existsSync(path.join(cwd, '.ask-trust')) || fs.existsSync(path.join(path.dirname(cwd), '.ask-trust'));
   if (askTrust) {
     let focus = 0;
-    const draw = () => { say('Quick safety check: Is this a project you created or one you trust?'); say((focus === 0 ? ' ❯ ' : '   ') + 'No, exit'); say((focus === 1 ? ' ❯ ' : '   ') + 'Yes, I trust this folder'); };
+    const draw = () => { say('Trust this repository?'); say((focus === 0 ? ' ❯ ' : '   ') + 'No, exit'); say((focus === 1 ? ' ❯ ' : '   ') + 'Yes, I trust this repository'); };
     draw();
     for (;;) {
       const got = await keys();
@@ -239,6 +239,9 @@ async function click(wb, sel, { steady = false } = {}) {
 
 const cleanup = (...dirs) => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); };
 
+// The work is folded to one line while it goes on too: opened, then looked through.
+const STEP_SEEN = (words) => `(() => { document.querySelectorAll('#st-feed .st-work-h[data-open="false"]').forEach((h) => h.click()); return document.querySelector('#st-feed').innerText.includes(${JSON.stringify(words)}); })()`;
+
 test('Studio: a task in plain words, a permission card answered with a button, file cards, the same session in the Workbench', async () => {
   const s = await setup();
   fs.writeFileSync(path.join(s.project, '.ask-trust'), '');
@@ -275,7 +278,7 @@ test('Studio: a task in plain words, a permission card answered with a button, f
     assert.doesNotMatch(argv.join('\n'), /Never overwrite, move or delete the person's original files/);
 
     // Steps in plain words; the read file is a step, not a file card.
-    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Created palette.png')`, 15000);
+    await wb.waitFor(STEP_SEEN('Created palette.png'), 15000);
     const feed = await wb.eval(`document.querySelector('#st-feed').innerText`);
     assert.match(feed, /Looked at brief\.md/);
     assert.match(feed, /Look at the brief first\./);
@@ -623,6 +626,14 @@ test('Opening a chat puts no site beside Studio; «Show the site» does, and fol
     await click(wb, `.st-task[data-term="${id}"]`);
     await wb.waitFor(`ST.current === ${JSON.stringify(id)} && stTask(stCurrent()).site === ${JSON.stringify(urls.shop)}`, 10000);
     await noSplit('the chat was opened');
+    // From chat to chat and back, its site known by now: still nothing (owner, 29.12).
+    for (const time of ['once', 'twice']) {
+      await newTask(wb);
+      await wb.waitFor(`ST.current !== ${JSON.stringify(id)}`);
+      await click(wb, `.st-task[data-term="${id}"]`);
+      await wb.waitFor(`ST.current === ${JSON.stringify(id)} && stTask(stCurrent()).site === ${JSON.stringify(urls.shop)}`, 10000);
+      await noSplit(`back in the chat, ${time}`);
+    }
     // The button (the panel's «Site» tab): the site it browsed, beside Studio.
     await panel(wb, 'site');
     await wb.waitFor(`document.querySelector('#st-result [data-r="show"]')?.innerText.trim() === 'Show the site'`, 5000);
@@ -846,14 +857,14 @@ test('No folder question: Studio opens its own folder, a new task gets a folder 
     assert.equal(fs.readFileSync(path.join(dir, '.trusted'), 'utf8'), 'yes');
     assert.equal(await wb.eval(`!!document.querySelector('.st-ask[data-key="trust"]')`), false);
     assert.equal(await wb.eval(`document.querySelector('.st-task.active .st-task-name').textContent`), 'Two pictures side by side');
-    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Created palette.png')`, 15000).catch(async (e) => { console.log('# feed: ' + await wb.eval(`JSON.stringify([document.querySelector('#st-feed').innerText, stStatus(stCurrent()), ST.mission?.[stCurrent().id], stTask(stCurrent()).model.turns.length, stScreen(stCurrent(), 14)])`)); throw e; });
+    await wb.waitFor(STEP_SEEN('Created palette.png'), 15000).catch(async (e) => { console.log('# feed: ' + await wb.eval(`JSON.stringify([document.querySelector('#st-feed').innerText, stStatus(stCurrent()), ST.mission?.[stCurrent().id], stTask(stCurrent()).model.turns.length, stScreen(stCurrent(), 14)])`)); throw e; });
     assert.ok(fs.existsSync(path.join(dir, 'Drafts', 'palette.png')));
     assert.equal(await wb.eval('stCurrent().taskDir'), name);
     // The task's menu: «Show in Finder» reveals its folder (recorded here instead of opening Finder).
     await wb.eval(`(() => { window.workbench.reveal = async (rel) => { window.__revealed = rel; return true; }; return true; })()`);
     await click(wb, '.st-task.active .st-tmore');
     await wb.waitFor(`!!document.querySelector('.st-tmenu [data-reveal]')`);
-    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('.st-tmenu [role=menuitem]')].map((b) => b.querySelector('b')?.innerText || b.innerText.trim())`), ['Rename', 'Open on phone', 'Show in Finder', 'Delete']);
+    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('.st-tmenu [role=menuitem]')].map((b) => b.querySelector('b')?.innerText || b.innerText.trim())`), ['Rename', 'Pin', 'Copy the conversation', 'Continue in a new chat', 'Open on phone', 'Show in Finder', 'Delete']);
     await click(wb, '.st-tmenu [data-reveal]');
     await wb.waitFor(`window.__revealed === ${JSON.stringify(name)}`);
     assert.equal(await wb.eval(`!!document.querySelector('.st-tmenu')`), false);
@@ -1010,7 +1021,7 @@ test('Folder question: «No» then again is still one task; «Allow» lets Claud
     for (let i = 0; i < 150 && !fs.existsSync(path.join(s.project, '.prompt')); i++) await sleep(100);
     assert.equal(fs.readFileSync(path.join(s.project, '.trusted'), 'utf8'), 'yes');
     assert.equal(fs.readFileSync(path.join(s.project, '.prompt'), 'utf8'), 'Make a palette');
-    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Created palette.png')`, 15000);
+    await wb.waitFor(STEP_SEEN('Created palette.png'), 15000);
   } finally {
     wb?.close();
     await b.close();

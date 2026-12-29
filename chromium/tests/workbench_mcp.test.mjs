@@ -54,7 +54,10 @@ function bridge(profile) {
 async function start(meridian) {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-proj-')));
   const profile = profileWith(meridian);
-  const b = await launch(['about:blank'], { profile, args: [`--meridian-test-project=${project}`] });
+  // A home of its own for the shells: the person's .zshrc takes a second, over ten on a busy Mac.
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-home-'));
+  fs.writeFileSync(path.join(home, '.zshrc'), '');
+  const b = await launch(['about:blank'], { profile, args: [`--meridian-test-project=${project}`], env: { HOME: home } });
   await b.waitFor(`typeof app !== 'undefined' && !!${T}?.state_`);
   await b.eval(`${T}.openUrl('chrome://workbench')`);
   const wb = await b.page('chrome://workbench');
@@ -67,7 +70,7 @@ async function start(meridian) {
   for (let i = 0; i < 50 && !fs.existsSync(path.join(profile, 'Meridian Agent.json')); i++) await sleep(100);
   const mcp = bridge(profile);
   await mcp.request('initialize', { protocolVersion: '2025-06-18', clientInfo: { name: 'test-client', version: '1' }, capabilities: {} });
-  return { b, wb, mcp, project, done: async () => { mcp.close(); wb.close(); await b.close(); for (const d of [profile, project]) fs.rmSync(d, { recursive: true, force: true }); } };
+  return { b, wb, mcp, project, done: async () => { mcp.close(); wb.close(); await b.close(); for (const d of [profile, project, home]) fs.rmSync(d, { recursive: true, force: true }); } };
 }
 
 const ok = (r) => { assert.ok(!r.error, r.error); return r.value; };

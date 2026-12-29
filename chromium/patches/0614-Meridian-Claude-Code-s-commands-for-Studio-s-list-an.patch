@@ -1,0 +1,542 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 29 Dec 2026 03:06:17 +0400
+Subject: [PATCH 615/615] Meridian: Claude Code's commands for Studio's list,
+ and a chat branched into its own session
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn              |   3 +
+ .../meridian/workbench/claude_commands.cc     | 212 ++++++++++++++++++
+ .../meridian/workbench/claude_commands.h      |  37 +++
+ .../workbench/claude_commands_unittest.cc     | 115 ++++++++++
+ .../meridian/workbench/workbench_handler.cc   |  54 ++++-
+ .../meridian/workbench/workbench_handler.h    |   2 +
+ 6 files changed, 421 insertions(+), 2 deletions(-)
+ create mode 100644 chrome/browser/meridian/workbench/claude_commands.cc
+ create mode 100644 chrome/browser/meridian/workbench/claude_commands.h
+ create mode 100644 chrome/browser/meridian/workbench/claude_commands_unittest.cc
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 19200f400cd..bd89a5fe879 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -334,6 +334,8 @@ source_set("workbench_core") {
+     "workbench/agent_insights.h",
+     "workbench/recent_projects.cc",
+     "workbench/recent_projects.h",
++    "workbench/claude_commands.cc",
++    "workbench/claude_commands.h",
+     "workbench/context_insights.cc",
+     "workbench/context_insights.h",
+     "workbench/studio.h",
+@@ -857,6 +859,7 @@ test("meridian_unittests") {
+     "workbench/agent_insights_unittest.cc",
+     "workbench/agents_unittest.cc",
+     "workbench/chat_copies_unittest.cc",
++    "workbench/claude_commands_unittest.cc",
+     "workbench/customizations_unittest.cc",
+     "workbench/git_command_unittest.cc",
+     "workbench/hubs_unittest.cc",
+diff --git a/chrome/browser/meridian/workbench/claude_commands.cc b/chrome/browser/meridian/workbench/claude_commands.cc
+new file mode 100644
+index 00000000000..903fd96ff2c
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/claude_commands.cc
+@@ -0,0 +1,212 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/claude_commands.h"
++
++#include <map>
++#include <optional>
++#include <string_view>
++#include <utility>
++
++#include "base/files/file_enumerator.h"
++#include "base/files/file_util.h"
++#include "base/json/json_reader.h"
++#include "base/strings/string_split.h"
++#include "base/strings/string_util.h"
++#include "base/values.h"
++
++namespace meridian::workbench {
++namespace {
++
++constexpr size_t kMaxFile = 256 * 1024;
++constexpr size_t kMaxAbout = 160;
++constexpr size_t kMaxCommands = 500;
++
++struct Head {
++  std::string about;
++  bool callable = true;
++};
++
++std::string Unquote(std::string_view v) {
++  v = base::TrimWhitespaceASCII(v, base::TRIM_ALL);
++  if (v.size() >= 2 && (v.front() == '"' || v.front() == '\'') &&
++      v.back() == v.front()) {
++    v = v.substr(1, v.size() - 2);
++  }
++  return std::string(v);
++}
++
++// The frontmatter's description and user-invocable. (A few lines of YAML, not
++// all of it: «key: value», and a folded or literal block for the text.)
++std::optional<Head> ReadHead(const base::FilePath& file) {
++  std::string text;
++  if (!base::ReadFileToStringWithMaxSize(file, &text, kMaxFile) &&
++      text.empty()) {
++    return std::nullopt;
++  }
++  Head head;
++  const std::vector<std::string_view> lines = base::SplitStringPiece(
++      text, "\n", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL);
++  if (lines.empty() ||
++      base::TrimWhitespaceASCII(lines[0], base::TRIM_ALL) != "---") {
++    return head;
++  }
++  bool in_about = false;
++  for (size_t i = 1; i < lines.size(); ++i) {
++    const std::string_view line =
++        base::TrimWhitespaceASCII(lines[i], base::TRIM_TRAILING);
++    if (line == "---") {
++      break;
++    }
++    if (!line.empty() && (line[0] == ' ' || line[0] == '\t')) {
++      if (in_about && head.about.size() < kMaxAbout) {
++        const std::string_view more =
++            base::TrimWhitespaceASCII(line, base::TRIM_ALL);
++        head.about += (head.about.empty() ? "" : " ") + std::string(more);
++      }
++      continue;
++    }
++    in_about = false;
++    if (base::StartsWith(line, "description:")) {
++      const std::string value = Unquote(line.substr(12));
++      in_about = true;
++      if (value != ">" && value != "|" && value != ">-" && value != "|-") {
++        head.about = value;
++      }
++    } else if (base::StartsWith(line, "user-invocable:")) {
++      head.callable =
++          !base::EqualsCaseInsensitiveASCII(Unquote(line.substr(15)), "false");
++    }
++  }
++  if (!base::IsStringUTF8(head.about)) {
++    head.about.clear();
++  }
++  if (head.about.size() > kMaxAbout) {
++    std::string cut;
++    base::TruncateUTF8ToByteSize(head.about, kMaxAbout, &cut);
++    head.about = cut + "…";
++  }
++  return head;
++}
++
++class Found {
++ public:
++  void Add(std::string name, const Head& head, const char* source) {
++    if (head.callable && !name.empty() && by_name_.size() < kMaxCommands &&
++        base::IsStringUTF8(name)) {
++      ClaudeCommand c{name, head.about, source};
++      by_name_.emplace(std::move(name), std::move(c));
++    }
++  }
++
++  // <dir>/commands/**.md and <dir>/skills/*/SKILL.md.
++  void AddFolder(const base::FilePath& dir,
++                 const std::string& prefix,
++                 const char* source) {
++    const base::FilePath skills = dir.AppendASCII("skills");
++    base::FileEnumerator s(skills, false, base::FileEnumerator::DIRECTORIES);
++    for (base::FilePath p = s.Next(); !p.empty(); p = s.Next()) {
++      if (std::optional<Head> head = ReadHead(p.AppendASCII("SKILL.md"))) {
++        Add(prefix + p.BaseName().AsUTF8Unsafe(), *head, source);
++      }
++    }
++    const base::FilePath commands = dir.AppendASCII("commands");
++    base::FileEnumerator c(commands, true, base::FileEnumerator::FILES,
++                           FILE_PATH_LITERAL("*.md"),
++                           base::FileEnumerator::FolderSearchPolicy::ALL);
++    for (base::FilePath p = c.Next(); !p.empty(); p = c.Next()) {
++      base::FilePath rel;
++      if (!commands.AppendRelativePath(p, &rel)) {
++        continue;
++      }
++      if (std::optional<Head> head = ReadHead(p)) {
++        // A folder is a namespace: git/commit.md is /git:commit.
++        std::string name =
++            rel.RemoveExtension().NormalizePathSeparatorsTo('/').AsUTF8Unsafe();
++        base::ReplaceChars(name, "/", ":", &name);
++        Add(prefix + name, *head, source);
++      }
++    }
++  }
++
++  std::vector<ClaudeCommand> Take() {
++    std::vector<ClaudeCommand> out;
++    for (auto& [name, c] : by_name_) {
++      out.push_back(std::move(c));
++    }
++    return out;
++  }
++
++ private:
++  std::map<std::string, ClaudeCommand> by_name_;
++};
++
++std::optional<base::DictValue> ReadDict(const base::FilePath& file) {
++  std::string text;
++  if (!base::ReadFileToStringWithMaxSize(file, &text, 8 << 20)) {
++    return std::nullopt;
++  }
++  return base::JSONReader::ReadDict(text, base::JSON_PARSE_RFC);
++}
++
++}  // namespace
++
++std::vector<ClaudeCommand> FindClaudeCommands(const base::FilePath& config,
++                                              const base::FilePath& root) {
++  Found found;
++  found.AddFolder(root.AppendASCII(".claude"), "", "repo");
++  if (config.empty()) {
++    return found.Take();
++  }
++  found.AddFolder(config, "", "you");
++
++  std::optional<base::DictValue> installed = ReadDict(
++      config.AppendASCII("plugins").AppendASCII("installed_plugins.json"));
++  const base::DictValue* plugins =
++      installed ? installed->FindDict("plugins") : nullptr;
++  if (!plugins) {
++    return found.Take();
++  }
++  // The nearer setting wins, as in Claude Code.
++  std::map<std::string, bool> on;
++  for (const base::FilePath& file :
++       {config.AppendASCII("settings.json"),
++        root.AppendASCII(".claude").AppendASCII("settings.json"),
++        root.AppendASCII(".claude").AppendASCII("settings.local.json")}) {
++    std::optional<base::DictValue> settings = ReadDict(file);
++    const base::DictValue* enabled =
++        settings ? settings->FindDict("enabledPlugins") : nullptr;
++    if (!enabled) {
++      continue;
++    }
++    for (const auto [id, value] : *enabled) {
++      on[id] = value.is_bool() ? value.GetBool() : true;
++    }
++  }
++  for (const auto [id, value] : *plugins) {
++    const auto it = on.find(id);
++    if (it == on.end() || !it->second || !value.is_list()) {
++      continue;
++    }
++    const std::string name = id.substr(0, id.find('@'));
++    for (const base::Value& v : value.GetList()) {
++      const base::DictValue* entry = v.GetIfDict();
++      const std::string* path = entry ? entry->FindString("installPath") : nullptr;
++      if (!path) {
++        continue;
++      }
++      if (const std::string* project = entry->FindString("projectPath")) {
++        const base::FilePath p = base::FilePath::FromUTF8Unsafe(*project);
++        if (p != root && !p.IsParent(root)) {
++          continue;
++        }
++      }
++      found.AddFolder(base::FilePath::FromUTF8Unsafe(*path), name + ":",
++                      "plugin");
++    }
++  }
++  return found.Take();
++}
++
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/claude_commands.h b/chrome/browser/meridian/workbench/claude_commands.h
+new file mode 100644
+index 00000000000..ce8537fab5a
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/claude_commands.h
+@@ -0,0 +1,37 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_WORKBENCH_CLAUDE_COMMANDS_H_
++#define CHROME_BROWSER_MERIDIAN_WORKBENCH_CLAUDE_COMMANDS_H_
++
++#include <string>
++#include <vector>
++
++#include "base/files/file_path.h"
++
++namespace meridian::workbench {
++
++// A «/» command of Claude Code that isn't built into it: a markdown command
++// or a skill, of the repository, of the person or of an installed plugin.
++struct ClaudeCommand {
++  // As typed after «/»: "deploy", "git:commit", "plugin:skill".
++  std::string name;
++  // Its own description (frontmatter), one line, cut; "" when it has none.
++  std::string about;
++  // "repo", "you" or "plugin".
++  std::string source;
++};
++
++// Blocking. The commands and skills Claude Code offers in the project `root`
++// with the config folder `config` (~/.claude or another account's), by name,
++// each name once: the repository's first, then the person's, then those of
++// plugins installed for the person or this project and not switched off. Only
++// names and descriptions are read, and a skill that says it isn't for the
++// person to call («user-invocable: false») is left out.
++std::vector<ClaudeCommand> FindClaudeCommands(const base::FilePath& config,
++                                              const base::FilePath& root);
++
++}  // namespace meridian::workbench
++
++#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_CLAUDE_COMMANDS_H_
+diff --git a/chrome/browser/meridian/workbench/claude_commands_unittest.cc b/chrome/browser/meridian/workbench/claude_commands_unittest.cc
+new file mode 100644
+index 00000000000..579bcafb20c
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/claude_commands_unittest.cc
+@@ -0,0 +1,115 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Commands and skills of a made-up repository, config folder and plugins in a
++// temp directory; the computer's real ~/.claude* is never read.
++
++#include "chrome/browser/meridian/workbench/claude_commands.h"
++
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "base/json/json_writer.h"
++#include "base/strings/string_util.h"
++#include "base/values.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace meridian::workbench {
++namespace {
++
++class ClaudeCommandsTest : public testing::Test {
++ protected:
++  void SetUp() override {
++    ASSERT_TRUE(tmp_.CreateUniqueTempDir());
++    root_ = tmp_.GetPath().AppendASCII("repo");
++    config_ = tmp_.GetPath().AppendASCII("config");
++    ASSERT_TRUE(base::CreateDirectory(root_));
++    ASSERT_TRUE(base::CreateDirectory(config_));
++  }
++
++  void Write(const base::FilePath& file, const std::string& text) {
++    ASSERT_TRUE(base::CreateDirectory(file.DirName()));
++    ASSERT_TRUE(base::WriteFile(file, text));
++  }
++
++  // "name|about|source" of each.
++  std::vector<std::string> Names() {
++    std::vector<std::string> out;
++    for (const ClaudeCommand& c : FindClaudeCommands(config_, root_)) {
++      out.push_back(c.name + "|" + c.about + "|" + c.source);
++    }
++    return out;
++  }
++
++  base::ScopedTempDir tmp_;
++  base::FilePath root_;
++  base::FilePath config_;
++};
++
++TEST_F(ClaudeCommandsTest, NothingThere) {
++  EXPECT_TRUE(Names().empty());
++}
++
++TEST_F(ClaudeCommandsTest, RepositoryThenPerson) {
++  Write(root_.AppendASCII(".claude/commands/git/commit.md"),
++        "---\ndescription: \"Commit it\"\n---\nbody");
++  Write(root_.AppendASCII(".claude/commands/deploy.md"), "No head at all");
++  Write(config_.AppendASCII("commands/deploy.md"),
++        "---\ndescription: mine\n---\n");
++  Write(config_.AppendASCII("skills/notes/SKILL.md"),
++        "---\nname: notes\ndescription: >\n  Keeps\n  notes\nmodel: x\n---\n");
++  Write(config_.AppendASCII("skills/hidden/SKILL.md"),
++        "---\ndescription: no\nuser-invocable: false\n---\n");
++  // A folder without SKILL.md is no skill.
++  Write(config_.AppendASCII("skills/empty/README.md"), "x");
++  EXPECT_EQ(Names(), (std::vector<std::string>{
++                         "deploy||repo", "git:commit|Commit it|repo",
++                         "notes|Keeps notes|you"}));
++}
++
++TEST_F(ClaudeCommandsTest, LongTextIsCutOnAWholeLetter) {
++  std::string text;
++  for (int i = 0; i < 300; ++i) {
++    text += "ж";
++  }
++  Write(config_.AppendASCII("commands/long.md"),
++        "---\ndescription: " + text + "\n---\n");
++  const auto all = FindClaudeCommands(config_, root_);
++  ASSERT_EQ(all.size(), 1u);
++  EXPECT_LT(all[0].about.size(), 170u);
++  EXPECT_TRUE(base::IsStringUTF8(all[0].about));
++}
++
++TEST_F(ClaudeCommandsTest, PluginsThatAreOnAndForThisProject) {
++  const auto plugin = [&](const char* name) {
++    const base::FilePath dir = tmp_.GetPath().AppendASCII(name);
++    Write(dir.AppendASCII("skills/go/SKILL.md"),
++          "---\ndescription: goes\n---\n");
++    return base::DictValue().Set("installPath", dir.AsUTF8Unsafe());
++  };
++  base::DictValue plugins;
++  plugins.Set("on@m", base::ListValue().Append(plugin("on")));
++  plugins.Set("off@m", base::ListValue().Append(plugin("off")));
++  plugins.Set("unset@m", base::ListValue().Append(plugin("unset")));
++  plugins.Set("here@m", base::ListValue().Append(plugin("here").Set(
++                            "projectPath", root_.AsUTF8Unsafe())));
++  plugins.Set("elsewhere@m",
++              base::ListValue().Append(plugin("elsewhere")
++                                           .Set("projectPath",
++                                                tmp_.GetPath()
++                                                    .AppendASCII("other")
++                                                    .AsUTF8Unsafe())));
++  Write(config_.AppendASCII("plugins/installed_plugins.json"),
++        *base::WriteJson(base::DictValue().Set("plugins", std::move(plugins))));
++  Write(config_.AppendASCII("settings.json"),
++        R"({"enabledPlugins":{"on@m":true,"off@m":true,"here@m":true,)"
++        R"("elsewhere@m":true}})");
++  // The repository switches one off.
++  Write(root_.AppendASCII(".claude/settings.json"),
++        R"({"enabledPlugins":{"off@m":false}})");
++  EXPECT_EQ(Names(), (std::vector<std::string>{"here:go|goes|plugin",
++                                               "on:go|goes|plugin"}));
++}
++
++}  // namespace
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 5229278e2e8..cd1980a7248 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -57,6 +57,7 @@
+ #include "chrome/browser/meridian/ai/ai_service_factory.h"
+ #include "chrome/browser/meridian/ai/local_agents.h"
+ #include "chrome/browser/meridian/workbench/agent_insights.h"
++#include "chrome/browser/meridian/workbench/claude_commands.h"
+ #include "chrome/browser/meridian/workbench/context_insights.h"
+ #include "chrome/browser/meridian/workbench/customizations.h"
+ #include "net/base/url_util.h"
+@@ -1785,6 +1786,10 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+     // Watched from now on: "wb:mcp-change" when the names change.
+     return ClaudeMcp(std::move(reply));
+   }
++  if (method == "claudeCommands") {
++    // [{name, about, source}], for the account a new chat here gets.
++    return ClaudeCommands(std::move(reply));
++  }
+   if (method == "termImage" || method == "termImageInfo" ||
+       method == "termImageReveal") {
+     // A path a terminal printed: only ever a real image (term_images.h).
+@@ -3945,6 +3950,43 @@ void WorkbenchHandler::ClaudeMcp(Reply reply) {
+           weak_factory_.GetWeakPtr(), std::move(chosen), std::move(reply)));
+ }
+ 
++void WorkbenchHandler::ClaudeCommands(Reply reply) {
++  if (!project_) {
++    return std::move(reply).Run(base::Value(base::ListValue()));
++  }
++  std::optional<ai::SpaceAccount> chosen =
++      ai::SpaceAccountFor(profile_, SpaceForTerminals(), "claude");
++  ai::ListAccountsAsync(
++      profile_,
++      base::BindOnce(
++          [](std::optional<ai::SpaceAccount> chosen, base::FilePath root,
++             Reply reply, std::vector<ai::Account> list) {
++            base::FilePath config;
++            for (const ai::Account& a : list) {
++              if (a.vendor == "claude" && a.found &&
++                  (chosen ? a.id == chosen->id : a.is_default)) {
++                config = a.dir;
++              }
++            }
++            base::ThreadPool::PostTaskAndReplyWithResult(
++                FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++                base::BindOnce(
++                    [](base::FilePath config, base::FilePath root) -> Result {
++                      base::ListValue out;
++                      for (ClaudeCommand& c : FindClaudeCommands(config, root)) {
++                        out.Append(base::DictValue()
++                                       .Set("name", std::move(c.name))
++                                       .Set("about", std::move(c.about))
++                                       .Set("source", std::move(c.source)));
++                      }
++                      return base::Value(std::move(out));
++                    },
++                    std::move(config), std::move(root)),
++                std::move(reply));
++          },
++          std::move(chosen), project_->root(), std::move(reply)));
++}
++
+ void WorkbenchHandler::ReadMcp(base::OnceCallback<void(base::Value)> done) {
+   if (!project_) {
+     return std::move(done).Run(base::Value(base::DictValue()));
+@@ -4628,13 +4670,16 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+       it != account_env.end()) {
+     studio_config_dir = it->second;
+   }
++  const bool fork = !resume_id.empty() && kind == "claude" &&
++                    opts.FindBool("resumeFork").value_or(false);
+   files_->PostTaskAndReplyWithResult(
+       FROM_HERE,
+       base::BindOnce(
+           [](std::string kind, McpBridge bridge, bool resume,
+              std::string resume_id, std::string resume_mode,
+              std::string resume_model, bool resume_remote,
+-             bool resume_continue, std::string resume_name, bool studio,
++             bool resume_continue, std::string resume_name, bool fork,
++             bool studio,
+              std::optional<std::string> studio_config_dir,
+              base::FilePath accounts_home, base::FilePath copy_dir,
+              base::FilePath project_root)
+@@ -4710,6 +4755,11 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+               }
+               spec->argv.insert(spec->argv.begin() + 1, resume_id);
+               spec->argv.insert(spec->argv.begin() + 1, "--resume");
++              // «Branch the chat»: the same conversation goes on in a session
++              // of its own, the first one stays as it is.
++              if (fork) {
++                spec->argv.insert(spec->argv.begin() + 1, "--fork-session");
++              }
+               // An older Claude Code has no --name and wouldn't start.
+               if (!resume_name.empty() &&
+                   ai::CliHasOption(spec->argv[0], "--name", env["PATH"])) {
+@@ -4768,7 +4818,7 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+           },
+           kind, std::move(bridge), resume, std::move(resume_id),
+           std::move(resume_mode), std::move(resume_model), resume_remote,
+-          resume_continue, std::move(resume_name), studio,
++          resume_continue, std::move(resume_name), fork, studio,
+           std::move(studio_config_dir), ai::AccountsHome(), copy_dir,
+           project_->root()),
+       base::BindOnce(
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
+index 143deb043ca..ec71c51f7f0 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.h
++++ b/chrome/browser/meridian/workbench/workbench_handler.h
+@@ -371,6 +371,8 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+   // The MCP servers Claude Code loads here ("claudeMcp"): the accounts'
+   // config files, watched; the last answer, to tell the page of changes only.
+   void ClaudeMcp(Reply reply);
++  // The «/» commands of the project, the person and their plugins.
++  void ClaudeCommands(Reply reply);
+   void ReadMcp(base::OnceCallback<void(base::Value)> done);
+   void WatchMcp();
+   void OnMcpConfigChanged();

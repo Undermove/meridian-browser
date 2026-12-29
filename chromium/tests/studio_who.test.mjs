@@ -16,7 +16,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function emptyDirs() {
   const none = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-noarc-'));
-  return { none, args: ['--meridian-test-who', '--meridian-onboarding', `--meridian-arc-dir=${none}`, `--meridian-chrome-dir=${none}`, '--lang=en-US'] };
+  return { none, args: ['--meridian-test-who', '--meridian-onboarding', `--meridian-arc-dir=${none}`, `--meridian-chrome-dir=${none}`, `--meridian-agents-path=${none}`, '--lang=en-US'] };
 }
 
 async function studioOn(b) {
@@ -31,7 +31,7 @@ async function studioOn(b) {
 }
 
 async function pickInTour(b, persona) {
-  await b.waitFor(`${step} === 'hello'`);
+  await b.waitFor(`${step} === 'hello'`, 10000, `(() => { const o = app.$.onboarding, t = app.$.tabstrip; return JSON.stringify({ open: o.open, step: o.shadowRoot.getElementById('root')?.dataset.step, asked: t.onboardingShown_, wanted: t.state_?.onboarding, little: t.state_?.little, seen: document.visibilityState }); })()`);
   await b.click(`${OB}.getElementById('next')`);
   await b.waitFor(`${step} === 'hero'`);
   await b.eval(`(() => { const o = app.$.onboarding; o.heroPersona_ = ${JSON.stringify(persona)}; o.requestUpdate(); })()`);

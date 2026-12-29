@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 29 Dec 2026 03:38:02 +0400
+Subject: [PATCH 618/618] Meridian: git names files as they are
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/git_command.cc | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/workbench/git_command.cc b/chrome/browser/meridian/workbench/git_command.cc
+index d268cc2664c..ef200ef2548 100644
+--- a/chrome/browser/meridian/workbench/git_command.cc
++++ b/chrome/browser/meridian/workbench/git_command.cc
+@@ -373,7 +373,9 @@ std::vector<std::string> GitArgv(const std::string& program,
+     for (const char* c :
+          {"core.fsmonitor=false", "core.pager=cat", "diff.external=",
+           "protocol.ext.allow=never", "core.sshCommand=ssh -oBatchMode=yes",
+-          "credential.interactive=never", "color.ui=false", kNoHooks}) {
++          "credential.interactive=never", "color.ui=false",
++          // (Names in other alphabets as they are, not as \\320\\237.)
++          "core.quotepath=false", kNoHooks}) {
+       argv.push_back("-c");
+       argv.push_back(c);
+     }

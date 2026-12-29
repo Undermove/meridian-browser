@@ -173,7 +173,10 @@ test('About page: a ready update offers Relaunch, which installs it', { skip: pr
     // The old copy goes a moment after the new one is in place.
     for (let i = 0; i < 50 && fs.existsSync(installed + '.previous'); i++) await sleep(100);
     assert.equal(fs.existsSync(installed + '.previous'), false);
-    assert.match(fs.readFileSync(path.join(b.profile, 'Meridian Update', 'swap.log'), 'utf8'), /updated/);
+    // Its last word comes just after that.
+    const said = () => fs.readFileSync(path.join(b.profile, 'Meridian Update', 'swap.log'), 'utf8');
+    for (let i = 0; i < 50 && !/updated/.test(said()); i++) await sleep(100);
+    assert.match(said(), /updated/);
   } finally {
     await b.close(); rel.s.closeAllConnections(); rel.s.close();
     for (const d of [rel.dir, home]) fs.rmSync(d, { recursive: true, force: true });

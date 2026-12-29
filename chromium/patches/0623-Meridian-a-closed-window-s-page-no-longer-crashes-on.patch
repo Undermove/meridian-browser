@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 29 Dec 2026 18:44:55 +0400
+Subject: [PATCH] Meridian: a closed window's page no longer crashes on its
+ last messages
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../webui_browser_page_handler.cc             | 33 +++++++++++++++----
+ 1 file changed, 27 insertions(+), 6 deletions(-)
+
+diff --git a/chrome/browser/ui/webui_browser/webui_browser_page_handler.cc b/chrome/browser/ui/webui_browser/webui_browser_page_handler.cc
+index 3c7eca88cfc..05b1dac1d9e 100644
+--- a/chrome/browser/ui/webui_browser/webui_browser_page_handler.cc
++++ b/chrome/browser/ui/webui_browser/webui_browser_page_handler.cc
+@@ -200,7 +200,7 @@ void WebUIBrowserPageHandler::GetGuestIdForTabId(
+ 
+   // Meridian: a tab can close before the page asks (a link that turns out to
+   // be a download), so that's no bad message.
+-  if (!tab || !tab->GetContents()) {
++  if (!tab || !tab->GetContents() || !GetBrowserWindow()) {
+     std::move(callback).Run(base::UnguessableToken());
+     return;
+   }
+@@ -239,6 +239,9 @@ void WebUIBrowserPageHandler::ShowTabSearchBubble(
+ 
+ void WebUIBrowserPageHandler::OpenAppMenu() {
+   menu_.reset();
++  if (!GetBrowserWindow()) {
++    return;
++  }
+ 
+   ui::TrackedElement* app_menu_button =
+       BrowserElements::From(GetBrowser())
+@@ -270,29 +273,47 @@ void WebUIBrowserPageHandler::LaunchDevToolsForBrowser() {
+ }
+ 
+ void WebUIBrowserPageHandler::OnSidePanelClosed() {
+-  GetBrowserWindow()->GetWebUIBrowserSidePanelUI()->OnSidePanelClosed();
++  // Meridian: the page lives a moment longer than its window, and closing the
++  // window closes the panel: the message came to no window and crashed. The
++  // window's buttons below are the same.
++  WebUIBrowserWindow* window = GetBrowserWindow();
++  if (WebUIBrowserSidePanelUI* side_panel_ui =
++          window ? window->GetWebUIBrowserSidePanelUI() : nullptr) {
++    side_panel_ui->OnSidePanelClosed();
++  }
+ }
+ 
+ void WebUIBrowserPageHandler::Minimize() {
+-  GetBrowserWindow()->Minimize();
++  if (WebUIBrowserWindow* window = GetBrowserWindow()) {
++    window->Minimize();
++  }
+ }
+ 
+ void WebUIBrowserPageHandler::Maximize() {
+-  GetBrowserWindow()->Maximize();
++  if (WebUIBrowserWindow* window = GetBrowserWindow()) {
++    window->Maximize();
++  }
+ }
+ 
+ void WebUIBrowserPageHandler::Restore() {
+-  GetBrowserWindow()->Restore();
++  if (WebUIBrowserWindow* window = GetBrowserWindow()) {
++    window->Restore();
++  }
+ }
+ 
+ void WebUIBrowserPageHandler::Close() {
+-  GetBrowserWindow()->Close();
++  if (WebUIBrowserWindow* window = GetBrowserWindow()) {
++    window->Close();
++  }
+ }
+ 
+ void WebUIBrowserPageHandler::ShowBackForwardMenu(bool is_back) {
+   back_forward_menu_runner_.reset();
+   back_forward_menu_model_adapter_.reset();
+   back_forward_menu_model_.reset();
++  if (!GetBrowserWindow()) {
++    return;
++  }
+ 
+   content::WebContents* web_contents =
+       GetBrowser()->GetTabStripModel()->GetActiveWebContents();

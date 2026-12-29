@@ -109,24 +109,17 @@ function stSiteClose(k) {
   if (k) { if (k.site) k.lastSite = k.site; k.site = ''; k.siteOpened = false; k.resultOpened = ''; }
   stRender();
 }
-// Another task (or a new one): pointing off, the panels closed, and beside Studio that task's own
-// site in its own state (its Boosts are the site's) — or nothing.
+// Another task (or a new one): pointing off, the panels closed, nothing beside Studio.
 function stTaskSwitched() {
   // (Pointing off always — also when the page still shows its overlay from before.)
   if (ST.pointing) stPoint(false);
   else wb.studioPoint?.('stop').catch(() => {});
   ST.toolsOpen = false;
-  const t = stCurrent();
-  const k = t && stTask(t);
-  // (A task without a site leaves the tab beside as it is — closed only by «Убрать сайт»: closing
-  // tabs under the person's hands on every switch loses pages they opened themselves.)
-  // A task with nothing to show: nothing beside Studio (another task's page doesn't stay there as
-  // if it were this one's). The other task keeps its place and gets it back when picked.
-  if (k?.site) stOpenSite(k);
-  else {
-    for (const x of ST.tasks.values()) if (x !== k) x.siteOpened = false;
-    wb.studioPoint?.('close').catch(() => {});
-  }
+  // Nothing opens by itself, not even a site this chat had beside it before (owner, 29.12: other
+  // sites kept popping up on the right when going from chat to chat). What the last chat had beside
+  // it goes; this chat's site stays one click away («Show the site»).
+  for (const x of ST.tasks.values()) { x.siteOpened = false; x.resultOpened = ''; }
+  wb.studioPoint?.('close').catch(() => {});
 }
 
 // The task list as a sheet over the chat when Studio is too narrow to keep it (⌘[ / Ctrl+[).

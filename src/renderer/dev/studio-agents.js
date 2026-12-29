@@ -14,7 +14,7 @@
   // `stop`: the key that stops a turn.
   const BUSY = /esc to (interrupt|cancel|stop)|esc interrupt|press esc to stop|ctrl\+c to (stop|cancel|interrupt)/i;
   const AGENTS = {
-    claude: { label: 'Claude Code', short: 'Claude', hooks: true, record: 'claude', models: ['opus', 'sonnet', 'haiku'], stop: '\x1b' },
+    claude: { label: 'Claude Code', short: 'Claude', hooks: true, record: 'claude', stop: '\x1b' },
     codex: { label: 'Codex', record: 'codex', stop: '\x1b' },
     gemini: { label: 'Gemini', record: 'gemini', stop: '\x1b' },
     copilot: { label: 'Copilot', record: 'copilot', stop: '\x1b' },
@@ -58,7 +58,7 @@
   const busy = (kind, screen) => BUSY.test(String(screen || '')) && isAgent(kind);
 
   // The agent asks whether to trust the folder before it starts (each says it its own way).
-  const TRUST = /Do you trust the files in this folder|trust this folder|Is this a project you|Do you trust the contents of this directory|allow \w+ to work in this folder|Do you trust this folder|Trust this workspace|Workspace Trust|Confirm folder trust/i;
+  const TRUST = /Do you trust the files in this folder|trust this (?:folder|repository|repo|directory|project)\b|Is this a project you|Do you trust the contents of this directory|allow \w+ to work in this folder|Do you trust this folder|Trust this workspace|Workspace Trust|Confirm folder trust/i;
   const trustAsked = (screen) => TRUST.test(String(screen || ''));
   // Which answer the pointer is on in that prompt: 'yes' (trust), 'no', or ''.
   function trustFocus(pointerLine) {

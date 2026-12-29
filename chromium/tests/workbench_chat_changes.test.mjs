@@ -110,7 +110,8 @@ test('Edits per chat: "N files", Changes grouped by chat, a dot in Files, the ed
     await wb.waitFor(`!document.querySelector('#chat-bar')?.hidden && document.querySelector('#chat-bar .chg-by')?.textContent.startsWith('Changed by “Alpha” · ')`, 10000);
     await click(wb, `document.querySelector('#chat-bar .chg-show')`);
     await wb.waitFor(`!document.querySelector('#diff-pane')?.hidden && !!document.querySelector('#diff-pane .chg-ask')`, 10000);
-    assert.ok(await wb.eval(`!!document.querySelector('#diff-pane .chg-stage')`), 'Stage on the diff');
+    // (After the next look at git.)
+    await wb.waitFor(`!!document.querySelector('#diff-pane .chg-stage')`, 10000);
     // Ask the chat about this: Alpha shown, the file in its prompt, nothing sent.
     await wb.eval(`(() => { activateTerm(S.terms.find((t) => t.id === ${JSON.stringify(beta)})); return true; })()`);
     const before = typed('Alpha').length;

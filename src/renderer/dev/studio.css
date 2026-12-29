@@ -70,12 +70,19 @@
 .st-chat { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--border); }
 .st-feed { flex: 1; overflow: auto; padding: 20px 22px 8px; display: flex; flex-direction: column; gap: 12px; }
 .st-msg-user { align-self: flex-end; max-width: 86%; background: var(--st-acc-t); padding: 10px 14px; border-radius: 16px 16px 4px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.st-msg-user.queued { opacity: 0.6; }
+.st-msg-user.queued { opacity: 1; background: transparent; border: 1px dashed var(--border); }
 .st-queued { display: block; font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.st-q-acts { display: flex; gap: 12px; margin-top: 6px; white-space: normal; }
+.st-turn-files { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; color: var(--text-muted); }
+.st-turn-files:hover { background: var(--row-hover, rgba(127, 127, 127, 0.1)); } .st-turn-files b { margin-left: 4px; font-weight: 600; color: var(--text); }
+.st-dturn { display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; font-size: 12px; } .st-dturn > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .st-say p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .st-say p.h { font-weight: 600; }
-.st-say ul { margin: 0 0 6px; padding-left: 20px; }
+.st-say ul, .st-say ol { margin: 0 0 6px; padding-left: 20px; }
+.st-say ol { padding-left: 24px; }
+.st-say blockquote { margin: 0 0 8px; padding: 2px 0 2px 12px; border-left: 2px solid var(--border); }
+.st-say blockquote > :last-child { margin-bottom: 0; }
 .st-note { font-size: 12px; color: var(--text-muted); background: var(--surface-2); border-radius: 8px; padding: 6px 10px; }
 .st-steps { display: flex; flex-direction: column; gap: 1px; margin-top: -4px; }
 .st-step { display: flex; align-items: center; gap: 10px; min-height: 28px; padding: 3px 8px; border-radius: 7px; font-size: 13px; color: var(--text-muted); }
@@ -142,7 +149,7 @@
 .st-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .st-chips[hidden] { display: none; }
 
-.st-input { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); padding: 10px 10px 8px 14px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05); transition: border-color 150ms ease-out, box-shadow 150ms ease-out; }
+.st-input { position: relative; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); padding: 10px 10px 8px 14px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05); transition: border-color 150ms ease-out, box-shadow 150ms ease-out; }
 .st-input:focus-within { border-color: color-mix(in srgb, var(--st-acc) 50%, var(--border)); box-shadow: 0 0 0 3px var(--st-acc-t); }
 @media (prefers-color-scheme: dark) { .st-input { background: var(--surface-2); } }
 .st-input textarea { width: 100%; border: 0; outline: 0; resize: none; background: none; color: var(--text); font: 13.5px/1.45 var(--font); min-height: 22px; max-height: 160px; display: block; }
@@ -608,8 +615,14 @@ body.st-resizing, body.st-resizing * { cursor: col-resize !important; user-selec
 .st-who-mark:empty { display: none; }
 .st-who-mark svg { width: 14px; height: 14px; }
 #studio .st-who-btn { gap: 6px; max-width: 260px; }
+.st-m-menu { min-width: 312px !important; max-width: 330px !important; } #studio .st-m-menu { max-height: min(70vh, 480px); overflow: auto; }
+#studio .st-m-said { cursor: default; } #studio .st-m-said:hover { background: none; color: var(--text-muted); }
+.st-m-keeps { margin: 2px 8px 4px 29px; font-size: 11.5px; line-height: 1.35; color: var(--text-muted); }
+.st-m-other { display: flex; gap: 6px; padding: 4px 6px 6px 29px; } .st-m-other input { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text); font: 12px var(--mono, ui-monospace, monospace); }
+#studio .st-m-other button { width: auto; height: 28px; flex: none; }
+.st-m-eff { margin-top: 4px; padding: 9px 8px 6px; border-top: 1px solid var(--border); font-size: 12.5px; display: grid; gap: 6px; } .st-m-eff small { font-size: 11.5px; color: var(--text-muted); }
+.st-m-eff > div { display: flex; flex-wrap: wrap; gap: 4px; } #studio .st-m-eff button { width: auto; height: 26px; padding: 0 9px; border-radius: 13px; font-size: 12px; background: var(--surface-2); } #studio .st-m-eff button[aria-checked="true"] { background: var(--st-acc-t); font-weight: 600; }
 #studio .st-who-menu { max-height: min(70vh, 460px); overflow: auto; }
-#studio .st-who-menu .st-who-sub { padding-left: 30px; }
 .st-who-note { padding: 6px 8px 4px 29px; font-size: 11.5px; line-height: 1.35; color: var(--text-muted); }
 #st-form.drop { box-shadow: 0 0 0 2px var(--st-acc), var(--e1); }
 
@@ -725,3 +738,9 @@ body.st-has-switch .st-head { padding-right: calc(12px + 228px + 12px); }
 .st-r-line-t span { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-r-line .st-seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--e1); }
 
+/* The answers of a permission card by their numbers (studio.js: 1, 2, 3). */
+.st-perm .st-ask-btns { counter-reset: st-ans; } .st-perm .st-btn[data-answer] { counter-increment: st-ans; } .st-perm .st-btn[data-answer]::before { content: counter(st-ans); margin-right: 6px; font-size: 11px; opacity: .6; }
+.st-undo-files { margin: 6px 0 0 21px; font-size: 12.5px; color: var(--text-muted); } .st-undo-files > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .st-undo-files b { font-weight: 500; color: var(--text); }
+.st-dpush { display: flex; align-items: center; gap: 10px; padding: 10px 12px; } .st-dpush small { color: var(--text-muted); }
+/* (Below, they would cover the box and its button.) */
+body.studio-view #toasts { bottom: auto; top: 56px; }

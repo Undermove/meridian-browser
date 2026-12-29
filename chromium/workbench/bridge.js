@@ -119,6 +119,8 @@
   document.documentElement.append(style);
 
   const str = (v) => String(v ?? '');
+  // A chat's own copy of the project, by its slug (chat_copies.h).
+  const copyArg = (o) => (typeof o?.copy === 'string' && /^[a-z0-9][a-z0-9-]{0,43}$/.test(o.copy) ? { copy: o.copy } : {});
   window.workbench = {
     // The system the page runs on, as Node names it: Ctrl or ⌘, Finder or a folder, how paths are quoted.
     platform: /^Win/.test(navigator.platform) ? 'win32' : /^Mac/.test(navigator.platform) ? 'darwin' : 'linux',
@@ -137,8 +139,11 @@
     recentProjects: () => invoke('recentProjects'),
     setPreviewUrl: (url) => invoke('setPreviewUrl', str(url)),
 
-    list: (rel, opts) => invoke('list', str(rel), { showHidden: !!opts?.showHidden }),
-    read: (rel) => invoke('read', str(rel)),
+    // `copy`: a chat's own copy of the project (its slug) instead of the project itself.
+    list: (rel, opts) => invoke('list', str(rel), { showHidden: !!opts?.showHidden, ...copyArg(opts) }),
+    read: (rel, opts) => invoke('read', str(rel), copyArg(opts)),
+    readImage: (rel, opts) => invoke('readImage', str(rel), copyArg(opts)),
+    fileNames: (opts) => invoke('fileNames', '', copyArg(opts)),
     stat: (rel) => invoke('stat', str(rel)),
     write: (rel, content) => invoke('write', str(rel), str(content)),
     create: (rel, kind) => invoke('create', str(rel), kind === 'dir' ? 'dir' : 'file'),
@@ -162,6 +167,7 @@
       resumeRemote: opts?.resumeRemote === true,
       // Reopened after a restart: "continue" as its first prompt, and its name, on the command line.
       resumeContinue: opts?.resumeContinue === true,
+      resumeFork: opts?.resumeFork === true,
       resumeName: typeof opts?.resumeName === 'string' ? opts.resumeName.slice(0, 240) : undefined,
       accountId: typeof opts?.accountId === 'string' ? opts.accountId.slice(0, 16) : undefined,
       // A shell's OSC 7577 token (chat-resume.js), in its environment only.
@@ -171,7 +177,8 @@
       ...(typeof opts?.copy === 'string' && /^[a-z0-9][a-z0-9-]{0,43}$/.test(opts.copy) ? { copy: opts.copy } : {}),
       ...(opts?.studio === true && typeof opts?.taskDir === 'string' && opts.taskDir && !/[\/\\]|^\./.test(opts.taskDir) ? { taskDir: opts.taskDir.slice(0, 255) } : {}),
       // Studio's switcher: the model the agent starts with (checked again in C++: IsAgentModelName).
-      ...(opts?.studio === true && typeof opts?.model === 'string' && /^[A-Za-z0-9._:\/@\[\]-]{1,100}$/.test(opts.model) && !opts.model.startsWith('-') ? { model: opts.model } : {}),
+      ...(typeof opts?.model === 'string' && /^[A-Za-z0-9._:\/@\[\]-]{1,100}$/.test(opts.model) && !opts.model.startsWith('-') ? { model: opts.model } : {}),
+      ...(/^(low|medium|high|xhigh|max)$/.test(opts?.effort) ? { effort: opts.effort } : {}),
     }),
     ptyList: () => invoke('ptyList'),
     // Whether the installed agents that can tell are signed in: { claude: true|false|null, … }.
@@ -203,6 +210,8 @@
     // The MCP servers Claude Code loads in this project, per Claude account ({ current, accounts: { id: [names] } }),
     // and the same again whenever they change.
     claudeMcp: () => invoke('claudeMcp'),
+    // The «/» commands and skills of the project, the person and their plugins: [{ name, about, source }].
+    claudeCommands: () => invoke('claudeCommands'),
     onMcpChange: listen('wb:mcp-change'),
     // A terminal's Remote Control link, from its session's transcript ('' when none), and a QR code of
     // such a link ({ size, bits }), made in the browser; anything but a claude.ai/code link is refused.
@@ -252,7 +261,7 @@
     hubCreate: (opts) => invoke('hubCreate', { name: str(opts?.name), template: str(opts?.template), git: opts?.git !== false, skills: opts?.skills !== false }),
     hubInfo: () => invoke('hubInfo'),
     // Source Control: git and gh in the project (only the commands the panel uses).
-    git: (args, opts) => invoke('git', (Array.isArray(args) ? args : []).slice(0, 200).map(str), { stdin: opts?.stdin === undefined ? undefined : str(opts.stdin), repo: opts?.repo ? str(opts.repo) : undefined }),
+    git: (args, opts) => invoke('git', (Array.isArray(args) ? args : []).slice(0, 200).map(str), { stdin: opts?.stdin === undefined ? undefined : str(opts.stdin), repo: opts?.repo ? str(opts.repo) : undefined, ...copyArg(opts) }),
     gh: (args, opts) => invoke('gh', (Array.isArray(args) ? args : []).slice(0, 200).map(str), { stdin: opts?.stdin === undefined ? undefined : str(opts.stdin), repo: opts?.repo ? str(opts.repo) : undefined }),
     gitInfo: () => invoke('gitInfo'),
     // A chat's own copy of the project (git worktree next to it): 'create' {name}, 'install', 'changes',
@@ -298,7 +307,12 @@
     studioPoint: (op, arg) => invoke('studioPoint', str(op), ...(arg === undefined ? [] : [JSON.parse(JSON.stringify(arg))])),
     // `mode` "tail" (a long session opens at its end) or "before" (the page before `offset`).
     studioTranscript: (id, offset, mode) => invoke('studioTranscript', str(id), Math.max(0, Number(offset) || 0), mode === 'tail' || mode === 'before' ? mode : ''),
-    studioAnswer: (askId, choice) => invoke('studioAnswer', str(askId), ['allow', 'deny', 'session'].includes(choice) || /^answers:\{/.test(String(choice)) ? String(choice).slice(0, 7000) : 'deny'),
+    studioAnswer: (askId, choice) => invoke('studioAnswer', str(askId), ['allow', 'deny', 'session'].includes(choice) || /^(answers:\{|plan:(edits$|ask$|notes:))/.test(String(choice)) ? String(choice).slice(0, 7000) : 'deny'),
+    studioSchedule: (words) => invoke('studioSchedule', str(words)),
+    studioPlugins: (op, id) => invoke('studioPlugins', str(op), str(id)),
+    studioAwake: (on) => invoke('studioAwake', !!on),
+    studioForget: (id) => invoke('studioForget', str(id)),
+    studioAside: (termId, question, chat) => invoke('studioAside', str(termId), str(question), str(chat)),
     studioBoost: (op, host, ...rest) => invoke('studioBoost', str(op), str(host), ...JSON.parse(JSON.stringify(rest.slice(0, 2)))),
 
     // The «Попробуйте» shelf: 'example' (name) → the bundled example page's path; 'copy' (name, taskDir)

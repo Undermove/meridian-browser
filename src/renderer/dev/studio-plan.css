@@ -1,0 +1,62 @@
+/* Meridian Studio — the plan as a document (studio-plan.js) and a chat's overview (studio-overview.js). */
+.st-pl { padding: 4px 18px 18px; font-size: 14px; line-height: 1.55; }
+.st-pl .st-p-hint { padding: 8px 0 6px; }
+.st-pl-b { position: relative; margin: 0 -10px; padding: 3px 34px 3px 10px; border-radius: 8px; cursor: pointer; user-select: text; }
+.st-pl-b:hover { background: var(--row-hover, rgba(127, 127, 127, 0.1)); }
+.st-pl-b.noted { background: var(--st-acc-t); }
+.st-pl-b p { margin: 4px 0; } .st-pl-b p.h { margin: 12px 0 2px; font-weight: 650; font-size: 15px; }
+.st-pl-li { display: flex; gap: 8px; padding: 2px 0 2px calc(var(--d, 0) * 18px); }
+.st-pl-li > span { flex: none; min-width: 14px; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.st-pl-li > div { min-width: 0; overflow-wrap: anywhere; }
+#studio .st-pl-add { position: absolute; top: 3px; right: 5px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--st-acc); opacity: 0; }
+.st-pl-b:hover .st-pl-add, .st-pl-add:focus-visible { opacity: 1; }
+.st-pl-note { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 8px; padding: 7px 8px 7px 12px; border-radius: 8px; box-shadow: inset 3px 0 0 var(--st-acc); background: var(--surface-2); font-size: 13px; }
+.st-pl-note > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .st-pl q { color: var(--text-muted); font-size: 12.5px; quotes: '«' '»'; }
+.st-pl-note q { flex: 0 1 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-pl-form { margin: 4px 0 10px; border-radius: 10px; } .st-pl-form q { display: block; margin-bottom: 6px; }
+.st-pl-foot { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 18px; border-top: 1px solid var(--border); background: var(--surface); font-size: 13px; color: var(--text-muted); }
+.st-plan-card kbd { font: 11px var(--sans, system-ui); opacity: 0.75; } .st-plan-card .st-ask-q .ic { color: var(--st-acc); }
+.st-ov { padding: 14px 14px 0; } .st-ov:last-child { padding-bottom: 18px; } .st-ov h3 { margin: 0 6px 5px; font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
+#studio .st-ov-row, .st-ov-task { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 30px; padding: 5px 8px; border-radius: 8px; font-size: 13px; text-align: left; }
+#studio .st-ov-row:hover { background: var(--row-hover, rgba(127, 127, 127, 0.1)); } .st-ov .ic { flex: none; color: var(--text-muted); }
+.st-ov-row span, .st-ov-task span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .st-ov-row span { white-space: nowrap; } .st-ov small { flex: none; font-size: 11.5px; color: var(--text-muted); }
+.st-ov-task { align-items: flex-start; } .st-ov-task .ic, .st-ov-task i { margin-top: 3px; } .st-ov-task i { flex: none; width: 13px; height: 13px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--text-muted); opacity: 0.6; }
+.st-ov-task.completed span { color: var(--text-muted); } .st-ov-task.in_progress i { box-shadow: inset 0 0 0 4px var(--st-acc); opacity: 1; } .st-ov-task.in_progress span { font-weight: 600; }
+/* A question on the side (studio-aside.js). */
+.st-as { min-height: calc(100% - 60px); padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.55; user-select: text; } .st-as-lead { margin: auto; max-width: 340px; text-align: center; color: var(--text-muted); text-wrap: balance; }
+.st-as-wait { margin: 0; color: var(--text-muted); } .st-as-err { margin: 0; color: var(--danger, #e5484d); overflow-wrap: anywhere; } .st-as-text > :first-child { margin-top: 0; }
+.st-as-form { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: flex-end; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--surface); }
+.st-as-form textarea { flex: 1; min-width: 0; field-sizing: content; max-height: 140px; min-height: 32px; padding: 6px 10px; resize: none; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: 13.5px/1.4 var(--font); }
+.st-as-form textarea:focus { outline: 0; border-color: var(--st-acc); box-shadow: 0 0 0 2px var(--st-acc-t); }
+/* Pages over the chat: automations (studio-auto.js), Studio's settings (studio-prefs.js). */
+#studio .st-body { position: relative; } .st-over { position: absolute; inset: 0 0 0 var(--st-tasks-w, 264px); z-index: 20; overflow: auto; background: var(--surface); outline: 0; }
+.st-au-page { max-width: 640px; margin: 0 auto; padding: 22px 24px 60px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; } .st-au-page h2 { margin: 0; font-size: 21px; font-weight: 650; } .st-au-page h3 { margin: 6px 0 0; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.st-au-lead { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.5; } .st-au-page .st-link-btn .ic { vertical-align: -2px; }
+.st-au-card { width: 100%; display: flex; flex-direction: column; gap: 7px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; } .st-au-card.off > :not(header, .st-au-acts) { opacity: 0.6; } .st-au-card header { display: flex; align-items: center; gap: 10px; } .st-au-card header b { flex: 1; min-width: 0; font-size: 14.5px; overflow-wrap: anywhere; } .st-au-card p { margin: 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.st-au-meta { font-size: 12px; color: var(--text-muted); } .st-au-acts { display: flex; gap: 14px; }
+#studio .st-au-sw { flex: none; width: 34px; height: 20px; padding: 2px; border-radius: 10px; background: var(--surface-3); transition: background-color 150ms; } .st-au-sw i { display: block; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 150ms; } #studio .st-au-sw[aria-checked="true"] { background: var(--st-acc); } .st-au-sw[aria-checked="true"] i { transform: translateX(14px); }
+.st-au-form { width: 100%; display: flex; flex-direction: column; gap: 13px; } .st-au-form label { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; font-size: 12.5px; } .st-au-form label[hidden] { display: none; } .st-au-form label > span { color: var(--text-muted); } .st-au-when { display: flex; gap: 10px; }
+#studio .st-au-form :is(input, textarea, select) { width: 100%; min-height: 34px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: 13.5px/1.45 var(--font); } #studio .st-au-form :is(input, textarea, select):focus { outline: 0; border-color: var(--st-acc); box-shadow: 0 0 0 2px var(--st-acc-t); }
+.st-ps-rows, .st-ps-project { width: 100%; display: flex; flex-direction: column; } .st-ps-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; } .st-ps-row b { font-weight: 500; } .st-ps-row small { display: block; margin-top: 2px; font-size: 12px; color: var(--text-muted); } .st-ps-row > .st-btn { flex: none; }
+.st-ps-seg { flex: none; display: flex; padding: 2px; gap: 2px; border-radius: 9px; background: var(--surface-2); } #studio .st-ps-seg button { height: 26px; padding: 0 11px; border-radius: 7px; font-size: 12.5px; color: var(--text-muted); } #studio .st-ps-seg button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14); }
+.st-ps-project h3 { margin: 18px 0 4px; } .st-ps-part { border-bottom: 1px solid var(--border); font-size: 13.5px; } .st-ps-part summary { padding: 12px 0; cursor: pointer; display: flex; align-items: center; gap: 8px; } .st-ps-part summary::-webkit-details-marker { display: none; }
+.st-ps-part summary::before { content: ''; width: 5px; height: 5px; margin: 0 3px 0 2px; border: solid var(--text-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform 150ms ease-out; } .st-ps-part[open] summary::before { transform: rotate(45deg); } .st-ps-item { padding: 0 0 10px 16px; font-size: 13px; overflow-wrap: anywhere; } .st-ps-item small { margin-left: 8px; color: var(--text-muted); } .st-ps-item p { margin: 2px 0 0; color: var(--text-muted); font-size: 12.5px; }
+/* A second chat beside. */
+.st-sd-pick { padding: 24px 16px; } .st-sd-pick p { margin: 0 8px 10px; color: var(--text-muted); font-size: 13px; }
+.st-sd-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--border); background: var(--surface); font-size: 13px; } .st-sd-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-ptabs { overflow-x: auto; scrollbar-width: none; } .st-ptabs > * { flex: none; } .st-ptabs > .grow { flex: 1 0 0; }
+@media (max-width: 760px) { .st-over { left: 0; } .st-au-when { flex-wrap: wrap; } }
+/* Terminals in the panel (studio-term.js). */
+.st-pt { flex: none; display: flex; flex-direction: column; min-height: 0; } .st-pt[hidden] { display: none; } .st-pt.shells { flex: 1; } .st-pt:not(.shells) .st-pt-host { display: none; }
+.st-pt-tabs { flex: none; display: flex; align-items: center; gap: 2px; padding: 6px 8px; overflow-x: auto; scrollbar-width: none; } #studio .st-pt-tabs button:not(.st-link) { height: 24px; padding: 0 8px; border-radius: 6px; font-size: 12px; color: var(--text-muted); white-space: nowrap; } #studio .st-pt-tabs :is(button.on, .on > button:first-child) { color: var(--text); font-weight: 600; }
+.st-pt-tab { flex: none; display: flex; align-items: center; border-radius: 6px; } .st-pt-tab.on { background: var(--surface-2); } #studio .st-pt-tabs .st-pt-x { padding: 0 5px; }
+.st-pt-host { flex: 1; min-height: 0; position: relative; display: flex; } #st-pt-host > .term { position: relative; inset: auto; flex: 1; min-width: 0; margin: 4px 4px 4px 12px; visibility: visible; } #st-pt-host.two > .term + .term { padding-left: 10px; border-left: 1px solid var(--border); }
+#st-group { margin-left: auto; }
+#studio .st-au-page > .st-link-btn { display: inline-flex; align-items: center; gap: 5px; } #studio .st-au-form .st-ask-btns { margin: 4px 0 0; padding: 0; }
+/* Plugins (studio-plugins.js); an automation in words; deleting a past chat. */
+#studio .st-pg-find, #studio .st-au-say input { width: 100%; min-height: 34px; padding: 7px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: 13.5px/1.4 var(--font); } #studio :is(.st-pg-find, .st-au-say input):focus { outline: 0; border-color: var(--st-acc); box-shadow: 0 0 0 2px var(--st-acc-t); }
+.st-pg-body { width: 100%; } .st-pg-body h3 { margin: 14px 0 2px; } .st-pg-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; } .st-pg-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .st-pg-row b { font-weight: 550; } .st-pg-row small { margin-left: 8px; font-size: 12px; color: var(--text-muted); } .st-pg-row p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-muted); } .st-pg-row > :not(div) { flex: none; }
+.st-au-say { width: 100%; display: flex; gap: 8px; align-items: center; } .st-au-say .st-btn { flex: none; }
+.st-past-del { margin-left: auto; padding: 4px; border-radius: 6px; opacity: 0; color: var(--text-muted); } .st-past-menu button:is(:hover, :focus-visible) .st-past-del { opacity: 1; } .st-past-del:hover { background: var(--surface-3); color: var(--danger, #e5484d); }
+/* A page over the chat has its way back at the top: the toasts go below. */
+body.studio-view:has(.st-over) #toasts { top: auto; bottom: 24px; }

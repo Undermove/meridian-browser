@@ -83,6 +83,9 @@ async function click(wb, sel) {
   const p = await wb.waitFor(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`, 10000);
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await wb.cdp.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
 }
+async function key(wb, k, code, vk, modifiers = 0) {
+  for (const type of ['rawKeyDown', 'keyUp']) await wb.cdp.send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk, modifiers });
+}
 async function say(wb, text) {
   await click(wb, '#st-input');
   await wb.cdp.send('Input.insertText', { text });
@@ -143,14 +146,21 @@ test('Studio: chats by repository, the work folded, changes with a note on a lin
 
     // A message starts the person's own agent there: none of Studio's folder rules.
     await say(wb, 'Make the explosion bigger');
-    await wb.waitFor(`!!document.querySelector('.st-work.running .st-step')`, 20000);
+    // At work: its latest remark and one line of what it does, not the whole log; a click opens the log.
+    await wb.waitFor(`!!document.querySelector('.st-work.running .st-now')`, 20000);
+    assert.equal(await wb.eval(`document.querySelectorAll('#st-feed .st-step').length`), 0);
+    assert.ok(await wb.eval(`document.querySelectorAll('#st-feed > .st-say').length`) <= 1);
+    assert.match(await wb.eval(text('.st-work.running')), /\d+ steps?/);
+    assert.equal(await wb.eval(`!!document.querySelector('.st-thinking')`), false, 'said once');
     await shot(wb, 'view-2-working');
+    await wb.eval(`document.querySelector('.st-work.running .st-work-h')?.click()`);
+    assert.ok(await wb.eval(`!document.querySelector('.st-work.running') || document.querySelectorAll('.st-work.running .st-step').length > 0`));
     await wb.waitFor(`${text('#st-feed')}.includes('The explosion is bigger now.')`, 20000);
     await wb.waitFor(`!document.querySelector('.st-work.running')`, 10000);
     assert.equal(lines(path.join(alpha, '.argv')).length, 1);
     assert.doesNotMatch(JSON.stringify(lines(path.join(alpha, '.argv'))[0]), /original files/);
     // Done: one line for the work, the answer, the changes.
-    assert.match(await wb.eval(text('.st-work')), /^Worked for \d+s$/);
+    assert.match(await wb.eval(text('.st-work')), /^Worked for \d+s · 2 steps$/);
     assert.equal(await wb.eval(`document.querySelectorAll('#st-feed .st-step').length`), 0);
     await wb.waitFor(`/Files changed: 1\\s*\\+1\\s*−1/.test(${text('.st-changes')})`, 10000);
     await click(wb, '.st-work-h');
@@ -174,10 +184,46 @@ test('Studio: chats by repository, the work folded, changes with a note on a lin
     await wb.waitFor(`${text('#st-pbody')}.includes('spawn(1200)')`, 20000);
     assert.equal(await wb.eval(`document.querySelectorAll('#st-chips .st-linenote').length`), 0);
 
+    // Side by side: the old line beside the new; folded; and the choice stays.
+    await click(wb, '[data-dopt="split"]');
+    await wb.waitFor(`[...document.querySelectorAll('.st-drow')].some((r) => r.querySelector('.D')?.innerText.includes('spawn(12)') && r.querySelector('.A')?.innerText.includes('spawn(1200)'))`);
+    await shot(wb, 'view-3b-split');
+    // ⇧⌘M: the panel over the chat, and back.
+    await key(wb, 'M', 'KeyM', 77, (process.platform === 'darwin' ? 4 : 2) | 8);
+    await wb.waitFor(`getComputedStyle(document.querySelector('.st-chat')).display === 'none' && document.querySelector('.st-stage').getBoundingClientRect().width > 900`);
+    await shot(wb, 'view-3c-wide');
+    await click(wb, '[data-pwide]');
+    await wb.waitFor(`getComputedStyle(document.querySelector('.st-chat')).display !== 'none'`);
+    await click(wb, '[data-dopt="split"]');
+    await click(wb, '[data-dfold="game.js"]');
+    await wb.waitFor(`!document.querySelector('.st-dl')`);
+    await click(wb, '[data-dall=""]');
+    await wb.waitFor(`!!document.querySelector('.st-dl')`);
+    // Commit: this file only, whatever else is staged; then the person's own edit is undone, asked first.
+    const git = (...a) => execFileSync('git', ['-C', alpha, ...a], { encoding: 'utf8' });
+    git('config', 'user.name', 't'); git('config', 'user.email', 't@example.com'); git('config', 'commit.gpgsign', 'false');
+    fs.writeFileSync(path.join(alpha, 'mine.txt'), 'mine\n');
+    git('add', 'mine.txt');
+    await click(wb, '[data-dcommit] input');
+    await wb.cdp.send('Input.insertText', { text: 'Bigger explosion' });
+    await click(wb, '[data-dcommit] [type="submit"]');
+    for (let i = 0; i < 100 && !git('log', '--format=%s').includes('Bigger'); i++) await sleep(100);
+    assert.equal(git('show', '--name-only', '--format=%s', 'HEAD').trim().replace(/\s+/g, ' '), 'Bigger explosion game.js');
+    assert.match(git('status', '--porcelain'), /^A {2}mine\.txt$/m);
+    fs.writeFileSync(path.join(alpha, 'game.js'), 'broken\n');
+    await wb.eval('stDiffAgain()');
+    await click(wb, '[data-dundo="game.js"]');
+    await click(wb, '.modal-actions [data-a="cancel"]');
+    assert.equal(fs.readFileSync(path.join(alpha, 'game.js'), 'utf8'), 'broken\n');
+    await click(wb, '[data-dundo="game.js"]');
+    await click(wb, '.modal-actions [data-a="ok"]');
+    for (let i = 0; i < 100 && fs.readFileSync(path.join(alpha, 'game.js'), 'utf8') === 'broken\n'; i++) await sleep(100);
+    assert.match(fs.readFileSync(path.join(alpha, 'game.js'), 'utf8'), /spawn\(1200\)/);
+
     // The other tabs: the files to read, the terminal as it is.
     await click(wb, '[data-ptab="files"]');
     await click(wb, '[data-ffile="game.js"]');
-    await wb.waitFor(`${text('.st-p-code')}.includes('spawn(1200)')`);
+    await wb.waitFor(`STF.ed?.getModel()?.getValue().includes('spawn(1200)') && ${text('#st-f-editor .view-lines')}.includes('1200')`, 20000);
     await click(wb, '[data-ptab="term"]');
     await wb.waitFor(`${text('.st-p-term pre')}.includes('DONE')`);
     await click(wb, '[data-ptab="site"]');

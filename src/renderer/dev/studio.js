@@ -75,7 +75,12 @@ const stReduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // The four dots of the Workbench chats list. That module (when it's there) decides; else Mission
 // Control's state for the terminal: a question → needs you; running → working; finished and not
 // looked at → done; otherwise nothing.
+// (Marked unread by hand: the mark of a finished one, until it's opened.)
 function stStatus(t) {
+  const s = stStatusNow(t);
+  return s === 'idle' && ST.tasks.get(t.id)?.marked ? 'done' : s;
+}
+function stStatusNow(t) {
   // A question on screen is the task waiting for the person, whatever else says otherwise: the row's
   // dot and the card always agree.
   if (!t.exited && ST.mission[t.id]?.asks?.length) return 'needs';
@@ -362,7 +367,8 @@ function stBuild() {
         <button class="st-new" id="st-new">${icon('plus', 14)}<span>${esc(stlw().newChat)}</span></button>
         <button class="st-need" id="st-need" title="${esc(stlw().needsTitle)}" hidden></button>
         <button class="st-past" id="st-past" title="${esc(w.pastTasks)}" aria-haspopup="menu" aria-expanded="false">${icon('history', 14)}<span>${esc(w.pastTasks)}</span></button>
-        <div class="st-group"><span id="st-group-t"></span><button type="button" id="st-group">${icon('layers', 13)}</button></div>
+        <button class="st-past" id="st-auto">${icon('clock', 14)}<span>${esc(stAutoName())}</span></button>
+        <div class="st-group"><span id="st-group-t"></span><button type="button" id="st-group">${icon('layers', 13)}</button><button type="button" id="st-prefs-btn" title="${esc(stsw().title)}" aria-label="${esc(stsw().title)}">${icon('sliders', 13)}</button></div>
         <div class="st-task-list" id="st-task-list" role="list"></div>
         <button type="button" class="st-add" id="st-add">${icon('plus', 13)}<span>${esc(stlw().add)}</span></button>
       </aside>
@@ -371,8 +377,9 @@ function stBuild() {
         <div class="st-composer">
           <div class="st-chips" id="st-chips"></div>
           <form class="st-input" id="st-form">
+            <div class="st-mention" id="st-mention" role="listbox" hidden></div>
             <textarea id="st-input" rows="1" placeholder="${esc(w.placeholder)}" aria-label="${esc(w.placeholder)}"></textarea>
-            <div class="st-input-row"><button type="button" class="st-pick-btn" id="st-pick-btn" hidden title="${esc(w.pickTitle)}" aria-label="${esc(w.pickTitle)}" aria-pressed="false">${stCursorIcon()}</button><div class="st-mode" id="st-model"></div><div class="st-mode" id="st-mode" hidden></div><div class="grow"></div>
+            <div class="st-input-row"><button type="button" class="st-pick-btn" id="st-attach" title="${esc(w.cc.attachBtn)}" aria-label="${esc(w.cc.attachBtn)}">${icon('plus', 15)}</button><input type="file" id="st-attach-files" multiple hidden><button type="button" class="st-pick-btn" id="st-pick-btn" hidden title="${esc(w.pickTitle)}" aria-label="${esc(w.pickTitle)}" aria-pressed="false">${stCursorIcon()}</button><div class="st-mode" id="st-model"></div><div class="st-mode" id="st-llm" hidden></div><div class="st-mode" id="st-mode" hidden></div><div class="grow"></div>
               <button type="submit" class="st-send" id="st-send" title="${esc(w.send)}" aria-label="${esc(w.send)}">${icon('arrowUp', 16)}</button></div>
           </form>
           <div class="st-limit" id="st-limit" hidden></div>
@@ -406,6 +413,7 @@ function stBuild() {
     if (rn) { ST.menuFor = ''; stTitleEdit(rn.dataset.rename); return true; }
     const del = e.target.closest('[data-delete]');
     if (del) { ST.menuFor = ''; stTaskDelete(del.dataset.delete); return true; }
+    if (stChatAct(e)) return true;
     const own = e.target.closest('[data-bring], [data-phone]');
     if (own) {
       const t = stTerms().find((x) => x.id === (own.dataset.bring || own.dataset.phone));
@@ -444,7 +452,7 @@ function stBuild() {
     stTasksOverlay();
   });
   $('#st-task-list', el).addEventListener('click', (e) => {
-    if (e.target.closest('[data-tmenu], [data-reveal], [data-bring], [data-phone], [data-rename], [data-delete]')) { if (e.detail === 0) stTaskMenu(e); return; }
+    if (e.target.closest('[data-tmenu], [data-reveal], [data-bring], [data-phone], [data-rename], [data-delete], [data-chat-act]')) { if (e.detail === 0) stTaskMenu(e); return; }
     if (e.target.closest('.st-rename')) return;
     if (ST.menuFor) { ST.menuFor = ''; }
     if (stListClick(e)) return;
@@ -460,7 +468,8 @@ function stBuild() {
     const card = [...document.querySelectorAll('#st-feed .st-ask')].find((c) => !c.classList.contains('answering') && !c.classList.contains('st-allowed') && !c.classList.contains('st-denied'));
     if (!card) return;
     let btn = null;
-    if (card.classList.contains('st-question')) {
+    if (card.classList.contains('st-perm') && /^[1-9]$/.test(e.key)) btn = card.querySelectorAll('[data-answer]')[Number(e.key) - 1] || null;
+    else if (card.classList.contains('st-question')) {
       if (/^[1-9]$/.test(e.key)) btn = card.querySelectorAll('.st-q-opts')[0]?.querySelectorAll('.st-opt')[Number(e.key) - 1] || null;
       else if (e.key === 'Enter') btn = card.querySelector('[data-qsend]:not(:disabled)');
     } else if (e.key === 'Enter') btn = card.querySelector('[data-answer="allow"], [data-trust="yes"]');
@@ -474,9 +483,13 @@ function stBuild() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ST.menuFor) { ST.menuFor = ''; stRender(); } });
   $('#st-form', el).addEventListener('submit', (e) => { e.preventDefault(); stSubmit(); });
   const files = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
-  $('#st-form', el).addEventListener('dragover', (e) => { if (!files(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; $('#st-form').classList.add('drop'); });
-  $('#st-form', el).addEventListener('dragleave', () => $('#st-form').classList.remove('drop'));
-  $('#st-form', el).addEventListener('drop', (e) => { if (!files(e)) return; e.preventDefault(); $('#st-form').classList.remove('drop'); stAttach([...e.dataTransfer.files], true); });
+  // A file dropped anywhere in Studio goes to the message (owner, 29.12), not only on the box itself.
+  const dropping = (on) => $('#st-form').classList.toggle('drop', on);
+  el.addEventListener('dragover', (e) => { if (!files(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; dropping(true); });
+  el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) dropping(false); });
+  el.addEventListener('drop', (e) => { if (!files(e)) return; e.preventDefault(); dropping(false); stAttach([...e.dataTransfer.files], true); });
+  $('#st-attach', el).addEventListener('click', () => $('#st-attach-files').click());
+  $('#st-attach-files', el).addEventListener('change', (e) => { const f = [...e.target.files]; e.target.value = ''; if (f.length) stAttach(f, false); });
   $('#st-input', el).addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (!f.length) return; e.preventDefault(); stAttach(f, false); });
   $('#st-pick-btn', el).addEventListener('click', () => stPoint(!ST.pointing));
   $('#st-mode', el).addEventListener('click', (e) => {
@@ -488,19 +501,20 @@ function stBuild() {
   });
   document.addEventListener('pointerdown', (e) => { if (ST.modeMenu && !e.target.closest('#st-mode')) { ST.modeMenu = false; stRender(); } });
   $('#st-model', el).addEventListener('click', (e) => {
-    if (e.target.closest('[data-llm-open]')) { ST.llmMenu = !ST.llmMenu; ST.whoMore = false; stRender(); return; }
+    if (e.target.closest('[data-who-open]')) { ST.whoMenu = !ST.whoMenu; ST.whoMore = false; stRender(); return; }
     if (e.target.closest('[data-who-more]')) { ST.whoMore = !ST.whoMore; stRender(); return; }
     const install = e.target.closest('[data-who-install]');
-    if (install) { ST.llmMenu = false; stShow('workbench'); if (typeof installAgent === 'function') installAgent(install.dataset.whoInstall); return; }
+    if (install) { ST.whoMenu = false; stShow('workbench'); if (typeof installAgent === 'function') installAgent(install.dataset.whoInstall); return; }
     const agent = e.target.closest('[data-agent]');
-    if (agent) { stSetAgent(agent.dataset.agent); return; }
-    const pick = e.target.closest('[data-llm]');
-    if (pick) stSetLlm(stCurrent(), pick.dataset.llm);
+    if (agent) stSetAgent(agent.dataset.agent);
   });
-  document.addEventListener('pointerdown', (e) => { if (ST.llmMenu && !e.target.closest('#st-model')) { ST.llmMenu = false; stRender(); } });
+  stmBuild(el);
+  stnBuild(el, ST.lang);
+  document.addEventListener('pointerdown', (e) => { if (ST.whoMenu && !e.target.closest('#st-model')) { ST.whoMenu = false; stRender(); } });
   $('#st-input', el).addEventListener('input', () => { stGrow(); stRenderSend(stCurrent()); });
   $('#st-input', el).addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); stSubmit(); }
+    // (⌘↵ with an empty box answers a waiting plan: studio-plan.js.)
+    if (stSends(e) && !((e.metaKey || e.ctrlKey) && stPlanAsk(stCurrent()))) { e.preventDefault(); stSubmit(); }
   });
   $('#st-chips', el).addEventListener('click', (e) => {
     if (e.target.closest('[data-unpick]')) { ST.picked = []; stRender(); return; }
@@ -515,6 +529,15 @@ function stBuild() {
   for (const ev of ['pointerup', 'pointercancel', 'blur']) addEventListener(ev, () => { if (ST.pressed) setTimeout(() => { ST.pressed = 0; stRender(); }, 0); });
   // Scrolled up to the top: the earlier part of the session.
   let earlierBusy = false;
+  // At the very end of the chat the newest stays in view; a step up from there and the page is the
+  // person's: nothing pulls it down. (The chat growing is no scroll: it doesn't change this.)
+  $('#st-feed', el).addEventListener('scroll', (e) => stFeedScrolled(e.currentTarget), { passive: true });
+  // The room for the chat changes (the field grows or shrinks, the window): the end stays in view.
+  new ResizeObserver(() => {
+    const f = $('#st-feed', el);
+    if (!ST.away && f.dataset.term) f.scrollTop = f.scrollHeight;
+    stFeedAt(f);
+  }).observe($('#st-feed', el));
   $('#st-feed', el).addEventListener('scroll', async (e) => {
     if (earlierBusy || e.target.scrollTop > 40 || !e.target.querySelector('[data-earlier]')) return;
     const t = stCurrent();
@@ -564,6 +587,7 @@ function stRender() {
   // Only what says something: the person's own folder, when it's that.
   $('#st-sub').textContent = stRepoName(t ? reposOf(t) : S.project.root);
   document.title = t ? stTitle(t) : w.studio;
+  stChimes(terms);
   stRenderTasks(terms);
   const ln = $('#st-list-n');
   const count = terms.length;
@@ -577,7 +601,8 @@ function stRender() {
   stRenderResultBar(t);
   stRenderSend(t);
   stRenderMode(t);
-  stRenderLlm(t);
+  stRenderWho(t);
+  stmRender(t);
   stReport();
   stUnscroll();
 }
@@ -758,7 +783,7 @@ async function stPastMenu(on) {
   menu.setAttribute('role', 'menu');
   menu.setAttribute('aria-label', w.pastTasks);
   menu.innerHTML = list.length
-    ? list.map((e) => `<button role="menuitem" data-past="${esc(e.id)}" title="${esc(w.pastOpen)}">${icon('history', 13)}<span><b>${esc(e.name || w.taskFallback)}</b>${e.at ? `<small>${esc(stAgo(e.at))}</small>` : ''}</span></button>`).join('')
+    ? list.map((e) => `<button role="menuitem" data-past="${esc(e.id)}" title="${esc(w.pastOpen)}">${icon('history', 13)}<span><b>${esc(e.name || w.taskFallback)}</b>${e.at ? `<small>${esc(stAgo(e.at))}</small>` : ''}</span><i class="st-past-del" data-pastdel="${esc(e.id)}" title="${esc(stsw().del)}">${icon('trash', 12)}</i></button>`).join('')
     : `<div class="st-past-none">${esc(w.pastNone)}</div>`;
   ST.el.appendChild(menu);
   const b = btn.getBoundingClientRect();
@@ -768,6 +793,7 @@ async function stPastMenu(on) {
   menu.addEventListener('click', (e) => {
     const id = e.target.closest('[data-past]')?.dataset.past;
     stPastMenu(false);
+    if (e.target.closest('[data-pastdel]')) { const gone = list.find((x) => x.id === id); if (gone) stPastDelete(gone); return; }
     const pick = list.find((x) => x.id === id);
     if (pick) stPastOpen(pick);
   });
@@ -816,6 +842,17 @@ async function stEarlier(t) {
 
 // The chat: each turn as the person's message, then Claude's text and steps in order; the open
 // question as a card; the files at the end.
+// Where the person is reading: the first line in view. The returned function puts it back there.
+function stHoldPlace(feed) {
+  const top = feed.getBoundingClientRect().top;
+  const seen = [...feed.children].filter((c) => c.dataset.key && c.getBoundingClientRect().bottom > top + 16);
+  const was = seen.map((el) => [el, el.getBoundingClientRect().top]);
+  return () => {
+    const kept = was.find(([el]) => el.isConnected);
+    if (kept) feed.scrollTop += kept[0].getBoundingClientRect().top - kept[1];
+  };
+}
+
 function stRenderFeed(t) {
   const w = STW();
   const feed = $('#st-feed');
@@ -847,11 +884,11 @@ function stRenderFeed(t) {
     const said = turn.prompt && k.said?.get(stKey(stClean(turn.prompt)));
     const chip = turn.prompt && k.saidChip?.get(stKey(stClean(turn.prompt)));
     if (turn.prompt && said !== '') {
-      const edit = idle && !said && stIsClaude(t) ? `<button type="button" class="st-edit" data-edit="${ti}" title="${esc(w.cc.editTitle)}" aria-label="${esc(w.cc.editTitle)}">${icon('pencil', 12)}<span>${esc(w.cc.edit)}</span></button>` : '';
+      const edit = idle && !said && !turn.command && stIsClaude(t) ? `<button type="button" class="st-edit" data-edit="${ti}" title="${esc(w.cc.editTitle)}" aria-label="${esc(w.cc.editTitle)}">${icon('pencil', 12)}<span>${esc(w.cc.edit)}</span></button>` : '';
       parts.push(`<div class="st-msg-user${edit ? ' editable' : ''}" data-key="u${ti}">${esc(said || stShownPrompt(stClean(turn.prompt)))}${chip ? stChipHtml(chip) : ''}${edit}</div>`);
       if (k.rewindError?.at === ti) parts.push(`<div class="st-note st-edit-failed" data-key="ef${ti}" role="alert">${icon('info', 12)}<span>${esc(k.rewindError.text)}</span></div>`);
       if (k.editing === ti) {
-        parts.push(`<div class="st-ask st-edit-ask" data-key="e${ti}"><div class="st-ask-q">${stUndoIcon()}<span>${esc(w.cc.editQ)}</span></div><div class="st-ask-d">${esc(w.cc.editWhat)}</div>
+        parts.push(`<div class="st-ask st-edit-ask" data-key="e${ti}"><div class="st-ask-q">${stUndoIcon()}<span>${esc(w.cc.editQ)}</span></div><div class="st-ask-d">${esc(w.cc.editWhat)}</div>${stUndoFilesHtml(k, ti)}
           <div class="st-ask-btns">${k.rewinding ? `<span class="st-shimmer">${esc(w.cc.editBusy)}</span>` : `<button type="button" class="st-btn pri" data-edit-go="${ti}">${esc(w.cc.editGo)}</button><button type="button" class="st-btn ghost" data-edit-cancel>${esc(w.cc.editCancel)}</button>`}</div></div>`);
       }
     }
@@ -861,8 +898,8 @@ function stRenderFeed(t) {
     const work = [];
     turn.items.forEach((it, ii) => {
       // An answer goes right after what was there when it was given.
-      for (const a of answeredHere.filter((x) => x.after === ii)) work.push({ html: answeredHtml(a) });
-      if (it.type === 'text') work.push({ text: true, html: `<div class="st-say" data-key="t${ti}.${ii}">${stText(it.text)}</div>` });
+      for (const a of answeredHere.filter((x) => x.after === ii)) work.push({ asked: a.choice === 'answer', html: answeredHtml(a) });
+      if (it.type === 'text') work.push({ ii, html: `<div class="st-say" data-key="t${ti}.${ii}">${stText(it.text)}</div>` });
       else if (it.type === 'steps') {
         // The plan itself isn't a step: it shows as "step i of n" on the step being done.
         const steps = it.steps.filter((s) => s.tool !== 'TodoWrite');
@@ -875,30 +912,31 @@ function stRenderFeed(t) {
       }
     });
     // (An answer given to the last step stays with the steps, before Claude's last words.)
-    for (const a of answeredHere.filter((x) => x.after >= turn.items.length)) work.push({ html: answeredHtml(a) });
-    parts.push(stWorkHtml(k, turn, ti, work, last && (status === 'work' || status === 'needs')));
+    for (const a of answeredHere.filter((x) => x.after >= turn.items.length)) work.push({ asked: a.choice === 'answer', html: answeredHtml(a) });
+    parts.push(stWorkHtml(k, turn, ti, work, last && (status === 'work' || status === 'needs') ? { status, progress } : null));
+    // (The last answer's card is the chat's own, below: the same files twice would be noise.)
+    if (!last || (m.files.size && m.turns.length > 1 && idle)) parts.push(stTurnFilesHtml(k, turn, ti));
   });
   if (k.handNotes?.length) {
     parts.push(`<div class="st-hand" data-key="hand">${icon('pencil', 14)}<span><b>${esc(w.handTitle)}</b> ${esc(k.handNotes.map((n) => `${n.who} — ${n.what.join(', ')}`).join('; '))}. ${esc(w.handNext)}</span></div>`);
   }
-  for (const q of k.queue) parts.push(`<div class="st-msg-user queued" data-key="q${esc(q.id)}">${esc(k.said?.get(stKey(q.text)) || q.text)}<span class="st-queued">${esc(w.queued)}</span></div>`);
+  for (const q of k.queue) parts.push(stqHtml(q, k, status));
   if (k.trust) {
     parts.push(`<div class="st-ask" data-key="trust" data-title="${esc(w.trustTitle)}">
       <div class="st-ask-q">${stDot('needs')}<span>${esc(w.trustTitle)}</span></div>
       <div class="st-ask-d">${esc(w.trustDetail(S.project?.name || ''))}</div>
       <div class="st-ask-btns"><button class="st-btn pri" data-trust="yes">${esc(w.allow)}</button><button class="st-btn" data-trust="no">${esc(w.no)}</button></div></div>`);
   }
-  for (const ask of mission.asks || []) parts.push(ask.tool === 'AskUserQuestion' ? stQuestionHtml(ask, k) : stAskHtml(ask, k));
+  for (const ask of mission.asks || []) parts.push(ask.tool === 'AskUserQuestion' ? stQuestionHtml(ask, k) : ask.tool === 'ExitPlanMode' ? stPlanCardHtml(ask, k) : stAskHtml(ask, k));
   // Waiting for the person and no question came through the hooks (an MCP tool's prompt, any
   // other): what its screen asks, with buttons, never a silent orange dot.
   if (status === 'needs' && !(mission.asks || []).length && !k.trust && !t.exited) parts.push(stScreenAskHtml(t, k));
   else if (k.answerFirst && status === 'needs') parts.push(`<div class="st-note st-ask-note" data-key="answerfirst" role="alert">${icon('info', 12)}<span>${esc(w.cc.answerFirst)}</span></div>`);
   if (status !== 'needs') k.answerFirst = 0;
-  if (status === 'work' && !(mission.asks || []).length && !stHasRunningStep(m)) {
+  if (status === 'work' && !(mission.asks || []).length && !stHasRunningStep(m) && !stWorkSaysNow(k, m.turns.length - 1)) {
     // What Claude is doing now, and for how long: never a bare «Working…».
     const last = m.turns[m.turns.length - 1];
-    const lastStep = last?.items.filter((x) => x.type === 'steps').flatMap((x) => x.steps).filter((x) => x.tool !== 'TodoWrite').pop();
-    const now = progress?.now || (!m.turns.length ? w.live.starting : lastStep ? w.live.after(StudioWords.stepWords(lastStep.tool, lastStep.input, ST.lang)[2]) : w.live.thinking);
+    const now = stNowText(last, progress);
     const since = last?.at || k.sentAt || 0;
     parts.push(`<div class="st-thinking" data-key="thinking"><span class="st-shimmer">${esc(now)}</span>${since ? ` <span class="st-since" data-since="${since}">${esc(w.live.secs(Math.max(0, Math.round((Date.now() - since) / 1000))))}</span>` : ''}</div>`);
   }
@@ -916,7 +954,9 @@ function stRenderFeed(t) {
   }
   const html = parts.join('');
   if (feed.dataset.html === html) return;
-  const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60 || feed.dataset.term !== t.id;
+  const atBottom = !ST.away || feed.dataset.term !== t.id;
+  // Reading further up: what is being read stays where it is, whatever folds or grows above it.
+  const hold = atBottom ? null : stHoldPlace(feed);
   // Keyed morph: what was there stays (no animation again), new parts come in with theirs.
   const old = new Map([...feed.children].filter((c) => c.dataset.key).map((c) => [c.dataset.key, c]));
   const tmp = document.createElement('div');
@@ -939,13 +979,27 @@ function stRenderFeed(t) {
     const lastUser = [...feed.querySelectorAll('.st-msg-user')].pop();
     feed.scrollTop = lastUser ? Math.max(0, lastUser.offsetTop - feed.offsetTop - 12) : feed.scrollHeight;
   } else if (atBottom) feed.scrollTop = feed.scrollHeight;
+  else hold?.();
+  if (firstPaint) ST.away = feed.scrollHeight - feed.scrollTop - feed.clientHeight > 8;
   // A question waiting for the person: whole, above the composer, never under it.
   const ask = [...feed.querySelectorAll('.st-ask')].find((a) => !a.classList.contains('st-allowed') && !a.classList.contains('st-denied'));
   if (ask && (firstPaint || !old.has(ask.dataset.key) || ask.dataset.seen !== '1')) {
     ask.dataset.seen = '1';
     stKeepVisible(feed, ask);
+    ST.away = feed.scrollHeight - feed.scrollTop - feed.clientHeight > 8;
   }
+  stFeedAt(feed);
 }
+
+// Gone up is away, at the end is not. The event comes a frame late: by then an answer may have grown below
+// a person who touched nothing, or the browser moved the page itself because the feed got taller. So only a
+// step up in a feed of the same height is the person's.
+function stFeedScrolled(f) {
+  if (f.scrollHeight - f.scrollTop - f.clientHeight <= 8) ST.away = false;
+  else if (f.scrollTop < (ST.feedTop ?? 0) - 1 && f.clientHeight === ST.feedRoom) ST.away = true;
+  stFeedAt(f);
+}
+function stFeedAt(f) { ST.feedTop = f.scrollTop; ST.feedRoom = f.clientHeight; }
 
 // Scrolls the feed so `el` shows whole (its top first, when it is taller than the feed).
 function stKeepVisible(feed, el) {
@@ -992,32 +1046,93 @@ function stHasRunningStep(m) {
   return !!turn?.items.some((it) => it.type === 'steps' && it.steps.some((s) => s.state === 'running'));
 }
 
-// Light formatting of Claude's text: paragraphs, **bold**, `code` shown plain, lists.
+// Light formatting of Claude's text: paragraphs, **bold**, lists, tables, blocks of code, `code`; a
+// file's name in `…` or in a link opens it in Files (studio-files.js).
 function stText(text) {
   const lines = String(text).split('\n');
-  let out = '', list = false;
-  for (const raw of lines) {
-    const line = raw.trimEnd();
-    const li = /^\s*(?:[-*•]|\d+\.)\s+(.*)$/.exec(line);
-    if (li) { if (!list) { out += '<ul>'; list = true; } out += `<li>${stInline(li[1])}</li>`; continue; }
-    if (list) { out += '</ul>'; list = false; }
+  let out = '', list = '';
+  const close = () => { if (list) { out += `</${list}>`; list = ''; } };
+  const cells = (row) => row.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => stInline(c.trim().replace(/\\\|/g, '|')));
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trimEnd();
+    const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      close();
+      const code = [];
+      // (No end yet: the answer is still being written.)
+      while (++i < lines.length && !lines[i].trim().startsWith(fence)) code.push(lines[i]);
+      out += `<div class="st-pre"><button type="button" data-copycode title="${esc(stfw().copyCode)}" aria-label="${esc(stfw().copyCode)}">${icon('copy', 13)}</button><pre>${esc(code.join('\n'))}</pre></div>`;
+      continue;
+    }
+    if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|?[\s:|-]*-[\s:|-]*\|[\s:|-]*$/.test(lines[i + 1] || '')) {
+      close();
+      const rows = [];
+      for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) rows.push(cells(lines[i]));
+      i--;
+      out += `<div class="st-tbl"><table><tr>${cells(line).map((c) => `<th>${c}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`;
+      continue;
+    }
+    if (/^\s*>/.test(line)) {
+      close();
+      const quote = [];
+      for (; i < lines.length && /^\s*>/.test(lines[i]); i++) quote.push(lines[i].replace(/^\s*> ?/, ''));
+      i--;
+      out += `<blockquote>${stText(quote.join('\n'))}</blockquote>`;
+      continue;
+    }
+    const li = /^\s*(?:[-*•]|(\d{1,9})\.)\s+(.*)$/.exec(line);
+    if (li) {
+      const kind = li[1] ? 'ol' : 'ul';
+      if (list !== kind) { close(); out += `<${kind}>`; list = kind; }
+      // (Its own number: points between two numbered lines don't start the count again.)
+      out += `<li${li[1] ? ` value="${Number(li[1])}"` : ''}>${stInline(li[2])}</li>`;
+      continue;
+    }
+    // (An empty line between two points is still one list.)
+    if (list && !line.trim() && /^\s*(?:[-*•]|\d{1,9}\.)\s+/.test(lines[i + 1] || '')) continue;
+    close();
     if (!line.trim()) continue;
     const h = /^#{1,4}\s+(.*)$/.exec(line);
     out += h ? `<p class="h">${stInline(h[1])}</p>` : `<p>${stInline(line)}</p>`;
   }
-  if (list) out += '</ul>';
+  close();
   return out;
 }
 const stInline = (s) => {
   // [[pin: selector | text]] reads as a numbered pin with its text.
   let n = 0;
   const out = esc(s).replace(/\[\[pin:\s*[^|\]]{1,300}\|\s*([^\]]{1,400})\]\]/g, (_, text) => `<span class="st-pin">${++n}</span> ${text}`);
-  return out.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '$1');
+  // `code` and [text](file) are set aside first: a ** inside them is not bold.
+  const kept = [], plain = [];
+  const keep = (html, text = '') => { plain.push(text); return `\u0000${kept.push(html) - 1}\u0000`; };
+  return out.replace(/\u0000/g, '').replace(/`([^`]+)`/g, (_, c) => keep(stFileRef(c, c) || `<code class="st-code">${c}</code>`, c))
+    .replace(/\[([^\]]{1,300})\]\(([^()\s]{1,600})\)/g, (all, said, to) => { const text = said.replace(/\u0000(\d+)\u0000/g, (_, i) => plain[i]); const f = /^[a-z][a-z0-9+.-]+:/i.test(to) && !/^[a-z]:[\\/]/i.test(to) ? '' : stFileRef(to, text); return f ? keep(f) : /^https?:/i.test(to) ? keep(stLink(to, text)) : all; })
+    .replace(/https?:\/\/[^\s<>\u0000]+/gi, (url) => { const end = /(?:&(?:quot|#39|gt|lt);.*|[.,;:!?*)\]'»”]+)$/i.exec(url)?.[0] || ''; return keep(stLink(url.slice(0, url.length - end.length), '')) + end; })
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i]);
 };
+// A page an answer names: opens in a tab. (Both are escaped already.)
+const stLink = (url, text) => `<a class="st-a" href="${url}" title="${url}">${text || url}</a>`;
+// A path of a file, maybe with a line («src/app.js:12», «app.js#L12»), as a button; '' for anything
+// else. (Both are escaped already.)
+function stFileRef(path, text) {
+  const m = /^((?:[A-Za-z]:[\\/]|~?\/)?[\w@.()[\]+ -]*(?:[\\/][\w@.()[\]+ -]+)*\.[A-Za-z][A-Za-z0-9]{0,9}|(?:[\w@.-]+\/)+[\w@.-]+)(?:(?::|#L)(\d{1,7})(?:[-:]L?\d+)?)?$/.exec(path);
+  if (!m || /\s{2}|^\s|^\.+$/.test(m[1]) || (!/[\\/]/.test(m[1]) && !ST_FILE_EXT.test(m[1]))) return '';
+  return `<button type="button" class="st-code" data-openfile="${m[1]}"${m[2] ? ` data-line="${m[2]}"` : ''}>${text}</button>`;
+}
+// (A name without a folder is a file only with an ending files have: `app.js`, not `Math.max`.)
+const ST_FILE_EXT = /\.(?:[cm]?[jt]sx?|json[c5]?|md|mdx|txt|html?|css|s[ac]ss|less|vue|svelte|astro|py|rb|go|rs|java|kts?|cs|csproj|sln|fs|cpp|cc|cxx|c|h|hpp|mm?|swift|php|sh|bash|zsh|ps1|bat|sql|ya?ml|toml|ini|cfg|conf|env|xml|svg|png|jpe?g|gif|webp|lock|gradle|proto|graphql|tf|dart|lua|ex|exs|scala|r|ipynb|csv)$/i;
 
+// What the agent does this moment, in one line: its running step, else the plan's item or its thinking.
+function stNowText(turn, progress) {
+  const w = STW(), steps = turn ? StudioTranscript.workSteps(turn) : [];
+  const at = steps.findLast((s) => s.state === 'running');
+  if (at) return stStepText(at, true, progress);
+  const last = steps.at(-1);
+  return progress?.now || (!turn ? w.live.starting : last ? w.live.after(StudioWords.stepWords(last.tool, last.input, ST.lang)[2]) : w.live.thinking);
+}
 const stCommandOf = (tool, input) => (/^(Bash|PowerShell)$/.test(tool || '') && typeof input?.command === 'string' ? input.command.replace(/\s+/g, ' ').trim() : '');
-function stStepHtml(s, live, progress, status = 'work', checked = true) {
-  const [ic, done, doing] = StudioWords.stepWords(s.tool, s.input, ST.lang);
+function stStepText(s, live, progress) {
+  const [, done, doing] = StudioWords.stepWords(s.tool, s.input, ST.lang);
   let text = s.state === 'running' ? doing : done;
   // (In a repository a command shows as it is: «Checked the history» says nothing about a `git push`.)
   const cmd = stCommandOf(s.tool, s.input);
@@ -1025,6 +1140,11 @@ function stStepHtml(s, live, progress, status = 'work', checked = true) {
   if (s.state === 'running' && progress && live && progress.total > 1) {
     text += ` — ${STW().step(progress.index, progress.total)}`;
   }
+  return text;
+}
+function stStepHtml(s, live, progress, status = 'work', checked = true) {
+  const [ic] = StudioWords.stepWords(s.tool, s.input, ST.lang);
+  const text = stStepText(s, live, progress);
   const state = s.state === 'running' && !live ? 'stopped' : s.state;
   // One mark per step, on the thread: a filled check when done, a ring while it runs (warm when it
   // waits for the person), a cross when it was refused or failed.
@@ -1052,7 +1172,7 @@ function stAskHtml(ask, k) {
     ? `<span class="st-ask-note">${esc(w.answerInWorkbench)}</span><button class="st-btn" data-go="workbench">${esc(w.openWorkbench)}</button>`
     : `<button class="st-btn pri" data-answer="allow" data-ask="${esc(ask.id)}" aria-keyshortcuts="Enter">${esc(w.allowOnce)}</button>`
       + (ask.canAlways ? `<button class="st-btn" data-answer="session" data-ask="${esc(ask.id)}"${ask.sessionRules ? ` title="${esc(w.allowTaskAdds + '\n' + ask.sessionRules)}"` : ''}>${esc(w.allowTask)}</button>` : '')
-      + `<button class="st-btn ghost" data-answer="deny" data-ask="${esc(ask.id)}" aria-keyshortcuts="Escape">${esc(w.no)}</button>`;
+      + `<button class="st-btn ghost" data-answer="deny" data-ask="${esc(ask.id)}" aria-keyshortcuts="Escape">${esc($('#st-input')?.value.trim() ? stqw().noAnd : w.no)}</button>`;
   return `<div class="st-ask st-perm" data-key="ask${esc(ask.id)}" data-kind="${esc(p.kind)}" data-title="${esc(title)}" role="group" aria-label="${esc(p.title)}">
     <div class="st-perm-ill" aria-hidden="true">${icon(p.icon, 18)}</div>
     <div class="st-perm-body">
@@ -1520,7 +1640,13 @@ function stOnResultClick(e) {
 // ---------------------------------------------------------------- chat actions
 
 async function stOnFeedClick(e) {
-  if (stHelloClick(e) || stWorkClick(e)) return;
+  if (stHelloClick(e) || stWorkClick(e) || stqClick(e) || stPlanClick(e)) return;
+  const link = e.target.closest('a.st-a');
+  if (link) { e.preventDefault(); wb.toHost({ type: 'link', url: link.href }); return; }
+  const file = e.target.closest('[data-openfile]');
+  if (file) { stfGo(file.dataset.openfile, Number(file.dataset.line) || 0); return; }
+  const code = e.target.closest('[data-copycode]');
+  if (code) { navigator.clipboard.writeText(code.parentElement.querySelector('pre').textContent).then(() => toast(stfw().copied), () => {}); return; }
   const ed = e.target.closest('[data-edit], [data-edit-go], [data-edit-cancel]');
   if (ed) {
     const t = stCurrent();
@@ -1622,6 +1748,9 @@ async function stOnFeedClick(e) {
     const ok = await wb.studioAnswer(btn.dataset.ask, choice);
     if (!ok) throw new Error('gone');
     const k = stTask(t);
+    if (choice === 'deny') stSayInstead(k);
+    // (Answered at once: the message it is about may not be read from the record yet.)
+    await stRead(t, k);
     const what = (card.dataset.title || '').replace(/^(Разрешить|Allow):?\s+/, '').replace(/\?$/, '');
     const ti = Math.max(0, k.model.turns.length - 1);
     k.answered.push({ id: btn.dataset.ask, choice, title: what, turn: ti, after: k.model.turns[ti]?.items.length || 0 });
@@ -1638,26 +1767,31 @@ async function stOnFeedClick(e) {
 }
 
 let stQueueSeq = 0;
+// The files put into the box go with the message as their paths: the agents read them.
+function stWithFiles(text) {
+  if (!text || !ST.attach?.length) return text;
+  const full = `${text}\n\n${STW().cc.attach(ST.attach.map((a) => (a.from ? `${a.path} (${a.from})` : a.path)), ST.attach.every((a) => a.image))}`;
+  ST.attachShown = { full, shown: `${text}\n(${ST.attach.map((a) => STW().cc.attached(a.name, a.image)).join(', ')})` };
+  ST.attach = [];
+  return full;
+}
 async function stSubmit() {
   const input = $('#st-input');
   let text = input.value.trim();
   const noted = stLineNotes().length > 0;
   // A question waits: answered first (the message stays in the box), never silently queued behind it.
   const asked = stCurrent();
+  // Words sent while a plan waits are an answer to it.
+  if (text && !noted && !ST.attach?.length && stPlanAsk(asked)) { stPlanAnswer('notes'); return; }
   if ((text || noted) && asked && !asked.exited && stStatus(asked) === 'needs') {
     stTask(asked).answerFirst = Date.now();
     toast(STW().cc.answerFirst);
     stRender();
     return;
   }
+  const words = text;  // (The chat is named after these, not after the notes.)
   if (!ST.sending) text = stWithNotes(text);
-  // Pictures put into the box (dropped or pasted) go with the message as their paths: Claude Code reads them.
-  if (text && ST.attach?.length) {
-    const typed = text;
-    text = `${typed}\n\n${STW().cc.attach(ST.attach.map((a) => a.path))}`;
-    ST.attachShown = { full: text, shown: `${typed}\n(${ST.attach.map((a) => STW().cc.attached(a.name)).join(', ')})` };
-    ST.attach = [];
-  }
+  text = stWithFiles(text);
   let t = stCurrent();
   if (!text && t && $('#st-send').classList.contains('stop')) { stInterrupt(t); return; }
   if (!text || ST.sending) return;
@@ -1669,19 +1803,19 @@ async function stSubmit() {
       const again = t && t.exited && !stTask(t).model.turns.length ? t : null;
       // Its own folder in Studio's home ("" in the person's folder: it works there).
       let taskDir = again?.taskDir || '';
-      if (!again) { try { taskDir = (await wb.studioTaskFolder(text)) || ''; } catch {} }
+      if (!again) { try { taskDir = (await wb.studioTaskFolder(words || text)) || ''; } catch {} }
       if (again && typeof killTerm === 'function') await killTerm(again, { quiet: true });
       // Whoever the switcher says (Claude Code: the model picked before the task began, by its flag).
       const kind = stAgentForNew();
       const home = stAtHome();
-      const model = kind === 'claude' && ST.nextLlm && (!home || ST.nextLlm !== 'sonnet') ? ST.nextLlm : '';
+      const asked = stmForNew(kind, home);
       // In a repository the agent is the person's own, as in the Workbench: Studio's rules (work on
       // copies, never the originals) are for its own folder only.
-      t = await launch(kind, home ? { studio: true, taskDir, ...(model ? { model } : {}) } : COPY.on && SCM.repo ? { copy: true } : {});
+      t = await launch(kind, { ...(home ? { studio: true, taskDir } : COPY.on && SCM.repo ? { copy: true } : {}), ...asked });
       if (!t) { toast(STW().notStarted); return; }
-      if (model) stTask(t).llmPick = home ? model : '';
+      stmStarted(t, asked);
       // Named after what the person asked, from the start (never «Untitled»).
-      t.custom = StudioWords.taskName(text);
+      t.custom = StudioWords.taskName(words || text);
       if (typeof syncTermMeta === 'function') syncTermMeta(t);
       ST.current = t.id;
       stTask(t);
@@ -1708,21 +1842,21 @@ async function stSubmit() {
         return;
       }
       if (ST.attachShown) { stSaid(stTask(t), ST.attachShown.full, ST.attachShown.shown); ST.attachShown = null; }
-      if (model && !home) { stTask(t).llmPick = model; wb.ptyWrite(t.id, `/model ${model}`); await stSleep(150); wb.ptyWrite(t.id, '\r'); await stSleep(700); }
-      ST.nextLlm = '';
       // Studio's rules, for an agent that only gets them with its first message.
       const first = StudioAgents.withIntro(t.studioIntro, text);
       stType(t, first);
       stTask(t).seen = true;
       stTask(t).firstText = first;
-      stEnsureDelivered(t, first);
+      if (!stIsClaude(t) || !stnOpensTerminal(first)) stEnsureDelivered(t, first);
       stRender();
       return;
     }
     input.value = '';
     const k = stTask(t);
+    // Said something: down to it and to its answer, also when it waits its turn.
+    ST.away = false;
     if (ST.attachShown) { stSaid(k, ST.attachShown.full, ST.attachShown.shown); ST.attachShown = null; }
-    if (stStatus(t) === 'work' || stStatus(t) === 'needs') {
+    if ((stStatus(t) === 'work' && STS.busy !== 'now') || stStatus(t) === 'needs') {
       k.queue.push({ id: `q${++stQueueSeq}`, text });
       stRender();
       return;
@@ -1867,14 +2001,24 @@ function stScreenFeed(t, k) {
 }
 
 // What the person wrote, into the session as if pasted, then Enter.
+// What goes into a chat's terminal goes one thing after another: a message, a switch of the model.
+const stTyping = (k, job) => (k.typing = (k.typing || Promise.resolve()).then(job).catch(() => {}));
 function stType(t, text) {
   if (StudioAgents.AGENTS[t.kind]?.record === '') {
     const prompt = StudioTranscript.promptText({ content: text });
     if (prompt) stTask(t).model.turns.push({ prompt, at: Date.now(), items: [] });
   }
-  wb.ptyWrite(t.id, `\x1b[200~${text.replace(/[\x1b\x80-\x9f]/g, '')}\x1b[201~`);
-  setTimeout(() => wb.ptyWrite(t.id, '\r'), 120);
   const k = stTask(t);
+  // (A model picked while Claude worked: before the message, not in one line with it.)
+  if (k.llmWant || k.effortWant) stmApply(t);
+  stTyping(k, async () => {
+    wb.ptyWrite(t.id, `\x1b[200~${text.replace(/[\x1b\x80-\x9f]/g, '')}\x1b[201~`);
+    await stSleep(120);
+    wb.ptyWrite(t.id, '\r');
+    await stSleep(60);
+  });
+  // A command with a screen of its own in the terminal: shown now, or when its chat is opened.
+  if (stIsClaude(t) && stnOpensTerminal(text)) { if (ST.current === t.id) stShow('workbench'); else { k.toTerminal = true; k.marked = true; } }
   k.seen = true;
   k.sentAt = Date.now();
   // A new message: the hooks decide again.
@@ -1909,6 +2053,7 @@ async function stEnsureDelivered(t, text) {
 function stFlush(t) {
   const k = stTask(t);
   const q = k.queue.shift();
+  if (q && (k.llmWant || k.effortWant)) stmApply(t, true);
   if (q) stType(t, q.text);
 }
 
@@ -2186,6 +2331,8 @@ function stSend(t, text) {
   if (k.saidNext) { stSaid(k, full, k.saidNext, k.saidNextChip || handChip); k.saidNext = ''; k.saidNextChip = null; }
   else if (handChip) stSaid(k, full, text, handChip);
   k.handNotes = [];
+  // (Said something: down to it and to its answer.)
+  if (t.id === ST.current) ST.away = false;
   if (stStatus(t) === 'work' || stStatus(t) === 'needs') { k.queue.push({ id: `q${++stQueueSeq}`, text: full }); return; }
   stType(t, full);
 }
@@ -2301,13 +2448,23 @@ async function stReadOlder(t, k) {
     if (!page) return false;
     const older = StudioTranscript.newModel();
     StudioTranscript.feed(older, page.text, { root: t.root || S.project?.root || '', format: k.format || 'claude' });
+    const were = k.model.turns.length;
     StudioTranscript.prepend(k.model, older);
+    // (What is kept by a message's number moves along.)
+    const by = k.model.turns.length - were;
+    for (const a of k.answered) a.turn += by;
+    if (k.llmPickAt !== undefined) k.llmPickAt += by;
     k.start = page.start || 0;
     return true;
   } catch { return false; } finally { k.reading = false; }
 }
 
 function stOnModel(t, k) {
+  // The chat's own copy isn't watched: its files are read again as the agent takes its steps.
+  if (copyOf(t)) {
+    const steps = k.model.turns.reduce((n, x) => n + x.items.reduce((m, it) => m + (it.type === 'steps' ? it.steps.filter((q) => q.state === 'ok').length : 0), 0), 0);
+    if (steps !== k.stepsSeen) { k.stepsSeen = steps; STF.changed?.(); }
+  }
   // The site this task works on: the last one it opened.
   const sites = StudioTranscript.sitesOf(k.model);
   const site = sites[sites.length - 1] || '';
@@ -2484,34 +2641,14 @@ function stRenderMode(t) {
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 }
 
-// Who works: the agent and, for Claude Code, its model (Opus / Sonnet / Haiku, as in Claude Desktop)
-// — one button under the box. The current model is the one that answered last; a new task shows the
-// picked one (Sonnet: Studio's default). Another agent in a running task starts a new task with it
-// (a conversation doesn't move between agents). The agents to install are under «Ещё…».
-const ST_LLMS = ['opus', 'sonnet', 'haiku'];
-const stLlmOf = (id) => ST_LLMS.find((x) => String(id || '').includes(x)) || '';
-function stLlmNow(t) {
-  const k = t && stTask(t);
-  // (In a repository the model is the person's own setting until one is picked or has answered: '').
-  const own = t ? !t.studio : !stAtHome();
-  return (k && (k.llmPick || stLlmOf(k.model.llm))) || (!t && ST.nextLlm) || (own ? '' : 'sonnet');
-}
-async function stSetLlm(t, want) {
-  ST.llmMenu = false;
-  if (!ST_LLMS.includes(want)) return stRender();
-  if (!t || t.exited) { ST.nextLlm = want; return stRender(); }
-  if (!stIsClaude(t)) return stRender();
-  const k = stTask(t);
-  if (stStatus(t) === 'work' || stStatus(t) === 'needs') { toast(STW().cc.modelLater); k.llmWant = want; return stRender(); }
-  k.llmPick = want;
-  wb.ptyWrite(t.id, `/model ${want}`);
-  setTimeout(() => wb.ptyWrite(t.id, '\r'), 120);
-  stRender();
-}
+// Who works: the agent, one button under the box (its model is the button beside it, studio-model.js).
+// Another agent in a running task starts a new task with it (a conversation doesn't move between
+// agents). The agents to install are under «Ещё…».
 function stSetAgent(kind) {
-  ST.llmMenu = false;
+  ST.whoMenu = false;
   ST.whoMore = false;
   if (!StudioAgents.isAgent(kind)) return stRender();
+  if (kind !== stmKind(stCurrent())) ST.nextLlm = '';  // (Another agent's model.)
   ST.agent = kind;
   try { localStorage.setItem(ST_AGENT_KEY, kind); } catch {}
   const t = stCurrent();
@@ -2524,29 +2661,22 @@ function stSetAgent(kind) {
   stRender();
 }
 const stMarkHtml = (kind) => `<span class="st-who-mark">${typeof agentLogoSvg === 'function' ? agentLogoSvg(kind, 14) : ''}</span>`;
-function stRenderLlm(t) {
+function stRenderWho(t) {
   const w = STW();
   const box = $('#st-model');
   if (!box) return;
-  const k = t && stTask(t);
-  // A switch asked for while Claude worked: now that it's done.
-  if (k?.llmWant && stStatus(t) !== 'work' && stStatus(t) !== 'needs') { const x = k.llmWant; k.llmWant = ''; stSetLlm(t, x); }
   const kind = t && !t.exited ? t.kind : stAgentForNew();
-  const now = stLlmNow(t && !t.exited ? t : null);
-  // Another agent's model, as it said (gpt-5.5-codex), when its record says.
-  const other = kind !== 'claude' && k?.model.llm ? String(k.model.llm).split('/').pop().slice(0, 28) : '';
-  const name = kind === 'claude' ? [StudioAgents.shortName(kind), w.cc.models[now]].filter(Boolean).join(' · ') : `${StudioAgents.label(kind)}${other ? ` · ${other}` : ''}`;
+  const name = kind === 'claude' ? StudioAgents.shortName(kind) : StudioAgents.label(kind);
   // (The task's own agent is always in it, also before the Workbench said what is installed.)
   const found = stAgents();
   const list = found.some((a) => a.id === kind) ? found : [{ id: kind, label: StudioAgents.label(kind), signedIn: null }, ...found];
   let menu = '';
-  if (ST.llmMenu) {
+  if (ST.whoMenu) {
     const rows = [];
     for (const a of list) {
       const on = a.id === kind;
       const hint = t && !t.exited && a.id !== t.kind ? w.who.newTaskHint : a.signedIn === false ? w.who.signIn : a.id !== 'claude' ? w.who.own : '';
       rows.push(`<button role="menuitemradio" aria-checked="${on}" data-agent="${esc(a.id)}">${on ? icon('check', 13) : '<i class="st-mode-sp"></i>'}${stMarkHtml(a.id)}<span><b>${esc(a.label)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span></button>`);
-      if (on && a.id === 'claude') for (const x of ST_LLMS) rows.push(`<button class="st-who-sub" role="menuitemradio" aria-checked="${x === now}" data-llm="${x}">${x === now ? icon('check', 13) : '<i class="st-mode-sp"></i>'}<span><b>${esc(w.cc.models[x])}</b><small>${esc(w.cc.modelHints[x])}</small></span></button>`);
     }
     rows.push(`<button data-who-more aria-expanded="${!!ST.whoMore}"><i class="st-mode-sp"></i><span><b>${esc(w.who.more)}</b></span></button>`);
     if (ST.whoMore) {
@@ -2556,28 +2686,26 @@ function stRenderLlm(t) {
     }
     menu = `<div class="st-tmenu st-mode-menu st-who-menu" role="menu" aria-label="${esc(w.who.title)}">${rows.join('')}</div>`;
   }
-  const html = `<button type="button" class="st-mode-btn st-who-btn" data-llm-open title="${esc(w.who.title)}" aria-haspopup="menu" aria-expanded="${!!ST.llmMenu}">${stMarkHtml(kind)}${esc(name)}${icon('chevronDown', 11)}</button>${menu}`;
-  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+  const html = `<button type="button" class="st-mode-btn st-who-btn" data-who-open title="${esc(w.who.title)}" aria-haspopup="menu" aria-expanded="${!!ST.whoMenu}">${stMarkHtml(kind)}${esc(name)}${icon('chevronDown', 11)}</button>${menu}`;
+  // (A logo names its gradients anew each time it is made: that alone isn't a new menu. Drawn again,
+  // an open menu would jump back to its top every tick.)
+  const same = html.replace(/\bal\d+\b/g, 'al');
+  if (box.dataset.html !== same) { box.innerHTML = html; box.dataset.html = same; }
 }
 
-// Pictures into the box: dropped ones by their path on disk, pasted ones saved first (as the terminal does).
+// Files into the box: dropped ones by their path on disk, pasted or picked ones saved first (as the
+// terminal does). One the agent couldn't open where it is goes as a copy, with where it came from.
 async function stAttach(list, dropped) {
-  const pics = list.filter((f) => /^image\/(png|jpe?g|gif|webp)$/.test(f.type));
-  if (!pics.length) { toast(STW().cc.attachNo); return; }
-  let paths = dropped ? await wb.droppedPaths(pics.map((f) => ({ name: f.name, size: f.size }))).catch(() => []) : [];
-  if (paths.length !== pics.length) {
-    paths = [];
-    for (const f of pics) {
-      if (!f.size || f.size > 20 * 1024 * 1024) continue;
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      let bin = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-      const name = f.name && f.name !== 'image.png' ? f.name : `pasted-${Date.now()}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
-      const saved = await wb.saveDrop(name, btoa(bin)).catch(() => null);
-      if (saved) paths.push(saved);
-    }
-  }
-  ST.attach = [...(ST.attach || []), ...paths.map((p) => ({ path: p, name: basename(p) }))].slice(0, 6);
+  const at = dropped ? await wb.droppedPaths(list.map((f) => ({ name: f.name, size: f.size }))).catch(() => []) : [];
+  const got = await Promise.all(list.map(async (f, i) => {
+    const own = at.length === list.length ? at[i] : '';
+    if (own && !guardedPath(own)) return { path: own };
+    const copy = await savedCopy(f);
+    return copy ? { path: copy, from: own } : own ? { path: own } : null;
+  }));
+  const files = got.map((g, i) => g && { ...g, name: basename(g.from || g.path), image: /^image\//.test(list[i].type) }).filter(Boolean);
+  if (files.length < list.length) toast(STW().cc.attachNo);
+  ST.attach = [...(ST.attach || []), ...files].slice(0, 12);
   stRender();
   $('#st-input')?.focus({ preventScroll: true });
 }

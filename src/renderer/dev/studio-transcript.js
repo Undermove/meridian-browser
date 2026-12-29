@@ -28,11 +28,31 @@
     text = String(text).trim();
     // Studio's rules in front of an agent's first message (studio-agents.js): not the person's words.
     text = text.replace(/^<meridian-studio>[\s\S]*?<\/meridian-studio>\s*/, '').trim();
+    // What Claude Code adds to a message for the model isn't the person's words either.
+    text = text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
     if (!text) return '';
-    if (/^<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|system-reminder|bash-input|bash-stdout|user-memory-input)/.test(text)) return '';
+    if (/^<(task-notification|command-name|command-message|command-args|local-command-stdout|local-command-stderr|system-reminder|bash-input|bash-stdout|user-memory-input)/.test(text)) return '';
     if (/^Caveat: The messages below were generated/.test(text)) return '';
     if (/^\[Request interrupted/.test(text)) return '';
     return text;
+  }
+
+  // A «/» command of Claude Code as its record keeps it: what was typed (`run`) or what it answered
+  // (`out`), as plain text; null for anything else. («/clear» opens every session that follows one,
+  // and «/exit» ends it; the model and the effort are on their button: nothing to show, `hide`.)
+  function commandOf(ev) {
+    const c = ev.type === 'user' ? ev.message?.content : ev.type === 'system' ? ev.content : '';
+    if (typeof c !== 'string') return null;
+    if (ev.subtype === 'bridge_status') return { out: c.trim() };
+    const name = /<command-name>\/?([^<\s]+)<\/command-name>/.exec(c)?.[1];
+    if (name) {
+      if (/^(clear|exit|quit|model|effort)$/.test(name)) return { hide: true };
+      const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(c)?.[1].trim();
+      return { run: `/${name}${args ? ` ${args}` : ''}` };
+    }
+    const out = /^\s*<local-command-(?:stdout|stderr)>([\s\S]*?)<\/local-command-/.exec(c)?.[1];
+    // eslint-disable-next-line no-control-regex
+    return out === undefined ? null : { out: out.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').trim() };
   }
 
   function inside(path, rootDir) {
@@ -111,8 +131,26 @@
       if (ev.type === 'meridian-llm' && typeof ev.model === 'string') { const was = m.llm; m.llm = ev.model; return was !== m.llm; }
       const at = Date.parse(ev.timestamp || '') || 0;
       const msg = ev.message;
+      const command = ev.isMeta ? null : commandOf(ev);
+      if (command?.hide || command?.run) m.commandHidden = !!command.hide;
+      if (command?.hide) return false;
+      if (command?.run) {
+        m.turns.push({ prompt: command.run, at, items: [], uuid: ev.uuid || '', command: true });
+        return true;
+      }
+      if (command) {
+        // Its answer goes under it. (Claude Code says «/remote-control is active» at every start too:
+        // only the one that was asked for.)
+        const turn = m.turns[m.turns.length - 1];
+        const asked = turn?.command && !m.commandHidden && (ev.subtype !== 'bridge_status' || /^\/(remote-control|rc)\b/.test(turn.prompt));
+        if (!asked || !command.out || turn.items.some((x) => x.text === command.out)) return false;
+        turn.items.push({ type: 'text', text: command.out, at });
+        return true;
+      }
       if (ev.type === 'user' && msg) {
-        if (ev.isMeta) return false;
+        // (A long chat's summary, written for the model when its context is full: owner, 29.12, it
+        // stood in the chat as a page of the person's own message.)
+        if (ev.isMeta || ev.isCompactSummary) return false;
         const prompt = promptText(msg);
         if (prompt) {
           m.turns.push({ prompt, at, items: [], uuid: ev.uuid || '' });
@@ -122,6 +160,8 @@
           for (const b of msg.content) {
             if (b?.type !== 'tool_result') continue;
             const step = m.pending.get(b.tool_use_id);
+            // (Sent back with notes is not a failed step: a plan was proposed all the same.)
+            if (m.planDoc?.id === b.tool_use_id) { m.planDoc.state = b.is_error ? 'notes' : 'ok'; if (step) { step.state = 'ok'; m.pending.delete(b.tool_use_id); } changed = true; continue; }
             if (!step) continue;
             m.pending.delete(b.tool_use_id);
             const out = resultText(b);
@@ -157,7 +197,10 @@
         const turn = lastTurn(m);
         for (const b of msg.content) {
           if (b?.type === 'text' && String(b.text || '').trim()) {
-            turn.items.push({ type: 'text', text: String(b.text).trim(), at });
+            // (Claude Code's own filler for a turn that needed no answer.)
+            if (msg.model === '<synthetic>' && String(b.text).trim() === 'No response requested.') continue;
+            // `reply`: Claude stopped after it, so it was said to the person, not on the way.
+            turn.items.push({ type: 'text', text: String(b.text).trim(), at, ...(msg.stop_reason === 'end_turn' ? { reply: true } : {}) });
             changed = true;
           } else if (b?.type === 'tool_use' && b.id) {
             const input = b.input && typeof b.input === 'object' ? b.input : {};
@@ -170,6 +213,7 @@
               const rel = inside(path, rootDir);
               if (path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path)) step.file = { key: rel || path, rel, abs: path, created: step.tool === 'Write' };
             }
+            if (step.tool === 'ExitPlanMode' && typeof input.plan === 'string' && input.plan.trim()) m.planDoc = { id: step.id, text: input.plan.trim(), state: 'asked', at };
             if (step.tool === 'TodoWrite' && Array.isArray(input.todos)) {
               m.plan = input.todos.filter((t) => t && typeof t.content === 'string')
                 .map((t) => ({ text: t.content, active: t.activeForm || t.content, status: t.status || 'pending' }));
@@ -185,6 +229,34 @@
       }
     }
     return changed;
+  }
+
+  // What of a turn stays on screen when its work is folded, as indexes of its items:
+  // `answer`: the words after its last steps (of its last round: a turn may be woken again by a
+  // background job), or its last words when it ends on steps; while it works, its latest remark.
+  // `also`: said to the person before that and still needed: what a question was asked with, and the
+  // real answer when the last one is only a line («Still building, waiting»).
+  const SHORT_REPLY = 200;
+  const workSteps = (turn) => turn.items.flatMap((x) => (x.type === 'steps' ? x.steps : [])).filter((s) => s.tool !== 'TodoWrite');
+  function outline(turn, running = false) {
+    const { items } = turn;
+    const texts = items.map((x, i) => (x.type === 'text' ? i : -1)).filter((i) => i >= 0);
+    if (!texts.length) return { answer: [], also: [] };
+    if (running) return { answer: [texts.at(-1)], also: [] };
+    const lastSteps = items.findLastIndex((x) => x.type === 'steps' && x.steps.some((s) => s.tool !== 'TodoWrite'));
+    let answer = texts.filter((i) => i > lastSteps);
+    if (!answer.length) answer = [texts.at(-1)];
+    const round = answer.slice(0, -1).findLastIndex((i) => items[i].reply);
+    answer = answer.slice(round + 1);
+    const also = new Set();
+    items.forEach((x, i) => {
+      if (x.type === 'steps' && x.steps.some((s) => s.tool === 'AskUserQuestion') && items[i - 1]?.type === 'text' && i - 1 < answer[0]) also.add(i - 1);
+    });
+    if (answer.reduce((n, i) => n + items[i].text.length, 0) < SHORT_REPLY) {
+      const real = texts.filter((i) => i < answer[0] && items[i].reply && items[i].text.length >= SHORT_REPLY).at(-1);
+      if (real !== undefined) also.add(real);
+    }
+    return { answer, also: [...also].sort((a, b) => a - b) };
   }
 
   // ---------------------------------------------------------------- the other agents' records
@@ -368,6 +440,40 @@
     },
   };
 
+  // The plan as a document, in the parts a note can be left on: a heading, a paragraph, a list's item,
+  // a table, a block of code. An item: { text, mark («•» or its number), depth }.
+  function planBlocks(text) {
+    const lines = String(text || '').split('\n'), out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.trim() || /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) continue;
+      const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+      if (fence) {
+        const from = i;
+        while (++i < lines.length && !lines[i].trim().startsWith(fence));
+        out.push({ text: lines.slice(from, i + 1).join('\n') });
+        continue;
+      }
+      if (/^\s*\|/.test(line)) {
+        const from = i;
+        while (i + 1 < lines.length && /^\s*\|/.test(lines[i + 1])) i++;
+        out.push({ text: lines.slice(from, i + 1).join('\n') });
+        continue;
+      }
+      const li = /^(\s*)([-*•+]|\d+[.)])\s+(.*)$/.exec(line);
+      if (li) { out.push({ text: li[3], mark: /\d/.test(li[2]) ? li[2] : '•', depth: Math.min(4, Math.floor(li[1].replace(/\t/g, '  ').length / 2)) }); continue; }
+      out.push({ text: line.trim() });
+    }
+    return out;
+  }
+  // What the plan is about, in a line: its first heading that says more than «Plan», else its first words.
+  function planTitle(text) {
+    const plain = (s) => s.replace(/^#+\s*/, '').replace(/[*`_]/g, '').trim();
+    const all = planBlocks(text).filter((b) => !/^[`~|]/.test(b.text));
+    const head = all.find((b) => /^#+\s/.test(b.text) && !/^(?:implementation )?plan$|^план$|^context$|^контекст$/i.test(plain(b.text)));
+    const t = plain((head || all.find((b) => !/^#/.test(b.text)) || { text: '' }).text);
+    return t.length > 140 ? `${t.slice(0, 139)}…` : t;
+  }
   // Where the plan is: "step 2 of 3" and what is being done now.
   function planProgress(plan) {
     if (!Array.isArray(plan) || !plan.length) return null;
@@ -436,6 +542,7 @@
     for (const [k, f] of older.files) if (!m.files.has(k)) m.files.set(k, f);
     for (const u of older.seen) m.seen.add(u);
     if (!m.plan && older.plan) m.plan = older.plan;
+    if (!m.planDoc && older.planDoc) m.planDoc = older.planDoc;
     if (!m.title && older.title) m.title = older.title;
     m.shots = [...older.shots, ...m.shots].slice(-MAX_SHOTS);
     return m;
@@ -463,7 +570,7 @@
 
   // The records Studio can read besides Claude Code's.
   const FORMATS = ['claude', ...Object.keys(ADAPTERS)];
-  const api = { newModel, feed, prepend, planProgress, sitesOf, placeIn, linksOf, promptText, inside, beforeAfter, FORMATS };
+  const api = { newModel, feed, prepend, outline, workSteps, planProgress, planBlocks, planTitle, sitesOf, placeIn, linksOf, promptText, inside, beforeAfter, FORMATS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.StudioTranscript = api;
 })(typeof window !== 'undefined' ? window : globalThis);

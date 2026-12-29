@@ -159,6 +159,23 @@ test('Several repositories: each with its chats in the list, a click goes to bot
     for (let i = 0; i < 50 && !(runs(beta).length && runs(alpha).length); i++) await sleep(100);
     assert.deepEqual(runs(beta), ['resume beta-1']);
     assert.deepEqual(runs(alpha), ['resume alpha-1']);
+
+    // Out of the list (owner, 29.12): the open repository with a running chat asks, «Cancel» keeps it;
+    // then another one opens, the chat is closed, the folder stays, and it isn't back by itself.
+    const drop = `${head(beta)}.querySelector('.repo-forget')`;
+    await click(wb, drop);
+    await wb.waitFor(`!!document.querySelector('#modal-overlay [data-a="cancel"]')`);
+    await click(wb, `document.querySelector('#modal-overlay [data-a="cancel"]')`);
+    await sleep(300);
+    assert.deepEqual(await wb.eval(LIST), ['# alpha', 'alpha-1', '# beta', 'beta-1'], 'Cancel: nothing changed');
+    await click(wb, drop);
+    await wb.waitFor(`!!document.querySelector('#modal-overlay [data-a="ok"]')`);
+    await click(wb, `document.querySelector('#modal-overlay [data-a="ok"]')`);
+    await wb.waitFor(at(alpha, 'alpha-1'), 10000);
+    await wb.waitFor(`JSON.stringify(${LIST}) === JSON.stringify(['alpha-1'])`);
+    assert.equal(await wb.eval(`location.href.includes('beta')`), false);
+    assert.equal(fs.readFileSync(path.join(beta, 'beta.txt'), 'utf8'), 'beta', 'the folder is untouched');
+    assert.equal(await wb.eval('S.terms.length'), 1, 'alpha’s chat goes on');
     if (process.env.MERIDIAN_SHOTS) {
       const s = await wb.cdp.send('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(process.env.MERIDIAN_SHOTS, 'repos.png'), Buffer.from((s.result || s).data, 'base64'));
