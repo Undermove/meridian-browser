@@ -1045,10 +1045,10 @@ const stInline = (s) => {
   let n = 0;
   const out = esc(s).replace(/\[\[pin:\s*[^|\]]{1,300}\|\s*([^\]]{1,400})\]\]/g, (_, text) => `<span class="st-pin">${++n}</span> ${text}`);
   // `code` and [text](file) are set aside first: a ** inside them is not bold.
-  const kept = [];
-  const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
-  return out.replace(/\u0000/g, '').replace(/`([^`]+)`/g, (_, c) => keep(stFileRef(c, c) || `<code class="st-code">${c}</code>`))
-    .replace(/\[([^\]]{1,300})\]\(([^()\s]{1,600})\)/g, (all, said, to) => { const text = said.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i].replace(/<[^>]*>/g, '')); const f = /^[a-z][a-z0-9+.-]+:/i.test(to) && !/^[a-z]:[\\/]/i.test(to) ? '' : stFileRef(to, text); return f ? keep(f) : /^https?:/i.test(to) ? keep(stLink(to, text)) : all; })
+  const kept = [], plain = [];
+  const keep = (html, text = '') => { plain.push(text); return `\u0000${kept.push(html) - 1}\u0000`; };
+  return out.replace(/\u0000/g, '').replace(/`([^`]+)`/g, (_, c) => keep(stFileRef(c, c) || `<code class="st-code">${c}</code>`, c))
+    .replace(/\[([^\]]{1,300})\]\(([^()\s]{1,600})\)/g, (all, said, to) => { const text = said.replace(/\u0000(\d+)\u0000/g, (_, i) => plain[i]); const f = /^[a-z][a-z0-9+.-]+:/i.test(to) && !/^[a-z]:[\\/]/i.test(to) ? '' : stFileRef(to, text); return f ? keep(f) : /^https?:/i.test(to) ? keep(stLink(to, text)) : all; })
     .replace(/https?:\/\/[^\s<>\u0000]+/gi, (url) => { const end = /(?:&(?:quot|#39|gt|lt);.*|[.,;:!?*)\]'»”]+)$/i.exec(url)?.[0] || ''; return keep(stLink(url.slice(0, url.length - end.length), '')) + end; })
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i]);
 };
