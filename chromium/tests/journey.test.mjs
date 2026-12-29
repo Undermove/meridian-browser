@@ -318,8 +318,14 @@ for (const [name, skip] of machinesHere()) {
         await wb.waitFor(`!!document.querySelector('.term-resume-btn, .am-resume')`, 15000);
         await clickIn(wb, `document.querySelector('.term-resume-btn, .am-resume')`);
         await wb.waitFor(`S.terms.length > ${n} || /Earlier sessions|Resume/.test(document.querySelector('#modal')?.textContent || '')`, 15000);
-        await sleep(1500);
-        const listed = (await wb.eval(`S.terms.length > ${n} ? ${termText(n)} : ''`)) + '\n' + (await wb.eval(`document.querySelector('#modal')?.textContent || ''`));
+        // The list itself is waited for, not a moment: a loaded computer prints it later.
+        const list = async () => (await wb.eval(`S.terms.length > ${n} ? ${termText(n)} : ''`)) + '\n' + (await wb.eval(`document.querySelector('#modal')?.textContent || ''`));
+        const { titles } = truth().resume;
+        const there = (t) => titles.length ? titles.every((x) => t.includes(x)) : /No conversations|Resume/.test(t);
+        let listed = await list();
+        for (const end = Date.now() + 15000; !there(listed) && Date.now() < end;) { await sleep(200); listed = await list(); }
+        await sleep(300);
+        listed = await list();
         // Every line of it (the other account's group comes after the space's: not cut off).
         note('resume', listed.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 40));
         for (const t of truth().resume.titles) assert.ok(listed.includes(t), `Resume doesn’t list "${t}" (the account the person uses)`);
