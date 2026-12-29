@@ -329,6 +329,8 @@ test('⌘⌥↓ through an open folder of unloaded pinned tabs, under closed nes
     for (let i = 1; i <= 40; i++) {
       await press(K.down, CMD | OPT);
       await new Promise((r) => setTimeout(r, 700));
+      // (A page still on its way has no title yet: two of those looked like one tab.)
+      for (let j = 0; j < 50 && (await b.eval(activeTitle)) === 'Untitled'; j++) await new Promise((r) => setTimeout(r, 100));
       seen.push(await b.eval(activeTitle));
       assert.equal(await inSight(), true, `after ${i} × ⌘⌥↓ (${seen.at(-1)})`);
     }
