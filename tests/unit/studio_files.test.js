@@ -60,6 +60,9 @@ test('an answer: files\' names open them, code is code, nothing gets out of its 
   assert.match(html('```html\n<img src=x onerror=alert(1)> **no**\n```'), /<pre>&lt;img src=x onerror=alert\(1\)&gt; \*\*no\*\*<\/pre>/);
   assert.match(html('```\nstill being written'), /<pre>still being written<\/pre>/);
   assert.match(html('| a | b |\n|---|---|\n| `x.js` | **y** |'), /<tr><td><button[^>]*data-openfile="x\.js".*<td><b>y<\/b><\/td><\/tr>/);
+  assert.equal(html('1. one\n\n2. two\n- dot\n3. three'), '<ol><li value="1">one</li><li value="2">two</li></ol><ul><li>dot</li></ul><ol><li value="3">three</li></ol>');
+  assert.equal(html('Send:\n> Build **it**\n> - now\nDone'), '<p>Send:</p><blockquote><p>Build <b>it</b></p><ul><li>now</li></ul></blockquote><p>Done</p>');
+  assert.doesNotMatch(html('> <img src=x onerror=alert(1)>'), /<img/);
   // (No tag of the answer's own is left, whatever its case.)
   for (const bad of ['`"><script>.js`', '`"><SCRIPT>.js`', '["><svg onload=x>](a/b.js)']) { const out = html(bad); assert.ok(!out.includes('"><s') && !out.includes('"><S') && out.includes('&lt;'), out); }
 });

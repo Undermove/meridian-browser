@@ -529,6 +529,9 @@ function stBuild() {
   for (const ev of ['pointerup', 'pointercancel', 'blur']) addEventListener(ev, () => { if (ST.pressed) setTimeout(() => { ST.pressed = 0; stRender(); }, 0); });
   // Scrolled up to the top: the earlier part of the session.
   let earlierBusy = false;
+  // At the very end of the chat the newest stays in view; a step up from there and the page is the
+  // person's: nothing pulls it down. (The chat growing is no scroll: it doesn't change this.)
+  $('#st-feed', el).addEventListener('scroll', (e) => { const f = e.currentTarget; ST.away = f.scrollHeight - f.scrollTop - f.clientHeight > 8; }, { passive: true });
   $('#st-feed', el).addEventListener('scroll', async (e) => {
     if (earlierBusy || e.target.scrollTop > 40 || !e.target.querySelector('[data-earlier]')) return;
     const t = stCurrent();
@@ -833,6 +836,17 @@ async function stEarlier(t) {
 
 // The chat: each turn as the person's message, then Claude's text and steps in order; the open
 // question as a card; the files at the end.
+// Where the person is reading: the first line in view. The returned function puts it back there.
+function stHoldPlace(feed) {
+  const top = feed.getBoundingClientRect().top;
+  const seen = [...feed.children].filter((c) => c.dataset.key && c.getBoundingClientRect().bottom > top + 16);
+  const was = seen.map((el) => [el, el.getBoundingClientRect().top]);
+  return () => {
+    const kept = was.find(([el]) => el.isConnected);
+    if (kept) feed.scrollTop += kept[0].getBoundingClientRect().top - kept[1];
+  };
+}
+
 function stRenderFeed(t) {
   const w = STW();
   const feed = $('#st-feed');
@@ -934,7 +948,9 @@ function stRenderFeed(t) {
   }
   const html = parts.join('');
   if (feed.dataset.html === html) return;
-  const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60 || feed.dataset.term !== t.id;
+  const atBottom = !ST.away || feed.dataset.term !== t.id;
+  // Reading further up: what is being read stays where it is, whatever folds or grows above it.
+  const hold = atBottom ? null : stHoldPlace(feed);
   // Keyed morph: what was there stays (no animation again), new parts come in with theirs.
   const old = new Map([...feed.children].filter((c) => c.dataset.key).map((c) => [c.dataset.key, c]));
   const tmp = document.createElement('div');
@@ -957,6 +973,8 @@ function stRenderFeed(t) {
     const lastUser = [...feed.querySelectorAll('.st-msg-user')].pop();
     feed.scrollTop = lastUser ? Math.max(0, lastUser.offsetTop - feed.offsetTop - 12) : feed.scrollHeight;
   } else if (atBottom) feed.scrollTop = feed.scrollHeight;
+  else hold?.();
+  if (firstPaint) ST.away = feed.scrollHeight - feed.scrollTop - feed.clientHeight > 8;
   // A question waiting for the person: whole, above the composer, never under it.
   const ask = [...feed.querySelectorAll('.st-ask')].find((a) => !a.classList.contains('st-allowed') && !a.classList.contains('st-denied'));
   if (ask && (firstPaint || !old.has(ask.dataset.key) || ask.dataset.seen !== '1')) {
@@ -1014,13 +1032,14 @@ function stHasRunningStep(m) {
 // file's name in `…` or in a link opens it in Files (studio-files.js).
 function stText(text) {
   const lines = String(text).split('\n');
-  let out = '', list = false;
+  let out = '', list = '';
+  const close = () => { if (list) { out += `</${list}>`; list = ''; } };
   const cells = (row) => row.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => stInline(c.trim().replace(/\\\|/g, '|')));
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trimEnd();
     const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
     if (fence) {
-      if (list) { out += '</ul>'; list = false; }
+      close();
       const code = [];
       // (No end yet: the answer is still being written.)
       while (++i < lines.length && !lines[i].trim().startsWith(fence)) code.push(lines[i]);
@@ -1028,21 +1047,37 @@ function stText(text) {
       continue;
     }
     if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|?[\s:|-]*-[\s:|-]*\|[\s:|-]*$/.test(lines[i + 1] || '')) {
-      if (list) { out += '</ul>'; list = false; }
+      close();
       const rows = [];
       for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) rows.push(cells(lines[i]));
       i--;
       out += `<div class="st-tbl"><table><tr>${cells(line).map((c) => `<th>${c}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`;
       continue;
     }
-    const li = /^\s*(?:[-*•]|\d+\.)\s+(.*)$/.exec(line);
-    if (li) { if (!list) { out += '<ul>'; list = true; } out += `<li>${stInline(li[1])}</li>`; continue; }
-    if (list) { out += '</ul>'; list = false; }
+    if (/^\s*>/.test(line)) {
+      close();
+      const quote = [];
+      for (; i < lines.length && /^\s*>/.test(lines[i]); i++) quote.push(lines[i].replace(/^\s*> ?/, ''));
+      i--;
+      out += `<blockquote>${stText(quote.join('\n'))}</blockquote>`;
+      continue;
+    }
+    const li = /^\s*(?:[-*•]|(\d{1,9})\.)\s+(.*)$/.exec(line);
+    if (li) {
+      const kind = li[1] ? 'ol' : 'ul';
+      if (list !== kind) { close(); out += `<${kind}>`; list = kind; }
+      // (Its own number: points between two numbered lines don't start the count again.)
+      out += `<li${li[1] ? ` value="${Number(li[1])}"` : ''}>${stInline(li[2])}</li>`;
+      continue;
+    }
+    // (An empty line between two points is still one list.)
+    if (list && !line.trim() && /^\s*(?:[-*•]|\d{1,9}\.)\s+/.test(lines[i + 1] || '')) continue;
+    close();
     if (!line.trim()) continue;
     const h = /^#{1,4}\s+(.*)$/.exec(line);
     out += h ? `<p class="h">${stInline(h[1])}</p>` : `<p>${stInline(line)}</p>`;
   }
-  if (list) out += '</ul>';
+  close();
   return out;
 }
 const stInline = (s) => {
@@ -2276,6 +2311,8 @@ function stSend(t, text) {
   if (k.saidNext) { stSaid(k, full, k.saidNext, k.saidNextChip || handChip); k.saidNext = ''; k.saidNextChip = null; }
   else if (handChip) stSaid(k, full, text, handChip);
   k.handNotes = [];
+  // (Said something: down to it and to its answer.)
+  if (t.id === ST.current) ST.away = false;
   if (stStatus(t) === 'work' || stStatus(t) === 'needs') { k.queue.push({ id: `q${++stQueueSeq}`, text: full }); return; }
   stType(t, full);
 }

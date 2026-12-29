@@ -79,7 +79,10 @@
 
 .st-say p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .st-say p.h { font-weight: 600; }
-.st-say ul { margin: 0 0 6px; padding-left: 20px; }
+.st-say ul, .st-say ol { margin: 0 0 6px; padding-left: 20px; }
+.st-say ol { padding-left: 24px; }
+.st-say blockquote { margin: 0 0 8px; padding: 2px 0 2px 12px; border-left: 2px solid var(--border); }
+.st-say blockquote > :last-child { margin-bottom: 0; }
 .st-note { font-size: 12px; color: var(--text-muted); background: var(--surface-2); border-radius: 8px; padding: 6px 10px; }
 .st-steps { display: flex; flex-direction: column; gap: 1px; margin-top: -4px; }
 .st-step { display: flex; align-items: center; gap: 10px; min-height: 28px; padding: 3px 8px; border-radius: 7px; font-size: 13px; color: var(--text-muted); }
