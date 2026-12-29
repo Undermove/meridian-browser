@@ -355,3 +355,27 @@ test('a snapshot keeps the name Claude gave it (for before/after)', () => {
   ].join('\n') + '\n', { root: ROOT });
   assert.equal(m.shots[0].label, 'before');
 });
+
+test('a plan is kept as a document: asked, sent back with notes, accepted; the step is never a failed one', () => {
+  const m = ST.newModel();
+  const plan = (id, text) => asst(`a${id}`, [{ type: 'tool_use', id, name: 'ExitPlanMode', input: { plan: text, planFilePath: '/p.md' } }]);
+  const back = (id, content, is_error) => user(`r${id}`, [{ type: 'tool_result', tool_use_id: id, content, is_error }]);
+  ST.feed(m, [user('u1', 'go'), plan('p1', '# Discount\n\nOne')].join('\n') + '\n', { root: ROOT });
+  assert.deepEqual([m.planDoc.id, m.planDoc.state, m.planDoc.text], ['p1', 'asked', '# Discount\n\nOne']);
+  ST.feed(m, back('p1', 'Notes on the plan', true) + '\n', { root: ROOT });
+  assert.equal(m.planDoc.state, 'notes');
+  assert.equal(m.turns[0].items.flatMap((i) => i.steps || [])[0].state, 'ok');
+  ST.feed(m, [plan('p2', '# Discount\n\nTwo'), back('p2', 'User has approved your plan', false)].join('\n') + '\n', { root: ROOT });
+  assert.deepEqual([m.planDoc.id, m.planDoc.state], ['p2', 'ok']);
+});
+
+test('a plan in the parts a note can be left on', () => {
+  const text = '# Plan\n\n## Add a **discount**\n\n1. First\n   - inner\n2) Second\n\n---\n```js\na();\n\nb();\n```\n| a | b |\n|---|---|\n| 1 | 2 |\nEnd';
+  const b = ST.planBlocks(text);
+  assert.deepEqual(b.map((x) => x.text), ['# Plan', '## Add a **discount**', 'First', 'inner', 'Second', '```js\na();\n\nb();\n```', '| a | b |\n|---|---|\n| 1 | 2 |', 'End']);
+  assert.deepEqual(b.filter((x) => x.mark).map((x) => [x.mark, x.depth]), [['1.', 0], ['•', 1], ['2)', 0]]);
+  assert.equal(ST.planTitle(text), 'Add a discount');
+  assert.equal(ST.planTitle('# Plan\n\nJust `do` it.'), 'Just do it.');
+  assert.equal(ST.planTitle(''), '');
+  assert.equal(ST.planBlocks('```\nnever closed').length, 1);
+});

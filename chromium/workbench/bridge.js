@@ -307,7 +307,8 @@
     studioPoint: (op, arg) => invoke('studioPoint', str(op), ...(arg === undefined ? [] : [JSON.parse(JSON.stringify(arg))])),
     // `mode` "tail" (a long session opens at its end) or "before" (the page before `offset`).
     studioTranscript: (id, offset, mode) => invoke('studioTranscript', str(id), Math.max(0, Number(offset) || 0), mode === 'tail' || mode === 'before' ? mode : ''),
-    studioAnswer: (askId, choice) => invoke('studioAnswer', str(askId), ['allow', 'deny', 'session'].includes(choice) || /^answers:\{/.test(String(choice)) ? String(choice).slice(0, 7000) : 'deny'),
+    studioAnswer: (askId, choice) => invoke('studioAnswer', str(askId), ['allow', 'deny', 'session'].includes(choice) || /^(answers:\{|plan:(edits$|ask$|notes:))/.test(String(choice)) ? String(choice).slice(0, 7000) : 'deny'),
+    studioAside: (termId, question, chat) => invoke('studioAside', str(termId), str(question), str(chat)),
     studioBoost: (op, host, ...rest) => invoke('studioBoost', str(op), str(host), ...JSON.parse(JSON.stringify(rest.slice(0, 2)))),
 
     // The «Попробуйте» shelf: 'example' (name) → the bundled example page's path; 'copy' (name, taskDir)

@@ -184,7 +184,7 @@ span.st-add:hover { background: none; }
 #studio.st-rail .st-task { justify-content: center; }
 #studio.st-rail .st-task.idle .st-dot::before { display: block; background: var(--border); }
 /* ⌘J (studio-find.js). */
-#st-jump { position: absolute; inset: 0; z-index: 60; }
+#st-jump, #st-commands { position: absolute; inset: 0; z-index: 60; }
 .st-j-box { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); max-height: min(480px, calc(100% - 96px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--e2); }
 .st-j-box input { flex: none; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 15px; outline: none; }
 .st-j-list { overflow: auto; padding: 6px; } .st-j-g { padding: 8px 10px 4px; font-size: 11.5px; color: var(--text-muted); }

@@ -903,7 +903,7 @@ function stRenderFeed(t) {
       <div class="st-ask-d">${esc(w.trustDetail(S.project?.name || ''))}</div>
       <div class="st-ask-btns"><button class="st-btn pri" data-trust="yes">${esc(w.allow)}</button><button class="st-btn" data-trust="no">${esc(w.no)}</button></div></div>`);
   }
-  for (const ask of mission.asks || []) parts.push(ask.tool === 'AskUserQuestion' ? stQuestionHtml(ask, k) : stAskHtml(ask, k));
+  for (const ask of mission.asks || []) parts.push(ask.tool === 'AskUserQuestion' ? stQuestionHtml(ask, k) : ask.tool === 'ExitPlanMode' ? stPlanCardHtml(ask, k) : stAskHtml(ask, k));
   // Waiting for the person and no question came through the hooks (an MCP tool's prompt, any
   // other): what its screen asks, with buttons, never a silent orange dot.
   if (status === 'needs' && !(mission.asks || []).length && !k.trust && !t.exited) parts.push(stScreenAskHtml(t, k));
@@ -1571,7 +1571,7 @@ function stOnResultClick(e) {
 // ---------------------------------------------------------------- chat actions
 
 async function stOnFeedClick(e) {
-  if (stHelloClick(e) || stWorkClick(e) || stqClick(e)) return;
+  if (stHelloClick(e) || stWorkClick(e) || stqClick(e) || stPlanClick(e)) return;
   const link = e.target.closest('a.st-a');
   if (link) { e.preventDefault(); wb.toHost({ type: 'link', url: link.href }); return; }
   const file = e.target.closest('[data-openfile]');
@@ -1712,6 +1712,8 @@ async function stSubmit() {
   const noted = stLineNotes().length > 0;
   // A question waits: answered first (the message stays in the box), never silently queued behind it.
   const asked = stCurrent();
+  // Words sent while a plan waits are an answer to it.
+  if (text && !noted && !ST.attach.length && stPlanAsk(asked)) { stPlanAnswer('notes'); return; }
   if ((text || noted) && asked && !asked.exited && stStatus(asked) === 'needs') {
     stTask(asked).answerFirst = Date.now();
     toast(STW().cc.answerFirst);

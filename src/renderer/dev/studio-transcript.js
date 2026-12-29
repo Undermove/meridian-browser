@@ -160,6 +160,8 @@
           for (const b of msg.content) {
             if (b?.type !== 'tool_result') continue;
             const step = m.pending.get(b.tool_use_id);
+            // (Sent back with notes is not a failed step: a plan was proposed all the same.)
+            if (m.planDoc?.id === b.tool_use_id) { m.planDoc.state = b.is_error ? 'notes' : 'ok'; if (step) { step.state = 'ok'; m.pending.delete(b.tool_use_id); } changed = true; continue; }
             if (!step) continue;
             m.pending.delete(b.tool_use_id);
             const out = resultText(b);
@@ -208,6 +210,7 @@
               const rel = inside(path, rootDir);
               if (path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path)) step.file = { key: rel || path, rel, abs: path, created: step.tool === 'Write' };
             }
+            if (step.tool === 'ExitPlanMode' && typeof input.plan === 'string' && input.plan.trim()) m.planDoc = { id: step.id, text: input.plan.trim(), state: 'asked', at };
             if (step.tool === 'TodoWrite' && Array.isArray(input.todos)) {
               m.plan = input.todos.filter((t) => t && typeof t.content === 'string')
                 .map((t) => ({ text: t.content, active: t.activeForm || t.content, status: t.status || 'pending' }));
@@ -406,6 +409,40 @@
     },
   };
 
+  // The plan as a document, in the parts a note can be left on: a heading, a paragraph, a list's item,
+  // a table, a block of code. An item: { text, mark («•» or its number), depth }.
+  function planBlocks(text) {
+    const lines = String(text || '').split('\n'), out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.trim() || /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) continue;
+      const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+      if (fence) {
+        const from = i;
+        while (++i < lines.length && !lines[i].trim().startsWith(fence));
+        out.push({ text: lines.slice(from, i + 1).join('\n') });
+        continue;
+      }
+      if (/^\s*\|/.test(line)) {
+        const from = i;
+        while (i + 1 < lines.length && /^\s*\|/.test(lines[i + 1])) i++;
+        out.push({ text: lines.slice(from, i + 1).join('\n') });
+        continue;
+      }
+      const li = /^(\s*)([-*•+]|\d+[.)])\s+(.*)$/.exec(line);
+      if (li) { out.push({ text: li[3], mark: /\d/.test(li[2]) ? li[2] : '•', depth: Math.min(4, Math.floor(li[1].replace(/\t/g, '  ').length / 2)) }); continue; }
+      out.push({ text: line.trim() });
+    }
+    return out;
+  }
+  // What the plan is about, in a line: its first heading that says more than «Plan», else its first words.
+  function planTitle(text) {
+    const plain = (s) => s.replace(/^#+\s*/, '').replace(/[*`_]/g, '').trim();
+    const all = planBlocks(text).filter((b) => !/^[`~|]/.test(b.text));
+    const head = all.find((b) => /^#+\s/.test(b.text) && !/^(?:implementation )?plan$|^план$|^context$|^контекст$/i.test(plain(b.text)));
+    const t = plain((head || all.find((b) => !/^#/.test(b.text)) || { text: '' }).text);
+    return t.length > 140 ? `${t.slice(0, 139)}…` : t;
+  }
   // Where the plan is: "step 2 of 3" and what is being done now.
   function planProgress(plan) {
     if (!Array.isArray(plan) || !plan.length) return null;
@@ -474,6 +511,7 @@
     for (const [k, f] of older.files) if (!m.files.has(k)) m.files.set(k, f);
     for (const u of older.seen) m.seen.add(u);
     if (!m.plan && older.plan) m.plan = older.plan;
+    if (!m.planDoc && older.planDoc) m.planDoc = older.planDoc;
     if (!m.title && older.title) m.title = older.title;
     m.shots = [...older.shots, ...m.shots].slice(-MAX_SHOTS);
     return m;
@@ -501,7 +539,7 @@
 
   // The records Studio can read besides Claude Code's.
   const FORMATS = ['claude', ...Object.keys(ADAPTERS)];
-  const api = { newModel, feed, prepend, planProgress, sitesOf, placeIn, linksOf, promptText, inside, beforeAfter, FORMATS };
+  const api = { newModel, feed, prepend, planProgress, planBlocks, planTitle, sitesOf, placeIn, linksOf, promptText, inside, beforeAfter, FORMATS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.StudioTranscript = api;
 })(typeof window !== 'undefined' ? window : globalThis);
