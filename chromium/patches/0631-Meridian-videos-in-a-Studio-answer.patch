@@ -1,0 +1,444 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 30 Dec 2026 00:44:01 +0400
+Subject: [PATCH] Meridian: videos in a Studio answer
+
+A video of the project, its copy or the temp folder gets a random address;
+the file is opened once and checked by name and first bytes.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn              |   3 +
+ .../meridian/workbench/studio_media.cc        | 160 ++++++++++++++++++
+ .../browser/meridian/workbench/studio_media.h |  41 +++++
+ .../workbench/studio_media_unittest.cc        |  79 +++++++++
+ .../meridian/workbench/workbench_handler.cc   |  32 ++++
+ .../meridian/workbench/workbench_source.cc    |  21 ++-
+ 6 files changed, 335 insertions(+), 1 deletion(-)
+ create mode 100644 chrome/browser/meridian/workbench/studio_media.cc
+ create mode 100644 chrome/browser/meridian/workbench/studio_media.h
+ create mode 100644 chrome/browser/meridian/workbench/studio_media_unittest.cc
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 3b6a4fddca6..44211ee0567 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -340,6 +340,8 @@ source_set("workbench_core") {
+     "workbench/context_insights.h",
+     "workbench/studio.h",
+     "workbench/studio_core.cc",
++    "workbench/studio_media.cc",
++    "workbench/studio_media.h",
+   ]
+   public_deps = [
+     ":test_switches", "//base" ]
+@@ -887,6 +889,7 @@ test("meridian_unittests") {
+     "workbench/terminal_unittest.cc",
+     "workbench/program_status_unittest.cc",
+     "workbench/agents_away_unittest.cc",
++    "workbench/studio_media_unittest.cc",
+     "workbench/term_images_unittest.cc",
+   ]
+   deps = [
+diff --git a/chrome/browser/meridian/workbench/studio_media.cc b/chrome/browser/meridian/workbench/studio_media.cc
+new file mode 100644
+index 00000000000..11a11f10e2d
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/studio_media.cc
+@@ -0,0 +1,160 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/studio_media.h"
++
++#include <algorithm>
++#include <deque>
++#include <utility>
++#include <vector>
++
++#include "base/containers/span.h"
++#include "base/files/file.h"
++#include "base/files/file_util.h"
++#include "base/no_destructor.h"
++#include "base/strings/string_util.h"
++#include "base/synchronization/lock.h"
++#include "base/thread_annotations.h"
++#include "base/unguessable_token.h"
++#include "build/build_config.h"
++#include "chrome/browser/meridian/real_path.h"
++
++#if BUILDFLAG(IS_POSIX)
++#include <sys/stat.h>
++#endif
++
++namespace meridian::workbench {
++
++namespace {
++
++constexpr int64_t kMaxBytes = 100 * 1024 * 1024;
++constexpr size_t kMostNames = 20;
++
++struct Named {
++  std::string name;
++  base::File file;
++};
++
++struct Names {
++  base::Lock lock;
++  std::deque<Named> all GUARDED_BY(lock);
++};
++
++Names& GetNames() {
++  static base::NoDestructor<Names> names;
++  return *names;
++}
++
++}  // namespace
++
++std::optional<std::string_view> StudioVideoType(std::string_view name,
++                                                std::string_view head) {
++  const std::string lower = base::ToLowerASCII(name);
++  if (lower.ends_with(".webm")) {
++    return head.starts_with("\x1A\x45\xDF\xA3")
++               ? std::optional<std::string_view>("video/webm")
++               : std::nullopt;
++  }
++  if (lower.ends_with(".mp4") || lower.ends_with(".m4v") ||
++      lower.ends_with(".mov")) {
++    return head.size() >= 8 && head.substr(4, 4) == "ftyp"
++               ? std::optional<std::string_view>("video/mp4")
++               : std::nullopt;
++  }
++  return std::nullopt;
++}
++
++base::expected<base::DictValue, std::string> OpenStudioVideo(
++    const base::FilePath& path) {
++  base::File::Info info;
++  if (!base::GetFileInfo(path, &info) || info.is_directory) {
++    return base::unexpected("No such video");
++  }
++#if BUILDFLAG(IS_POSIX)
++  // (Opening a pipe would wait for its other end.)
++  struct stat about;
++  if (stat(path.value().c_str(), &about) != 0 || !S_ISREG(about.st_mode)) {
++    return base::unexpected("No such video");
++  }
++#endif
++  base::File file(path, base::File::FLAG_OPEN | base::File::FLAG_READ);
++  if (!file.IsValid()) {
++    return base::unexpected("Can't open this video");
++  }
++  const int64_t size = file.GetLength();
++  if (size <= 0 || size > kMaxBytes) {
++    return base::unexpected("This video is too large to show");
++  }
++  std::string head(16, '\0');
++  head.resize(file.Read(0, base::as_writable_byte_span(head)).value_or(0));
++  const std::string name = path.BaseName().AsUTF8Unsafe();
++  const std::optional<std::string_view> mime = StudioVideoType(name, head);
++  if (!mime) {
++    return base::unexpected("Not a WebM or MP4 video");
++  }
++  const std::string given = base::UnguessableToken::Create().ToString() +
++                            (*mime == "video/webm" ? ".webm" : ".mp4");
++  Names& names = GetNames();
++  base::AutoLock lock(names.lock);
++  names.all.push_back({given, std::move(file)});
++  if (names.all.size() > kMostNames) {
++    names.all.pop_front();
++  }
++  return base::DictValue()
++      .Set("url", "chrome://workbench/media/" + given)
++      .Set("mime", *mime);
++}
++
++base::FilePath StudioTempFile(const std::string& path) {
++  if (path.empty() || path.size() > 4096 ||
++      path.find('\0') != std::string::npos) {
++    return base::FilePath();
++  }
++  const base::FilePath printed = base::FilePath::FromUTF8Unsafe(path);
++  const base::FilePath real =
++      printed.IsAbsolute() ? RealFilePath(printed) : base::FilePath();
++  if (real.empty()) {
++    return real;
++  }
++  std::vector<base::FilePath> folders;
++  if (base::FilePath temp; base::GetTempDir(&temp)) {
++    folders.push_back(temp);
++  }
++#if BUILDFLAG(IS_POSIX)
++  folders.push_back(base::FilePath("/tmp"));
++#endif
++  const bool inside = std::ranges::any_of(folders, [&](const auto& folder) {
++    const base::FilePath root = RealFilePath(folder);
++    return !root.empty() && root.IsParent(real);
++  });
++  return inside ? real : base::FilePath();
++}
++
++std::optional<std::string> ReadStudioVideo(std::string_view path) {
++  if (!path.starts_with("media/")) {
++    return std::nullopt;
++  }
++  path.remove_prefix(6);
++  base::File file;
++  {
++    Names& names = GetNames();
++    base::AutoLock lock(names.lock);
++    auto it = std::ranges::find(names.all, path, &Named::name);
++    if (it == names.all.end()) {
++      return std::nullopt;
++    }
++    file = it->file.Duplicate();
++  }
++  const int64_t size = file.IsValid() ? file.GetLength() : 0;
++  if (size <= 0 || size > kMaxBytes) {
++    return std::nullopt;
++  }
++  std::string bytes(static_cast<size_t>(size), '\0');
++  if (!file.ReadAndCheck(0, base::as_writable_byte_span(bytes))) {
++    return std::nullopt;
++  }
++  return bytes;
++}
++
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/studio_media.h b/chrome/browser/meridian/workbench/studio_media.h
+new file mode 100644
+index 00000000000..1e60663261d
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/studio_media.h
+@@ -0,0 +1,41 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_WORKBENCH_STUDIO_MEDIA_H_
++#define CHROME_BROWSER_MERIDIAN_WORKBENCH_STUDIO_MEDIA_H_
++
++#include <optional>
++#include <string>
++#include <string_view>
++
++#include "base/files/file_path.h"
++#include "base/types/expected.h"
++#include "base/values.h"
++
++namespace meridian::workbench {
++
++// A video an agent's answer shows: the page gets an address with a random name
++// (chrome://workbench/media/<name>), never the file's path in one. The file is
++// opened once, when the name is given, and that very file is what is read
++// later. The 20 newest names work; an older one stops.
++
++// "video/webm" or "video/mp4", when both the name and the first bytes say so.
++std::optional<std::string_view> StudioVideoType(std::string_view name,
++                                                std::string_view head);
++
++// {url, mime}. `file`: already checked to be one the page may show. Blocking.
++base::expected<base::DictValue, std::string> OpenStudioVideo(
++    const base::FilePath& file);
++
++// Whether `path` (as printed, absolute) is a file in the temp folder, really
++// there: that file, else empty. Blocking.
++base::FilePath StudioTempFile(const std::string& path);
++
++// The bytes behind "media/<name>"; nullopt when the name doesn't work.
++// Blocking.
++std::optional<std::string> ReadStudioVideo(std::string_view path);
++
++}  // namespace meridian::workbench
++
++#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_STUDIO_MEDIA_H_
+diff --git a/chrome/browser/meridian/workbench/studio_media_unittest.cc b/chrome/browser/meridian/workbench/studio_media_unittest.cc
+new file mode 100644
+index 00000000000..d5e652c684a
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/studio_media_unittest.cc
+@@ -0,0 +1,79 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/studio_media.h"
++
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "build/build_config.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace meridian::workbench {
++namespace {
++
++const std::string kWebm = std::string("\x1A\x45\xDF\xA3") + "the rest of it";
++
++std::string NameOf(const base::DictValue& opened) {
++  return opened.FindString("url")->substr(
++      std::string_view("chrome://workbench/").size());
++}
++
++TEST(StudioMediaTest, OnlyWhatIsAVideoByNameAndBytes) {
++  EXPECT_EQ(StudioVideoType("a.WEBM", kWebm), "video/webm");
++  EXPECT_EQ(StudioVideoType("a.mov", std::string("\0\0\0\x18" "ftypqt  ", 12)),
++            "video/mp4");
++  EXPECT_FALSE(StudioVideoType("a.mp4", kWebm));
++  EXPECT_FALSE(StudioVideoType("a.webm", "<html>"));
++  EXPECT_FALSE(StudioVideoType("a.html", kWebm));
++  EXPECT_FALSE(StudioVideoType("a.mp4", ""));
++}
++
++TEST(StudioMediaTest, ANameReadsTheFileItWasGivenFor) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::FilePath file = dir.GetPath().AppendASCII("a.webm");
++  ASSERT_TRUE(base::WriteFile(file, kWebm));
++  auto opened = OpenStudioVideo(file);
++  ASSERT_TRUE(opened.has_value());
++  const std::string name = NameOf(*opened);
++  EXPECT_EQ(ReadStudioVideo(name), kWebm);
++  EXPECT_FALSE(ReadStudioVideo("media/other.webm"));
++  EXPECT_FALSE(ReadStudioVideo("media/../a.webm"));
++  EXPECT_FALSE(ReadStudioVideo("workbench.html"));
++#if BUILDFLAG(IS_POSIX)
++  // Another file in its place is not what the name was given for.
++  const base::FilePath other = dir.GetPath().AppendASCII("secret");
++  ASSERT_TRUE(base::WriteFile(other, "secret"));
++  ASSERT_TRUE(base::ReplaceFile(other, file, nullptr));
++  EXPECT_EQ(ReadStudioVideo(name), kWebm);
++#endif
++  ASSERT_TRUE(base::WriteFile(file, "just words"));
++  EXPECT_FALSE(OpenStudioVideo(file).has_value());
++  EXPECT_FALSE(OpenStudioVideo(dir.GetPath()).has_value());
++  // The oldest names stop working.
++  ASSERT_TRUE(base::WriteFile(file, kWebm));
++  for (int i = 0; i < 20; ++i) {
++    ASSERT_TRUE(OpenStudioVideo(file).has_value());
++  }
++  EXPECT_FALSE(ReadStudioVideo(name));
++}
++
++TEST(StudioMediaTest, OutsideAProjectOnlyTheTempFolder) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::FilePath file = dir.GetPath().AppendASCII("a.webm");
++  ASSERT_TRUE(base::WriteFile(file, kWebm));
++  EXPECT_FALSE(StudioTempFile(file.AsUTF8Unsafe()).empty());
++  EXPECT_TRUE(StudioTempFile("a.webm").empty());
++  EXPECT_TRUE(StudioTempFile("").empty());
++#if BUILDFLAG(IS_POSIX)
++  EXPECT_TRUE(StudioTempFile("/etc/hosts").empty());
++  const base::FilePath link = dir.GetPath().AppendASCII("link.webm");
++  ASSERT_TRUE(base::CreateSymbolicLink(base::FilePath("/etc/hosts"), link));
++  EXPECT_TRUE(StudioTempFile(link.AsUTF8Unsafe()).empty());
++#endif
++}
++
++}  // namespace
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index c82d52f4be5..221530e715b 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -77,6 +77,7 @@
+ #include "chrome/browser/meridian/workbench/vault.h"
+ #include "chrome/browser/meridian/workbench/workbench_service.h"
+ #include "chrome/browser/meridian/workbench/workbench_service_factory.h"
++#include "chrome/browser/meridian/workbench/studio_media.h"
+ #include "chrome/browser/meridian/workbench/term_images.h"
+ #include "components/qr_code_generator/qr_code_generator.h"
+ #include "chrome/browser/meridian/workbench/terminal.h"
+@@ -1544,6 +1545,37 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+             a, copy_slug),
+         std::move(reply));
+   }
++  if (method == "videoOpen") {
++    // A video an answer shows: {url, mime} (studio_media.h). A file of the
++    // project or of the chat's copy, or one in the temp folder.
++    if (base::FilePath::FromUTF8Unsafe(a).IsAbsolute()) {
++      base::ThreadPool::PostTaskAndReplyWithResult(
++          FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++          base::BindOnce(
++              [](std::string path) -> Result {
++                const base::FilePath file = StudioTempFile(path);
++                return file.empty() ? base::unexpected("No such video")
++                                    : Wrap(OpenStudioVideo(file));
++              },
++              a),
++          std::move(reply));
++      return;
++    }
++    return OnProject(
++        base::BindOnce(
++            [](std::string rel, std::string copy_slug,
++               const ProjectFs& p) -> Result {
++              std::optional<ProjectFs> fs = CopyOrProject(p, copy_slug);
++              if (!fs) {
++                return base::unexpected(kNoCopy);
++              }
++              const auto file = fs->Resolve(rel, true);
++              return file.has_value() ? Wrap(OpenStudioVideo(*file))
++                                      : base::unexpected(file.error());
++            },
++            a, copy_slug),
++        std::move(reply));
++  }
+   if (method == "fileNames") {
+     // Every file's path, for going to one by its name: {files, truncated}.
+     // (Not on `files_`: a long walk would hold up saving and opening files.)
+diff --git a/chrome/browser/meridian/workbench/workbench_source.cc b/chrome/browser/meridian/workbench/workbench_source.cc
+index bf950d7c2a6..90ceedfd254 100644
+--- a/chrome/browser/meridian/workbench/workbench_source.cc
++++ b/chrome/browser/meridian/workbench/workbench_source.cc
+@@ -12,6 +12,7 @@
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/meridian/real_path.h"
+ #include "chrome/browser/meridian/test_switches.h"
++#include "chrome/browser/meridian/workbench/studio_media.h"
+ #include "chrome/browser/meridian/workbench/workbench_service.h"
+ #include "chrome/browser/meridian/workbench/workbench_service_factory.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -123,6 +124,21 @@ void WorkbenchSource::StartDataRequest(
+             std::move(callback)));
+     return;
+   }
++  // A video of an answer (studio_media.h). Ranges are the loader's own work.
++  if (path.starts_with("media/")) {
++    base::ThreadPool::PostTaskAndReplyWithResult(
++        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++        base::BindOnce(
++            [](std::string path) -> scoped_refptr<base::RefCountedMemory> {
++              std::optional<std::string> bytes = ReadStudioVideo(path);
++              return bytes ? base::MakeRefCounted<base::RefCountedString>(
++                                 std::move(*bytes))
++                           : nullptr;
++            },
++            path),
++        std::move(callback));
++    return;
++  }
+   base::ThreadPool::PostTaskAndReplyWithResult(
+       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
+       base::BindOnce(&ReadInside, folder_, Path(url),
+@@ -140,7 +156,8 @@ std::string WorkbenchSource::GetMimeType(const GURL& url) {
+       {".css", "text/css"},         {".json", "application/json"},
+       {".svg", "image/svg+xml"},    {".png", "image/png"},
+       {".ttf", "font/ttf"},         {".woff2", "font/woff2"},
+-      {".woff", "font/woff"},
++      {".woff", "font/woff"},       {".webm", "video/webm"},
++      {".mp4", "video/mp4"},
+   };
+   for (const auto& t : kTypes) {
+     if (path.ends_with(t.ext)) {
+@@ -170,6 +187,8 @@ std::string WorkbenchSource::GetContentSecurityPolicy(
+       return "font-src 'self' data:;";
+     case Directive::ImgSrc:
+       return "img-src 'self' data:;";
++    case Directive::MediaSrc:
++      return "media-src 'self';";
+     case Directive::ConnectSrc:
+       return "connect-src 'self';";
+     case Directive::RequireTrustedTypesFor:

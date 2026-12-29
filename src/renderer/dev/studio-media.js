@@ -1,18 +1,19 @@
 /* Meridian Studio — pictures in an answer: a line «![what it is](file)» is the picture itself, several
  * in a row are one frame with arrows (before / after). Only files of the project, of the chat's own copy
- * or of the temp folder; a picture on the internet stays a link: loading it would tell its server that
+ * or of the temp folder (videos too: the first frame here, played in the viewer); a picture on the internet stays a link: loading it would tell its server that
  * the chat is read. The frame has its height from the start, so the feed doesn't move when one loads.
  */
 /* global ST, S, wb, esc, icon, basename, StudioTranscript, copyOf, stCurrent, stRender, stViewerOpen */
 const STPIC_WORDS = {
-  ru: { of: (i, n) => `${i} из ${n}`, prev: 'Предыдущая картинка', next: 'Следующая картинка', open: (x) => `Открыть картинку: ${x}`, group: (n) => `Картинки: ${n}`, slides: 'карусель', gone: (x) => `Картинка не открылась: ${x}` },
-  en: { of: (i, n) => `${i} of ${n}`, prev: 'Previous picture', next: 'Next picture', open: (x) => `Open the picture: ${x}`, group: (n) => `Pictures: ${n}`, slides: 'carousel', gone: (x) => `The picture didn’t open: ${x}` },
-  ko: { of: (i, n) => `${n}개 중 ${i}`, prev: '이전 이미지', next: '다음 이미지', open: (x) => `이미지 열기: ${x}`, group: (n) => `이미지 ${n}개`, slides: '캐러셀', gone: (x) => `이미지를 열지 못했습니다: ${x}` },
+  ru: { of: (i, n) => `${i} из ${n}`, prev: 'Предыдущая картинка', next: 'Следующая картинка', open: (x) => `Открыть картинку: ${x}`, group: (n) => `Картинки: ${n}`, slides: 'карусель', gone: (x) => `${STI_VIDEO.test(x) ? 'Видео не открылось' : 'Картинка не открылась'}: ${x}`, play: (x) => `Смотреть видео: ${x}`, video: 'Видео' },
+  en: { of: (i, n) => `${i} of ${n}`, prev: 'Previous picture', next: 'Next picture', open: (x) => `Open the picture: ${x}`, group: (n) => `Pictures: ${n}`, slides: 'carousel', gone: (x) => `The ${STI_VIDEO.test(x) ? 'video' : 'picture'} didn’t open: ${x}`, play: (x) => `Play the video: ${x}`, video: 'Video' },
+  ko: { of: (i, n) => `${n}개 중 ${i}`, prev: '이전 이미지', next: '다음 이미지', open: (x) => `이미지 열기: ${x}`, group: (n) => `이미지 ${n}개`, slides: '캐러셀', gone: (x) => `${STI_VIDEO.test(x) ? '동영상을' : '이미지를'} 열지 못했습니다: ${x}`, play: (x) => `동영상 재생: ${x}`, video: '동영상' },
 };
 const stpicw = () => STPIC_WORDS[ST.lang] || STPIC_WORDS.en;
 // Read pictures by «copy|path» ({state, src}), small enough for the feed; the oldest go first.
 const STPIC = { pics: new Map(), at: new Map(), busy: 0, queue: [], seen: null };
 const STI_KEEP = 60;
+const STI_VIDEO = /\.(?:webm|mp4|m4v|mov)$/i;
 
 // The pictures a line is made of, [{alt, to}]; null when there is anything else on it.
 function stPicLine(line) {
@@ -35,7 +36,7 @@ function stPicPath(to, root, copyRoot) {
   p = p.replace(/\\/g, '/').replace(/^file:\/\/(?=\/)/i, '');
   // eslint-disable-next-line no-control-regex
   if (/[\x00-\x1f|]/.test(p) || /^\/\//.test(p) || (/^[a-z][a-z0-9+.-]*:/i.test(p) && !/^[a-z]:\//i.test(p))) return '';
-  if (!/\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(p)) return '';
+  if (!/\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(p) && !STI_VIDEO.test(p)) return '';
   const abs = /^(\/|[a-z]:\/)/i.exec(p)?.[0] || '';
   const parts = [];
   for (const x of p.slice(abs.length).split('/')) {
@@ -70,7 +71,7 @@ function stPicsHtml(list, other) {
   if (n === 1 && pic?.state === 'gone') return `<p class="st-pic-none">${esc(w.gone(x.name))}</p>${rest}`;
   const arrow = (d) => `<button type="button" class="st-pic-go ${d < 0 ? 'prev' : 'next'}" data-picgo="${d}" title="${esc(d < 0 ? w.prev : w.next)}" aria-label="${esc(d < 0 ? w.prev : w.next)}">${icon(d < 0 ? 'chevronLeft' : 'chevronRight', 18)}</button>`;
   return `<figure class="st-pics" data-pics="${esc(id)}"${wait}${n > 1 ? ` role="group" aria-roledescription="${esc(w.slides)}" aria-label="${esc(w.group(n))}"` : ''}>
-    <div class="st-pic-f">${pic?.state === 'gone' ? `<span class="st-pic-none">${esc(w.gone(x.name))}</span>` : `<button type="button" class="st-pic" data-picopen="${esc(x.key)}" title="${esc(x.name)}" aria-label="${esc(w.open(said))}"><img alt="" data-picsrc="${esc(x.key)}"></button>`}${n > 1 ? arrow(-1) + arrow(1) : ''}</div>
+    <div class="st-pic-f">${pic?.state === 'gone' ? `<span class="st-pic-none">${esc(w.gone(x.name))}</span>` : `<button type="button" class="st-pic" data-picopen="${esc(x.key)}" title="${esc(x.name)}" aria-label="${esc(STI_VIDEO.test(x.name) ? w.play(said) : w.open(said))}">${STI_VIDEO.test(x.name) ? `<span class="st-pic-play" aria-hidden="true"></span>` : ''}<img alt="" data-picsrc="${esc(x.key)}"></button>`}${n > 1 ? arrow(-1) + arrow(1) : ''}</div>
     <figcaption${n > 1 ? ' aria-live="polite"' : ''}><span>${esc(said)}</span>${n > 1 ? `<small>${esc(w.of(i + 1, n))}</small>` : ''}</figcaption></figure>${rest}`;
 }
 
@@ -94,6 +95,34 @@ async function stPicData(key) {
   const i = await wb.readImage(path, copy ? { copy } : {});
   return `data:${i.type};base64,${i.base64}`;
 }
+async function stVideoUrl(key) {
+  const cut = key.indexOf('|'), copy = key.slice(0, cut);
+  return (await wb.videoOpen(key.slice(cut + 1), copy ? { copy } : {})).url;
+}
+// A video's first frame, as a picture; nothing plays.
+async function stVideoFrame(url) {
+  const v = document.createElement('video');
+  v.muted = true;
+  v.preload = 'auto';
+  try {
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; setTimeout(no, 15000); v.src = url; });
+    const scale = Math.min(1, 1520 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(v.videoWidth * scale));
+    c.height = Math.max(1, Math.round(v.videoHeight * scale));
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    return c.toDataURL('image/webp', 0.88);
+  } finally { v.removeAttribute('src'); v.load(); }
+}
+// The viewer's video: plays when the person opened it, with the usual controls.
+async function stVideoShow(box, key) {
+  const url = await stVideoUrl(key), v = document.createElement('video');
+  v.controls = true;
+  v.playsInline = true;
+  v.onerror = () => { box.textContent = stpicw().gone(basename(key)); };
+  v.src = url;
+  box.replaceChildren(v);
+  v.play().catch(() => {});
+}
 // Two at a time.
 async function stPicsRead() {
   while (STPIC.busy < 2 && STPIC.queue.length) {
@@ -104,7 +133,7 @@ async function stPicsRead() {
     STPIC.busy++;
     (async () => {
       let pic = { state: 'gone' };
-      try { pic = { state: 'ok', src: await stPicSmall(await stPicData(key)) }; } catch {}
+      try { pic = { state: 'ok', src: STI_VIDEO.test(key) ? await stVideoFrame(await stVideoUrl(key)) : await stPicSmall(await stPicData(key)) }; } catch {}
       STPIC.pics.set(key, pic);
       STPIC.busy--;
       stRender();

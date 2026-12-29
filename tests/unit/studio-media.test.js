@@ -31,7 +31,16 @@ test('a picture is a file of the project, of the chat’s copy, or a temp one', 
 
 test('never one from the internet, from outside, or of another kind', () => {
   for (const to of ['https://example.com/a.png', 'http://x/a.png', '//example.com/a.png', '\\\\server\\share\\a.png', 'javascript:alert(1)//a.png', 'JAVASCRIPT:x.png', 'data:image/png;base64,AAAA', 'blob:x/a.png', 'chrome://x/a.png',
-    '../a.png', 'shots/../../a.png', '%2e%2e/a.png', '/w/shop/../secret/a.png', '/tmp/../Users/me/a.png', '/Users/me/Desktop/a.png', '~/Desktop/a.png', '/tmp/a.svg', 'a.png\nb', 'a|b.png', 'a.html', 'notes.md', '.env', 'clip.mp4', '']) assert.equal(where(to), '', to);
+    '../a.png', 'shots/../../a.png', '%2e%2e/a.png', '/w/shop/../secret/a.png', '/tmp/../Users/me/a.png', '/Users/me/Desktop/a.png', '~/Desktop/a.png', '/tmp/a.svg', 'a.png\nb', 'a|b.png', 'a.html', 'notes.md', '.env', 'clip.avi', 'clip.mp4.html', 'https://example.com/a.mp4', '../a.webm', '/Users/me/Desktop/a.mov', '']) assert.equal(where(to), '', to);
+});
+
+test('a video is shown like a picture, with ▶ and its own words', () => {
+  const one = html('![Demo](shots/demo.webm)');
+  assert.match(one, /<figure class="st-pics" data-pics="\|shots\/demo\.webm" data-picwait>/);
+  assert.match(one, /aria-label="Play the video: Demo"/);
+  assert.match(one, /st-pic-play/);
+  assert.doesNotMatch(one, /<video/);
+  assert.doesNotMatch(html('![Before](a.png)'), /st-pic-play|Play the video/);
 });
 
 test('a line of pictures; pictures in a row are one frame', () => {

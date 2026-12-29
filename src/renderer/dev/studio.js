@@ -2868,7 +2868,7 @@ function stViewerOpen(sel) {
     body = `<div class="st-vw-img">${stImg(stShotKey(sh))}</div>`;
   } else if (sel.kind === 'pic') {
     title = basename(sel.key);
-    what = STW().viewer.picture;
+    what = STI_VIDEO.test(sel.key) ? stpicw().video : STW().viewer.picture;
     body = '<div class="st-vw-img"><img alt=""></div>';
   } else {
     const f = k.model.files.get(sel.key);
@@ -2902,7 +2902,8 @@ function stViewerOpen(sel) {
   (ST.el || document.body).appendChild(el);
   stFillImages(el);
   // (As it is on disk now, in full size.)
-  if (sel.kind === 'pic') stPicData(sel.key).then((src) => { el.querySelector('.st-vw-img img').src = src; }, () => { el.querySelector('.st-vw-img').textContent = stpicw().gone(title); });
+  if (sel.kind === 'pic' && STI_VIDEO.test(sel.key)) stVideoShow(el.querySelector('.st-vw-img'), sel.key).catch(() => { el.querySelector('.st-vw-img').textContent = stpicw().gone(title); });
+  else if (sel.kind === 'pic') stPicData(sel.key).then((src) => { el.querySelector('.st-vw-img img').src = src; }, () => { el.querySelector('.st-vw-img').textContent = stpicw().gone(title); });
   el.querySelector('[data-vw="close"]')?.focus({ preventScroll: true });
 }
 function stViewerClose() { for (const x of document.querySelectorAll('.st-viewer')) x.remove(); }

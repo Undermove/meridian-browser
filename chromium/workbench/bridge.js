@@ -143,6 +143,8 @@
     list: (rel, opts) => invoke('list', str(rel), { showHidden: !!opts?.showHidden, ...copyArg(opts) }),
     read: (rel, opts) => invoke('read', str(rel), copyArg(opts)),
     readImage: (rel, opts) => invoke('readImage', str(rel), copyArg(opts)),
+    // A video of the project, its copy or the temp folder: {url, mime}.
+    videoOpen: (path, opts) => invoke('videoOpen', str(path), copyArg(opts)),
     fileNames: (opts) => invoke('fileNames', '', copyArg(opts)),
     stat: (rel) => invoke('stat', str(rel)),
     write: (rel, content) => invoke('write', str(rel), str(content)),

@@ -86,7 +86,7 @@ test('Studio: pictures in an answer', async () => {
   const net = http.createServer((_, r) => { asked++; r.end(); });
   await new Promise((r) => net.listen(0, '127.0.0.1', r));
   const far = `http://127.0.0.1:${net.address().port}/chart.png`;
-  fs.writeFileSync(path.join(repo, '.answer'), ['Look:', '', '![Before](shots/before.png)', '![After](shots/after.png)', '', `Net: ![chart](${far})`, '', '![Secret](../secret.png)', '', '![Lost](shots/lost.png)', '', ...Array.from({ length: 30 }, (_, i) => `Line ${i}\n`)].join('\n'));
+  fs.writeFileSync(path.join(repo, '.answer'), ['Look:', '', '![Before](shots/before.png)', '![After](shots/after.png)', '', `Net: ![chart](${far})`, '', '![Secret](../secret.png)', '', '![Lost](shots/lost.png)', '', 'And moving:', '', '![Demo](shots/demo.webm)', '', 'And this:', '', '![Not one](shots/fake.mp4)', '', ...Array.from({ length: 30 }, (_, i) => `Line ${i}\n`)].join('\n'));
   const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd: repo, stdio: 'ignore' });
   git('init', '-q'); git('add', '-A', '-f'); git('commit', '-qm', 'start');
   const bin = path.join(home, 'bin'); fs.mkdirSync(bin);
@@ -105,6 +105,13 @@ test('Studio: pictures in an answer', async () => {
     await wb.waitFor(`S.project?.root === ${JSON.stringify(repo)}`, 15000);
     await click(wb, '#st-switch-dock [data-view="studio"]');
     await wb.waitFor(has('.st-hello h2', 'shop'), 15000);
+    // A real video, recorded here: 1.2 s, red first.
+    const movie = await b.eval(`(async () => { const c = document.createElement('canvas'); c.width = 640; c.height = 360; const x = c.getContext('2d'), r = new MediaRecorder(c.captureStream(30), { mimeType: 'video/webm' }), all = [];
+      r.ondataavailable = (e) => all.push(e.data); let n = 0; const t = setInterval(() => { x.fillStyle = 'rgb(220,40,40)'; x.fillRect(0, 0, 640, 360); x.fillStyle = '#fff'; x.fillRect(n++ * 8, 150, 60, 60); }, 33);
+      r.start(); await new Promise((k) => setTimeout(k, 1200)); clearInterval(t); await new Promise((k) => { r.onstop = k; r.stop(); });
+      const u = new Uint8Array(await new Blob(all).arrayBuffer()); let s = ''; for (const v of u) s += String.fromCharCode(v); return btoa(s); })()`);
+    fs.writeFileSync(path.join(repo, 'shots/demo.webm'), Buffer.from(movie, 'base64'));
+    fs.writeFileSync(path.join(repo, 'shots/fake.mp4'), 'not a video at all');
     await say(wb, 'First job');
     await wb.waitFor(has('#st-feed', 'Did: First job'), 25000);
     // Read when they come near the screen, into a frame that already has its height.
@@ -135,7 +142,21 @@ test('Studio: pictures in an answer', async () => {
     // One from the internet is a link; one outside the project isn't shown.
     assert.equal(await wb.eval(`[...document.querySelectorAll('#st-feed a.st-a')].map((a) => a.textContent).join()`), 'chart');
     assert.equal(asked, 0);
-    assert.equal(await wb.eval(`document.querySelectorAll('#st-feed .st-pics').length`), 1);
+    // A video: its first frame and ▶ here, nothing plays; a click plays it in the viewer.
+    const demo = `document.querySelector('#st-feed .st-pics[data-pics$="demo.webm"]')`;
+    await wb.eval(`${demo}.scrollIntoView({ block: 'center' })`);
+    await wb.waitFor(`${demo}?.querySelector('img')?.naturalWidth === 640`, 10000);
+    assert.equal(await wb.eval(`!!${demo}.querySelector('.st-pic-play') && !document.querySelector('#studio video')`), true);
+    await wb.waitFor(has('#st-feed', 'The video didn’t open: fake.mp4'), 8000);
+    if (process.env.MERIDIAN_SHOTS) {
+      fs.mkdirSync(process.env.MERIDIAN_SHOTS, { recursive: true });
+      fs.writeFileSync(path.join(process.env.MERIDIAN_SHOTS, 'video.png'), Buffer.from((await wb.cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    }
+    await click(wb, '#st-feed .st-pics[data-pics$="demo.webm"] .st-pic');
+    await wb.waitFor(`(() => { const v = document.querySelector('.st-viewer video'); return v && !v.error && v.videoWidth === 640 && v.currentTime > 0.2 && v.src.startsWith('chrome://workbench/media/') && !v.src.includes('demo'); })()`, 10000);
+    await key(wb, 'Escape', 'Escape', 27);
+    await wb.waitFor(`!document.querySelector('.st-viewer')`, 5000);
+    await wb.waitFor(`document.querySelectorAll('#st-feed .st-pics').length === 2`, 5000);
   } finally {
     await b.close();
     net.close();
