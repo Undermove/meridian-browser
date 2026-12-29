@@ -531,7 +531,14 @@ function stBuild() {
   let earlierBusy = false;
   // At the very end of the chat the newest stays in view; a step up from there and the page is the
   // person's: nothing pulls it down. (The chat growing is no scroll: it doesn't change this.)
-  $('#st-feed', el).addEventListener('scroll', (e) => { const f = e.currentTarget; ST.away = f.scrollHeight - f.scrollTop - f.clientHeight > 8; }, { passive: true });
+  $('#st-feed', el).addEventListener('scroll', (e) => {
+    // Gone up is away, at the end is not. (The event comes a frame late: by then an answer may have
+    // grown below a person who touched nothing, so the distance alone says nothing.)
+    const f = e.currentTarget, top = f.scrollTop;
+    if (f.scrollHeight - top - f.clientHeight <= 8) ST.away = false;
+    else if (top < (ST.feedTop ?? 0) - 1) ST.away = true;
+    ST.feedTop = top;
+  }, { passive: true });
   $('#st-feed', el).addEventListener('scroll', async (e) => {
     if (earlierBusy || e.target.scrollTop > 40 || !e.target.querySelector('[data-earlier]')) return;
     const t = stCurrent();
@@ -980,7 +987,9 @@ function stRenderFeed(t) {
   if (ask && (firstPaint || !old.has(ask.dataset.key) || ask.dataset.seen !== '1')) {
     ask.dataset.seen = '1';
     stKeepVisible(feed, ask);
+    ST.away = feed.scrollHeight - feed.scrollTop - feed.clientHeight > 8;
   }
+  ST.feedTop = feed.scrollTop;
 }
 
 // Scrolls the feed so `el` shows whole (its top first, when it is taller than the feed).
