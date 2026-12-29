@@ -44,8 +44,8 @@ def tool(tid, name, inp, result='ok'):
     line('user', [{'type': 'tool_result', 'tool_use_id': tid, 'content': result}])
     hook('PostToolUse', tool_name=name, tool_input=inp, tool_use_id=tid, tool_response={})
 open(tpath, 'w').close()
-# A new folder: Claude Code asks whether to trust it before anything else, as 2.1.332 does: «No,
-# exit» first and focused, ↓ moves to «Yes, I trust this folder», Enter picks; «No» ends it.
+# A new folder: Claude Code asks whether to trust it before anything else, as 2.1.358 does: «No,
+# exit» first and focused, ↓ moves to «Yes, I trust this repository», Enter picks; «No» ends it.
 ask_trust = os.environ.get('STAND_IN_TRUST') or os.path.exists(os.path.join(cwd, '.ask-trust')) or os.path.exists(os.path.join(os.path.dirname(cwd), '.ask-trust'))
 if ask_trust:
     # Keys one by one, not echoed (Claude Code's own terminal mode), so ↓ arrives without Enter.
@@ -53,9 +53,9 @@ if ask_trust:
     tty.setcbreak(0)
     focus = 0
     def draw():
-        print('Quick safety check: Is this a project you created or one you trust?', flush=True)
+        print('Trust this repository?', flush=True)
         print((' ❯ ' if focus == 0 else '   ') + 'No, exit', flush=True)
-        print((' ❯ ' if focus == 1 else '   ') + 'Yes, I trust this folder', flush=True)
+        print((' ❯ ' if focus == 1 else '   ') + 'Yes, I trust this repository', flush=True)
     draw()
     keys = []
     while True:
@@ -147,7 +147,7 @@ async function keys() { while (!pending) await new Promise((r) => (waiting = r))
   const askTrust = process.env.STAND_IN_TRUST || fs.existsSync(path.join(cwd, '.ask-trust')) || fs.existsSync(path.join(path.dirname(cwd), '.ask-trust'));
   if (askTrust) {
     let focus = 0;
-    const draw = () => { say('Quick safety check: Is this a project you created or one you trust?'); say((focus === 0 ? ' ❯ ' : '   ') + 'No, exit'); say((focus === 1 ? ' ❯ ' : '   ') + 'Yes, I trust this folder'); };
+    const draw = () => { say('Trust this repository?'); say((focus === 0 ? ' ❯ ' : '   ') + 'No, exit'); say((focus === 1 ? ' ❯ ' : '   ') + 'Yes, I trust this repository'); };
     draw();
     for (;;) {
       const got = await keys();
