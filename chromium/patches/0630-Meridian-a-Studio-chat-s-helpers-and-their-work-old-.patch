@@ -1,0 +1,888 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 30 Dec 2026 00:18:30 +0400
+Subject: [PATCH 630/630] Meridian: a Studio chat's helpers and their work; old
+ step pictures really go
+
+The search for pictures never went into the chats' folders, so the 30 days and 300 MB limits did nothing.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn              |  11 ++
+ chrome/browser/meridian/agent/step_frames.cc  | 179 ++---------------
+ chrome/browser/meridian/agent/step_frames.h   |  54 +-----
+ .../meridian/agent/step_frames_store.cc       | 182 ++++++++++++++++++
+ .../meridian/agent/step_frames_store.h        |  72 +++++++
+ .../meridian/agent/step_frames_unittest.cc    |   2 +-
+ chrome/browser/meridian/workbench/studio.cc   |  36 ++++
+ chrome/browser/meridian/workbench/studio.h    |  11 ++
+ .../browser/meridian/workbench/studio_core.cc |  88 +++++++++
+ .../browser/meridian/workbench/studio_more.cc |   2 +-
+ .../meridian/workbench/studio_unittest.cc     |  47 +++++
+ 11 files changed, 462 insertions(+), 222 deletions(-)
+ create mode 100644 chrome/browser/meridian/agent/step_frames_store.cc
+ create mode 100644 chrome/browser/meridian/agent/step_frames_store.h
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 12eb378cd19..3b6a4fddca6 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -487,6 +487,15 @@ source_set("agent_server") {
+   ]
+ }
+ 
++# The pictures of what a Studio chat's agent did in the browser (unit-tested).
++source_set("step_frames_store") {
++  sources = [
++    "agent/step_frames_store.cc",
++    "agent/step_frames_store.h",
++  ]
++  public_deps = [ "//base" ]
++}
++
+ # What the bridge hands MCP clients (no deps, unit-tested).
+ source_set("mcp_result") {
+   sources = [
+@@ -727,6 +736,7 @@ source_set("meridian") {
+     "//components/qr_code_generator",
+     ":agent_input",
+     ":agent_permissions",
++    ":step_frames_store",
+     ":agent_steps",
+     ":window_look",
+     ":arc_staged",
+@@ -883,6 +893,7 @@ test("meridian_unittests") {
+     ":agent_cli",
+     ":agent_input",
+     ":agent_permissions",
++    ":step_frames_store",
+     ":window_look",
+     ":agent_steps",
+     ":agent_server",
+diff --git a/chrome/browser/meridian/agent/step_frames.cc b/chrome/browser/meridian/agent/step_frames.cc
+index 8d8576bc7d5..2ea65b7ea73 100644
+--- a/chrome/browser/meridian/agent/step_frames.cc
++++ b/chrome/browser/meridian/agent/step_frames.cc
+@@ -8,14 +8,7 @@
+ #include <memory>
+ #include <utility>
+ 
+-#include "base/files/file_enumerator.h"
+-#include "base/files/file_util.h"
+-#include "base/files/important_file_writer.h"
+ #include "base/functional/bind.h"
+-#include "base/json/json_reader.h"
+-#include "base/json/json_writer.h"
+-#include "base/strings/string_util.h"
+-#include "base/task/lazy_thread_pool_task_runner.h"
+ #include "base/task/sequenced_task_runner.h"
+ #include "chrome/browser/meridian/agent/tab_frame_capture.h"
+ #include "chrome/common/chrome_isolated_world_ids.h"
+@@ -24,172 +17,14 @@
+ #include "content/public/browser/web_contents.h"
+ #include "crypto/hash.h"
+ #include "skia/ext/image_operations.h"
++#include "third_party/skia/include/core/SkColorSpace.h"
++#include "third_party/skia/include/core/SkImageInfo.h"
+ #include "ui/gfx/codec/jpeg_codec.h"
+ #include "ui/gfx/geometry/size.h"
+-#include "ui/gfx/image/image_skia.h"
+-#include "ui/gfx/image/image_skia_operations.h"
+ #include "url/gurl.h"
+ 
+ namespace meridian {
+ 
+-namespace step_frames {
+-
+-namespace {
+-
+-base::LazyThreadPoolSequencedTaskRunner g_runner =
+-    LAZY_THREAD_POOL_SEQUENCED_TASK_RUNNER_INITIALIZER(
+-        base::TaskTraits(base::MayBlock(),
+-                         base::TaskPriority::BEST_EFFORT,
+-                         base::TaskShutdownBehavior::SKIP_ON_SHUTDOWN));
+-
+-struct Kept {
+-  base::FilePath jpg;
+-  int64_t size;
+-  base::Time at;
+-};
+-
+-// The pictures of a chat (or of all of them), oldest first.
+-std::vector<Kept> Pictures(const base::FilePath& dir, bool recursive) {
+-  std::vector<Kept> out;
+-  base::FileEnumerator files(dir, recursive, base::FileEnumerator::FILES,
+-                             FILE_PATH_LITERAL("*.jpg"));
+-  for (base::FilePath p = files.Next(); !p.empty(); p = files.Next()) {
+-    out.push_back({p, files.GetInfo().GetSize(),
+-                   files.GetInfo().GetLastModifiedTime()});
+-  }
+-  std::ranges::sort(out, [](const Kept& a, const Kept& b) {
+-    return a.at != b.at ? a.at < b.at : a.jpg < b.jpg;
+-  });
+-  return out;
+-}
+-
+-void Drop(const base::FilePath& jpg) {
+-  base::DeleteFile(jpg);
+-  base::DeleteFile(jpg.ReplaceExtension(FILE_PATH_LITERAL("json")));
+-}
+-
+-void DropOver(std::vector<Kept> kept, size_t count, int64_t bytes) {
+-  int64_t total = 0;
+-  for (const Kept& k : kept) {
+-    total += k.size;
+-  }
+-  size_t left = kept.size();
+-  for (const Kept& k : kept) {
+-    if (left <= count && total <= bytes) {
+-      return;
+-    }
+-    Drop(k.jpg);
+-    total -= k.size;
+-    --left;
+-  }
+-}
+-
+-}  // namespace
+-
+-base::FilePath Folder(const base::FilePath& profile) {
+-  return profile.AppendASCII("StudioFrames");
+-}
+-
+-scoped_refptr<base::SequencedTaskRunner> Runner() {
+-  return g_runner.Get();
+-}
+-
+-bool IsId(std::string_view id) {
+-  return !id.empty() && id.size() <= 100 &&
+-         std::ranges::all_of(id, [](char c) {
+-           return base::IsAsciiAlphaNumeric(c) || c == '_' || c == '-';
+-         });
+-}
+-
+-bool IsFrameName(std::string_view name) {
+-  const size_t dot = name.find('.');
+-  return dot != std::string_view::npos && IsId(name.substr(0, dot)) &&
+-         name.size() - dot > 1 && name.size() - dot <= 12 &&
+-         std::ranges::all_of(name.substr(dot + 1),
+-                             base::IsAsciiDigit<char>);
+-}
+-
+-bool Add(const base::FilePath& folder,
+-         const std::string& chat,
+-         const std::string& frame,
+-         const base::DictValue& about,
+-         base::span<const uint8_t> jpeg,
+-         const Limits& limits) {
+-  if (!IsId(chat) || !IsFrameName(frame) || jpeg.empty()) {
+-    return false;
+-  }
+-  const base::FilePath dir = folder.AppendASCII(chat);
+-  const base::FilePath jpg = dir.AppendASCII(frame + ".jpg");
+-  if (!base::CreateDirectory(dir) || !base::WriteFile(jpg, jpeg) ||
+-      !base::WriteFile(dir.AppendASCII(frame + ".json"),
+-                       base::WriteJson(about).value_or("{}"))) {
+-    Drop(jpg);
+-    return false;
+-  }
+-  DropOver(Pictures(dir, false), limits.per_chat, limits.chat_bytes);
+-  return true;
+-}
+-
+-base::ListValue List(const base::FilePath& folder, const std::string& chat) {
+-  base::ListValue out;
+-  if (!IsId(chat)) {
+-    return out;
+-  }
+-  for (const Kept& k : Pictures(folder.AppendASCII(chat), false)) {
+-    std::string text;
+-    base::ReadFileToStringWithMaxSize(
+-        k.jpg.ReplaceExtension(FILE_PATH_LITERAL("json")), &text, 16 * 1024);
+-    std::optional<base::Value> about = base::JSONReader::Read(text, 0);
+-    if (about && about->is_dict()) {
+-      out.Append(std::move(about->GetDict())
+-                     .Set("name", k.jpg.BaseName().RemoveExtension()
+-                                      .AsUTF8Unsafe()));
+-    }
+-  }
+-  return out;
+-}
+-
+-std::optional<std::vector<uint8_t>> Read(const base::FilePath& folder,
+-                                         const std::string& chat,
+-                                         const std::string& frame) {
+-  if (!IsId(chat) || !IsFrameName(frame)) {
+-    return std::nullopt;
+-  }
+-  return base::ReadFileToBytes(
+-      folder.AppendASCII(chat).AppendASCII(frame + ".jpg"));
+-}
+-
+-void Forget(const base::FilePath& folder, const std::string& chat) {
+-  if (IsId(chat)) {
+-    base::DeletePathRecursively(folder.AppendASCII(chat));
+-  }
+-}
+-
+-void ForgetAll(const base::FilePath& folder) {
+-  base::DeletePathRecursively(folder);
+-}
+-
+-void Prune(const base::FilePath& folder, base::Time now, const Limits& limits) {
+-  std::vector<Kept> kept;
+-  for (Kept& k : Pictures(folder, true)) {
+-    if (now - k.at > limits.age) {
+-      Drop(k.jpg);
+-    } else {
+-      kept.push_back(std::move(k));
+-    }
+-  }
+-  DropOver(std::move(kept), kept.max_size(), limits.all_bytes);
+-  // Chats with nothing left.
+-  base::FileEnumerator chats(folder, false, base::FileEnumerator::DIRECTORIES);
+-  for (base::FilePath p = chats.Next(); !p.empty(); p = chats.Next()) {
+-    if (base::IsDirectoryEmpty(p)) {
+-      base::DeleteFile(p);
+-    }
+-  }
+-}
+-
+-}  // namespace step_frames
+-
+ namespace {
+ 
+ // In every frame of the page, its own world. Shadow roots too.
+@@ -223,7 +58,15 @@ std::optional<std::vector<uint8_t>> Encode(const SkBitmap& bitmap) {
+         small, skia::ImageOperations::RESIZE_GOOD, kFrameWidth,
+         std::max(1, small.height() * kFrameWidth / small.width()));
+   }
+-  return gfx::JPEGCodec::Encode(small, 75);
++  // In sRGB, whatever the screen's own colours are: the file is shown anywhere.
++  SkBitmap plain;
++  if (!plain.tryAllocPixels(SkImageInfo::MakeN32(small.width(), small.height(),
++                                                 kPremul_SkAlphaType,
++                                                 SkColorSpace::MakeSRGB())) ||
++      !small.readPixels(plain.pixmap())) {
++    return std::nullopt;
++  }
++  return gfx::JPEGCodec::Encode(plain, 75);
+ }
+ 
+ }  // namespace
+diff --git a/chrome/browser/meridian/agent/step_frames.h b/chrome/browser/meridian/agent/step_frames.h
+index c9612a51ea0..2bf42760764 100644
+--- a/chrome/browser/meridian/agent/step_frames.h
++++ b/chrome/browser/meridian/agent/step_frames.h
+@@ -8,72 +8,22 @@
+ #include <map>
+ #include <optional>
+ #include <string>
+-#include <string_view>
+-#include <vector>
+ 
+-#include "base/containers/span.h"
+ #include "base/files/file_path.h"
+ #include "base/functional/callback_forward.h"
+-#include "base/memory/scoped_refptr.h"
+ #include "base/memory/weak_ptr.h"
+ #include "base/time/time.h"
+-#include "base/values.h"
++#include "chrome/browser/meridian/agent/step_frames_store.h"
+ #include "third_party/skia/include/core/SkBitmap.h"
+ #include "ui/gfx/geometry/point_f.h"
+ 
+-namespace base {
+-class SequencedTaskRunner;
+-}
+ namespace content {
+ class WebContents;
+ }
+ 
+ namespace meridian {
+ 
+-// What an agent of a Studio chat did in its own browser tabs, one picture
+-// after each action, for the chat's «Agent in the browser» card. The pictures
+-// stay on this computer, in the profile's folder; the agent never gets them.
+-//
+-// <profile>/StudioFrames/<chat>/<frame>.jpg, and <frame>.json beside it
+-// ({step, tool, label, site, x, y, at}). <chat> is Claude Code's session id,
+-// <frame> the tool call's id, a dot and a number.
+-namespace step_frames {
+-
+-struct Limits {
+-  size_t per_chat = 60;
+-  int64_t chat_bytes = 15 * 1024 * 1024;
+-  int64_t all_bytes = 300 * 1024 * 1024;
+-  base::TimeDelta age = base::Days(30);
+-};
+-
+-base::FilePath Folder(const base::FilePath& profile);
+-// Where all of it is read and written, in order.
+-scoped_refptr<base::SequencedTaskRunner> Runner();
+-
+-// Letters, digits, "_" and "-" (a frame's name also one "." and its number):
+-// ids come from an agent's process and become file names.
+-bool IsId(std::string_view id);
+-bool IsFrameName(std::string_view name);
+-
+-// Blocking (Runner()).
+-bool Add(const base::FilePath& folder,
+-         const std::string& chat,
+-         const std::string& frame,
+-         const base::DictValue& about,
+-         base::span<const uint8_t> jpeg,
+-         const Limits& limits = Limits());
+-// Oldest first: the .json of each, with "name".
+-base::ListValue List(const base::FilePath& folder, const std::string& chat);
+-std::optional<std::vector<uint8_t>> Read(const base::FilePath& folder,
+-                                         const std::string& chat,
+-                                         const std::string& frame);
+-void Forget(const base::FilePath& folder, const std::string& chat);
+-void ForgetAll(const base::FilePath& folder);
+-void Prune(const base::FilePath& folder, base::Time now, const Limits& limits);
+-
+-}  // namespace step_frames
+-
+-// Takes them.
++// Takes the pictures step_frames_store.h keeps.
+ class StepFrameRecorder {
+  public:
+   struct Step {
+diff --git a/chrome/browser/meridian/agent/step_frames_store.cc b/chrome/browser/meridian/agent/step_frames_store.cc
+new file mode 100644
+index 00000000000..40fb8f0f959
+--- /dev/null
++++ b/chrome/browser/meridian/agent/step_frames_store.cc
+@@ -0,0 +1,182 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/agent/step_frames_store.h"
++
++#include <algorithm>
++#include <utility>
++
++#include "base/files/file_enumerator.h"
++#include "base/files/file_util.h"
++#include "base/files/important_file_writer.h"
++#include "base/functional/bind.h"
++#include "base/json/json_reader.h"
++#include "base/json/json_writer.h"
++#include "base/strings/string_util.h"
++#include "base/task/lazy_thread_pool_task_runner.h"
++#include "base/task/sequenced_task_runner.h"
++
++namespace meridian {
++
++namespace step_frames {
++
++namespace {
++
++base::LazyThreadPoolSequencedTaskRunner g_runner =
++    LAZY_THREAD_POOL_SEQUENCED_TASK_RUNNER_INITIALIZER(
++        base::TaskTraits(base::MayBlock(),
++                         base::TaskPriority::BEST_EFFORT,
++                         base::TaskShutdownBehavior::SKIP_ON_SHUTDOWN));
++
++struct Kept {
++  base::FilePath jpg;
++  int64_t size;
++  base::Time at;
++};
++
++// The pictures of a chat (or of all of them), oldest first.
++std::vector<Kept> Pictures(const base::FilePath& dir, bool recursive) {
++  std::vector<Kept> out;
++  // (ALL: the chats' folders themselves aren't named *.jpg.)
++  base::FileEnumerator files(dir, recursive, base::FileEnumerator::FILES,
++                             FILE_PATH_LITERAL("*.jpg"),
++                             base::FileEnumerator::FolderSearchPolicy::ALL);
++  for (base::FilePath p = files.Next(); !p.empty(); p = files.Next()) {
++    out.push_back({p, files.GetInfo().GetSize(),
++                   files.GetInfo().GetLastModifiedTime()});
++  }
++  std::ranges::sort(out, [](const Kept& a, const Kept& b) {
++    return a.at != b.at ? a.at < b.at : a.jpg < b.jpg;
++  });
++  return out;
++}
++
++void Drop(const base::FilePath& jpg) {
++  base::DeleteFile(jpg);
++  base::DeleteFile(jpg.ReplaceExtension(FILE_PATH_LITERAL("json")));
++}
++
++void DropOver(std::vector<Kept> kept, size_t count, int64_t bytes) {
++  int64_t total = 0;
++  for (const Kept& k : kept) {
++    total += k.size;
++  }
++  size_t left = kept.size();
++  for (const Kept& k : kept) {
++    if (left <= count && total <= bytes) {
++      return;
++    }
++    Drop(k.jpg);
++    total -= k.size;
++    --left;
++  }
++}
++
++}  // namespace
++
++base::FilePath Folder(const base::FilePath& profile) {
++  return profile.AppendASCII("StudioFrames");
++}
++
++scoped_refptr<base::SequencedTaskRunner> Runner() {
++  return g_runner.Get();
++}
++
++bool IsId(std::string_view id) {
++  return !id.empty() && id.size() <= 100 &&
++         std::ranges::all_of(id, [](char c) {
++           return base::IsAsciiAlphaNumeric(c) || c == '_' || c == '-';
++         });
++}
++
++bool IsFrameName(std::string_view name) {
++  const size_t dot = name.find('.');
++  return dot != std::string_view::npos && IsId(name.substr(0, dot)) &&
++         name.size() - dot > 1 && name.size() - dot <= 12 &&
++         std::ranges::all_of(name.substr(dot + 1),
++                             base::IsAsciiDigit<char>);
++}
++
++bool Add(const base::FilePath& folder,
++         const std::string& chat,
++         const std::string& frame,
++         const base::DictValue& about,
++         base::span<const uint8_t> jpeg,
++         const Limits& limits) {
++  if (!IsId(chat) || !IsFrameName(frame) || jpeg.empty()) {
++    return false;
++  }
++  const base::FilePath dir = folder.AppendASCII(chat);
++  const base::FilePath jpg = dir.AppendASCII(frame + ".jpg");
++  if (!base::CreateDirectory(dir) || !base::WriteFile(jpg, jpeg) ||
++      !base::WriteFile(dir.AppendASCII(frame + ".json"),
++                       base::WriteJson(about).value_or("{}"))) {
++    Drop(jpg);
++    return false;
++  }
++  DropOver(Pictures(dir, false), limits.per_chat, limits.chat_bytes);
++  return true;
++}
++
++base::ListValue List(const base::FilePath& folder, const std::string& chat) {
++  base::ListValue out;
++  if (!IsId(chat)) {
++    return out;
++  }
++  for (const Kept& k : Pictures(folder.AppendASCII(chat), false)) {
++    std::string text;
++    base::ReadFileToStringWithMaxSize(
++        k.jpg.ReplaceExtension(FILE_PATH_LITERAL("json")), &text, 16 * 1024);
++    std::optional<base::Value> about = base::JSONReader::Read(text, 0);
++    if (about && about->is_dict()) {
++      out.Append(std::move(about->GetDict())
++                     .Set("name", k.jpg.BaseName().RemoveExtension()
++                                      .AsUTF8Unsafe()));
++    }
++  }
++  return out;
++}
++
++std::optional<std::vector<uint8_t>> Read(const base::FilePath& folder,
++                                         const std::string& chat,
++                                         const std::string& frame) {
++  if (!IsId(chat) || !IsFrameName(frame)) {
++    return std::nullopt;
++  }
++  return base::ReadFileToBytes(
++      folder.AppendASCII(chat).AppendASCII(frame + ".jpg"));
++}
++
++void Forget(const base::FilePath& folder, const std::string& chat) {
++  if (IsId(chat)) {
++    base::DeletePathRecursively(folder.AppendASCII(chat));
++  }
++}
++
++void ForgetAll(const base::FilePath& folder) {
++  base::DeletePathRecursively(folder);
++}
++
++void Prune(const base::FilePath& folder, base::Time now, const Limits& limits) {
++  std::vector<Kept> kept;
++  for (Kept& k : Pictures(folder, true)) {
++    if (now - k.at > limits.age) {
++      Drop(k.jpg);
++    } else {
++      kept.push_back(std::move(k));
++    }
++  }
++  DropOver(std::move(kept), kept.max_size(), limits.all_bytes);
++  // Chats with nothing left.
++  base::FileEnumerator chats(folder, false, base::FileEnumerator::DIRECTORIES);
++  for (base::FilePath p = chats.Next(); !p.empty(); p = chats.Next()) {
++    if (base::IsDirectoryEmpty(p)) {
++      base::DeleteFile(p);
++    }
++  }
++}
++
++}  // namespace step_frames
++
++}  // namespace meridian
+diff --git a/chrome/browser/meridian/agent/step_frames_store.h b/chrome/browser/meridian/agent/step_frames_store.h
+new file mode 100644
+index 00000000000..cb15ecb24f0
+--- /dev/null
++++ b/chrome/browser/meridian/agent/step_frames_store.h
+@@ -0,0 +1,72 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_AGENT_STEP_FRAMES_STORE_H_
++#define CHROME_BROWSER_MERIDIAN_AGENT_STEP_FRAMES_STORE_H_
++
++#include <stdint.h>
++
++#include <optional>
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "base/containers/span.h"
++#include "base/files/file_path.h"
++#include "base/memory/scoped_refptr.h"
++#include "base/time/time.h"
++#include "base/values.h"
++
++namespace base {
++class SequencedTaskRunner;
++}
++
++namespace meridian {
++
++// What an agent of a Studio chat did in its own browser tabs, one picture
++// after each action, for the chat's «Agent in the browser» card. The pictures
++// stay on this computer, in the profile's folder; the agent never gets them.
++//
++// <profile>/StudioFrames/<chat>/<frame>.jpg, and <frame>.json beside it
++// ({step, tool, label, site, x, y, at}). <chat> is Claude Code's session id,
++// <frame> the tool call's id, a dot and a number.
++namespace step_frames {
++
++struct Limits {
++  size_t per_chat = 60;
++  int64_t chat_bytes = 15 * 1024 * 1024;
++  int64_t all_bytes = 300 * 1024 * 1024;
++  base::TimeDelta age = base::Days(30);
++};
++
++base::FilePath Folder(const base::FilePath& profile);
++// Where all of it is read and written, in order.
++scoped_refptr<base::SequencedTaskRunner> Runner();
++
++// Letters, digits, "_" and "-" (a frame's name also one "." and its number):
++// ids come from an agent's process and become file names.
++bool IsId(std::string_view id);
++bool IsFrameName(std::string_view name);
++
++// Blocking (Runner()).
++bool Add(const base::FilePath& folder,
++         const std::string& chat,
++         const std::string& frame,
++         const base::DictValue& about,
++         base::span<const uint8_t> jpeg,
++         const Limits& limits = Limits());
++// Oldest first: the .json of each, with "name".
++base::ListValue List(const base::FilePath& folder, const std::string& chat);
++std::optional<std::vector<uint8_t>> Read(const base::FilePath& folder,
++                                         const std::string& chat,
++                                         const std::string& frame);
++void Forget(const base::FilePath& folder, const std::string& chat);
++void ForgetAll(const base::FilePath& folder);
++void Prune(const base::FilePath& folder, base::Time now, const Limits& limits);
++
++}  // namespace step_frames
++
++}  // namespace meridian
++
++#endif  // CHROME_BROWSER_MERIDIAN_AGENT_STEP_FRAMES_STORE_H_
+diff --git a/chrome/browser/meridian/agent/step_frames_unittest.cc b/chrome/browser/meridian/agent/step_frames_unittest.cc
+index e473e543b30..ecdbdea71f2 100644
+--- a/chrome/browser/meridian/agent/step_frames_unittest.cc
++++ b/chrome/browser/meridian/agent/step_frames_unittest.cc
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
+-#include "chrome/browser/meridian/agent/step_frames.h"
++#include "chrome/browser/meridian/agent/step_frames_store.h"
+ 
+ #include "base/files/file_util.h"
+ #include "base/files/scoped_temp_dir.h"
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index 6183db8fab1..09074832a33 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -382,6 +382,42 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+             std::move(reply)));
+     return;
+   }
++  if (method == "studioHelpers") {
++    // The helpers of one of this page's sessions (no id), or a page of one's
++    // own record, as studioTranscript gives the session's.
++    const std::string term = str(0);
++    const std::string id = str(1);
++    const int64_t offset =
++        params.size() > 2 ? TranscriptOffsetParam(params[2]) : 0;
++    const bool tail = str(3) == "tail";
++    auto found = terms_.find(term);
++    const std::string path =
++        found != terms_.end() && found->second.kind == "claude" && mission
++            ? mission->TranscriptOf(self, term)
++            : std::string();
++    if (path.empty()) {
++      return std::move(reply).Run(base::Value(base::ListValue()));
++    }
++    base::ThreadPool::PostTaskAndReplyWithResult(
++        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++        base::BindOnce(
++            [](base::FilePath transcript, std::string id, int64_t offset,
++               bool tail) -> Result {
++              if (id.empty()) {
++                return base::Value(ListStudioHelpers(transcript));
++              }
++              const base::FilePath record = StudioHelperRecord(transcript, id);
++              if (record.empty()) {
++                return base::unexpected("No such helper.");
++              }
++              return base::Value(tail
++                                     ? ReadTranscriptTail(record, 1024 * 1024)
++                                     : ReadTranscriptChunk(record, offset));
++            },
++            base::FilePath::FromUTF8Unsafe(path), id, offset, tail),
++        std::move(reply));
++    return;
++  }
+   if (method == "studioAnswer") {
+     // A question of one of this page's sessions, answered from the chat.
+     const std::string id = str(0);
+diff --git a/chrome/browser/meridian/workbench/studio.h b/chrome/browser/meridian/workbench/studio.h
+index 035d6c8f48e..82b7833ca40 100644
+--- a/chrome/browser/meridian/workbench/studio.h
++++ b/chrome/browser/meridian/workbench/studio.h
+@@ -85,6 +85,17 @@ base::DictValue ReadTranscriptBefore(const base::FilePath& path,
+                                      int64_t end,
+                                      int64_t max);
+ 
++// The helpers a Claude Code session called, from their own records beside its
++// transcript (<session>/subagents/agent-<id>.jsonl and .meta.json), newest
++// first, at most 200: {id, step (the call's id), name, type, model, at (last
++// written, ms), size, finished}. Blocking.
++base::ListValue ListStudioHelpers(const base::FilePath& transcript);
++
++// The record of one of them; empty when `id` isn't one's name or the record
++// isn't a file of that folder (a link out of it). Blocking.
++base::FilePath StudioHelperRecord(const base::FilePath& transcript,
++                                  const std::string& id);
++
+ // The name Studio's transcript reader knows an agent's record by ("codex",
+ // "opencode"…; studio-transcript.js).
+ std::string StudioTranscriptFormat(AgentFormat format);
+diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
+index 8ff5bde458d..58ce6f7c9eb 100644
+--- a/chrome/browser/meridian/workbench/studio_core.cc
++++ b/chrome/browser/meridian/workbench/studio_core.cc
+@@ -8,10 +8,14 @@
+ #include <algorithm>
+ #include <map>
+ #include <optional>
++#include <string_view>
++#include <string>
+ #include <utility>
++#include <vector>
+ 
+ #include "base/containers/span.h"
+ #include "base/files/file.h"
++#include "base/files/file_enumerator.h"
+ #include "base/files/file_util.h"
+ #include "base/json/json_reader.h"
+ #include "base/json/json_writer.h"
+@@ -19,6 +23,7 @@
+ #include "base/path_service.h"
+ #include "base/strings/stringprintf.h"
+ #include "base/third_party/icu/icu_utf.h"
++#include "base/time/time.h"
+ #include "chrome/browser/meridian/test_switches.h"
+ #include "chrome/common/chrome_paths.h"
+ #include "base/strings/string_util.h"
+@@ -223,6 +228,89 @@ base::DictValue ReadTranscriptBefore(const base::FilePath& path,
+       .Set("reset", false);
+ }
+ 
++namespace {
++
++base::FilePath HelpersFolder(const base::FilePath& transcript) {
++  return transcript.RemoveExtension().AppendASCII("subagents");
++}
++
++// A helper's id comes from the page and becomes a file's name.
++bool IsHelperId(std::string_view id) {
++  return !id.empty() && id.size() <= 100 &&
++         std::ranges::all_of(id, [](char c) {
++           return base::IsAsciiAlphaNumeric(c) || c == '_' || c == '-';
++         });
++}
++
++}  // namespace
++
++base::ListValue ListStudioHelpers(const base::FilePath& transcript) {
++  constexpr size_t kMost = 200;
++  struct Record {
++    base::FilePath path;
++    base::Time at;
++    int64_t size;
++  };
++  std::vector<Record> records;
++  base::FileEnumerator files(HelpersFolder(transcript), false,
++                             base::FileEnumerator::FILES,
++                             FILE_PATH_LITERAL("agent-*.jsonl"));
++  for (base::FilePath p = files.Next(); !p.empty(); p = files.Next()) {
++    records.push_back({p, files.GetInfo().GetLastModifiedTime(),
++                       files.GetInfo().GetSize()});
++  }
++  std::ranges::sort(records, [](const Record& a, const Record& b) {
++    return a.at != b.at ? a.at > b.at : a.path < b.path;
++  });
++  if (records.size() > kMost) {
++    records.erase(records.begin() + kMost, records.end());
++  }
++  base::ListValue out;
++  for (const Record& r : records) {
++    const std::string id = r.path.BaseName().RemoveExtension().AsUTF8Unsafe()
++                               .substr(std::string_view("agent-").size());
++    if (!IsHelperId(id)) {
++      continue;
++    }
++    base::DictValue helper =
++        base::DictValue()
++            .Set("id", id)
++            .Set("at", r.at.InMillisecondsFSinceUnixEpoch())
++            .Set("size", static_cast<double>(r.size));
++    std::string text;
++    base::ReadFileToStringWithMaxSize(
++        r.path.ReplaceExtension(FILE_PATH_LITERAL("meta.json")), &text,
++        64 * 1024);
++    std::optional<base::Value> meta = base::JSONReader::Read(text, 0);
++    if (meta && meta->is_dict()) {
++      const base::DictValue& m = meta->GetDict();
++      for (const auto& [from, to] :
++           {std::pair("toolUseId", "step"), std::pair("description", "name"),
++            std::pair("agentType", "type"), std::pair("model", "model")}) {
++        if (const std::string* value = m.FindString(from)) {
++          helper.Set(to, *value);
++        }
++      }
++      helper.Set("finished", m.FindBool("finished").value_or(false));
++    }
++    out.Append(std::move(helper));
++  }
++  return out;
++}
++
++base::FilePath StudioHelperRecord(const base::FilePath& transcript,
++                                  const std::string& id) {
++  base::FilePath folder, file;
++  if (!IsHelperId(id) ||
++      !base::NormalizeFilePath(HelpersFolder(transcript), &folder) ||
++      !base::NormalizeFilePath(
++          folder.AppendASCII("agent-" + id + ".jsonl"), &file) ||
++      file.DirName() != folder) {
++    return base::FilePath();
++  }
++  return file;
++}
++
+ bool StudioFigmaReachable() {
+ #if BUILDFLAG(IS_POSIX)
+   const int fd = socket(AF_INET, SOCK_STREAM, 0);
+diff --git a/chrome/browser/meridian/workbench/studio_more.cc b/chrome/browser/meridian/workbench/studio_more.cc
+index 54d0902891e..bcdae2ff43a 100644
+--- a/chrome/browser/meridian/workbench/studio_more.cc
++++ b/chrome/browser/meridian/workbench/studio_more.cc
+@@ -19,7 +19,7 @@
+ #include "base/strings/string_util.h"
+ #include "base/task/thread_pool.h"
+ #include "base/time/time.h"
+-#include "chrome/browser/meridian/agent/step_frames.h"
++#include "chrome/browser/meridian/agent/step_frames_store.h"
+ #include "chrome/browser/meridian/ai/account_prefs.h"
+ #include "chrome/browser/meridian/ai/accounts.h"
+ #include "chrome/browser/meridian/ai/ai_service.h"
+diff --git a/chrome/browser/meridian/workbench/studio_unittest.cc b/chrome/browser/meridian/workbench/studio_unittest.cc
+index c3a9ee1759c..cf0f40b9edf 100644
+--- a/chrome/browser/meridian/workbench/studio_unittest.cc
++++ b/chrome/browser/meridian/workbench/studio_unittest.cc
+@@ -81,6 +81,53 @@ TEST(StudioTest, ALongSessionOpensAtItsEndAndPagesBack) {
+   EXPECT_EQ(first.FindDouble("start").value_or(-1), 0);
+ }
+ 
++TEST(StudioTest, HelpersOfAChatFromItsOwnFolderOnly) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::FilePath chat = dir.GetPath().AppendASCII("s1.jsonl");
++  const base::FilePath folder =
++      dir.GetPath().AppendASCII("s1").AppendASCII("subagents");
++  EXPECT_TRUE(ListStudioHelpers(chat).empty());
++  ASSERT_TRUE(base::CreateDirectory(folder));
++  const auto write = [&](const base::FilePath& in, const char* name,
++                         const char* text) {
++    ASSERT_TRUE(base::WriteFile(in.AppendASCII(name), text));
++  };
++  write(folder, "agent-a1.jsonl", "{}\n");
++  write(folder, "agent-a1.meta.json",
++        R"({"toolUseId":"toolu_1","description":"Look around",)"
++        R"("agentType":"Explore","finished":true})");
++  write(folder, "agent-b2.jsonl", "{}\n{}\n");
++  write(folder, "agent-b2.meta.json", "not json");
++  write(folder, "notes.jsonl", "{}\n");
++  write(dir.GetPath(), "secret.jsonl", "{}\n");
++  const base::Time now = base::Time::Now();
++  ASSERT_TRUE(base::TouchFile(folder.AppendASCII("agent-a1.jsonl"), now, now));
++  ASSERT_TRUE(base::TouchFile(folder.AppendASCII("agent-b2.jsonl"), now,
++                              now - base::Hours(1)));
++
++  const base::ListValue all = ListStudioHelpers(chat);
++  ASSERT_EQ(all.size(), 2u);
++  const base::DictValue& first = all[0].GetDict();
++  EXPECT_EQ(*first.FindString("id"), "a1");
++  EXPECT_EQ(*first.FindString("step"), "toolu_1");
++  EXPECT_EQ(*first.FindString("name"), "Look around");
++  EXPECT_EQ(*first.FindString("type"), "Explore");
++  EXPECT_TRUE(first.FindBool("finished").value_or(false));
++  EXPECT_EQ(*all[1].GetDict().FindString("id"), "b2");
++  EXPECT_FALSE(all[1].GetDict().FindString("step"));
++
++  EXPECT_FALSE(StudioHelperRecord(chat, "a1").empty());
++  for (const char* id : {"", "none", "../../secret", "a1/../a1", "a1.meta"}) {
++    EXPECT_TRUE(StudioHelperRecord(chat, id).empty()) << id;
++  }
++#if BUILDFLAG(IS_POSIX)
++  ASSERT_TRUE(base::CreateSymbolicLink(dir.GetPath().AppendASCII("secret.jsonl"),
++                                       folder.AppendASCII("agent-c3.jsonl")));
++  EXPECT_TRUE(StudioHelperRecord(chat, "c3").empty());
++#endif
++}
++
+ TEST(StudioTest, TermsOnlyOfThisPageWithTheirQuestions) {
+   std::optional<base::Value> snapshot = base::JSONReader::Read(R"({
+     "nodes": [
