@@ -16,7 +16,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function emptyDirs() {
   const none = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-noarc-'));
-  return { none, args: ['--meridian-test-who', '--meridian-onboarding', `--meridian-arc-dir=${none}`, `--meridian-chrome-dir=${none}`, '--lang=en-US'] };
+  return { none, args: ['--meridian-test-who', '--meridian-onboarding', `--meridian-arc-dir=${none}`, `--meridian-chrome-dir=${none}`, `--meridian-agents-path=${none}`, '--lang=en-US'] };
 }
 
 async function studioOn(b) {

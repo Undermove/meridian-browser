@@ -1875,6 +1875,8 @@ async function stSubmit() {
     }
     input.value = '';
     const k = stTask(t);
+    // Said something: down to it and to its answer, also when it waits its turn.
+    ST.away = false;
     if (ST.attachShown) { stSaid(k, ST.attachShown.full, ST.attachShown.shown); ST.attachShown = null; }
     if ((stStatus(t) === 'work' && STS.busy !== 'now') || stStatus(t) === 'needs') {
       k.queue.push({ id: `q${++stQueueSeq}`, text });
