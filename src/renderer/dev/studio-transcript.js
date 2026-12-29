@@ -28,8 +28,10 @@
     text = String(text).trim();
     // Studio's rules in front of an agent's first message (studio-agents.js): not the person's words.
     text = text.replace(/^<meridian-studio>[\s\S]*?<\/meridian-studio>\s*/, '').trim();
+    // What Claude Code adds to a message for the model isn't the person's words either.
+    text = text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
     if (!text) return '';
-    if (/^<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|system-reminder|bash-input|bash-stdout|user-memory-input)/.test(text)) return '';
+    if (/^<(task-notification|command-name|command-message|command-args|local-command-stdout|local-command-stderr|system-reminder|bash-input|bash-stdout|user-memory-input)/.test(text)) return '';
     if (/^Caveat: The messages below were generated/.test(text)) return '';
     if (/^\[Request interrupted/.test(text)) return '';
     return text;
@@ -146,7 +148,9 @@
         return true;
       }
       if (ev.type === 'user' && msg) {
-        if (ev.isMeta) return false;
+        // (A long chat's summary, written for the model when its context is full: owner, 29.12, it
+        // stood in the chat as a page of the person's own message.)
+        if (ev.isMeta || ev.isCompactSummary) return false;
         const prompt = promptText(msg);
         if (prompt) {
           m.turns.push({ prompt, at, items: [], uuid: ev.uuid || '' });

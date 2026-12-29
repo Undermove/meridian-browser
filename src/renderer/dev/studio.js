@@ -482,9 +482,11 @@ function stBuild() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ST.menuFor) { ST.menuFor = ''; stRender(); } });
   $('#st-form', el).addEventListener('submit', (e) => { e.preventDefault(); stSubmit(); });
   const files = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
-  $('#st-form', el).addEventListener('dragover', (e) => { if (!files(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; $('#st-form').classList.add('drop'); });
-  $('#st-form', el).addEventListener('dragleave', () => $('#st-form').classList.remove('drop'));
-  $('#st-form', el).addEventListener('drop', (e) => { if (!files(e)) return; e.preventDefault(); $('#st-form').classList.remove('drop'); stAttach([...e.dataTransfer.files], true); });
+  // A file dropped anywhere in Studio goes to the message (owner, 29.12), not only on the box itself.
+  const dropping = (on) => $('#st-form').classList.toggle('drop', on);
+  el.addEventListener('dragover', (e) => { if (!files(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; dropping(true); });
+  el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) dropping(false); });
+  el.addEventListener('drop', (e) => { if (!files(e)) return; e.preventDefault(); dropping(false); stAttach([...e.dataTransfer.files], true); });
   $('#st-attach', el).addEventListener('click', () => $('#st-attach-files').click());
   $('#st-attach-files', el).addEventListener('change', (e) => { const f = [...e.target.files]; e.target.value = ''; if (f.length) stAttach(f, false); });
   $('#st-input', el).addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (!f.length) return; e.preventDefault(); stAttach(f, false); });

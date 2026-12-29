@@ -271,6 +271,11 @@ test('Files of a chat in its own copy are the copy\'s; model and effort: a chat 
     await key(wb, 'p', 'KeyP', 80, MOD);
     await type(wb, 'agent');
     await wb.waitFor(`document.querySelector('.st-fhit.on')?.dataset.ffile === 'agent.txt'`, 10000);
+    // A file made while the search is open is found too.
+    fs.writeFileSync(path.join(cwd, 'agent-later.txt'), 'later');
+    await wb.eval('(STF.changed(), true)');
+    await wb.waitFor(`!!document.querySelector('.st-fhit[data-ffile="agent-later.txt"]')`, 10000);
+    fs.rmSync(path.join(cwd, 'agent-later.txt'));
     await key(wb, 'Enter', 'Enter', 13);
     await wb.waitFor(shows('written by the agent'), 20000);
     assert.match(await wb.eval(text('#st-f-copy')), /copy of the project/);
@@ -415,6 +420,20 @@ test('Permission by its number, «no» with words; files into the message; going
     for (let i = 0; i < 100 && prompts().at(-1) !== 'use yarn'; i++) await sleep(100);
     assert.equal(prompts().at(-1), 'use yarn');
     assert.equal(await wb.eval(`document.querySelector('#st-input').value`), '');
+
+    // A file dropped in the middle of the chat, not on the box: it goes with the message.
+    const dropped = path.join(home, 'dropped.txt');
+    fs.writeFileSync(dropped, 'from the desktop');
+    const at = await wb.eval(`(() => { const r = document.querySelector('#st-feed').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    const data = { items: [], files: [dropped], dragOperationsMask: 1 };
+    for (const type of ['dragEnter', 'dragOver']) await wb.cdp.send('Input.dispatchDragEvent', { type, ...at, data });
+    await wb.waitFor(`document.querySelector('#st-form').classList.contains('drop')`);
+    await wb.cdp.send('Input.dispatchDragEvent', { type: 'drop', ...at, data });
+    await wb.waitFor(`${text('.st-attached')}.includes('dropped.txt') && !document.querySelector('#st-form').classList.contains('drop')`);
+    await say(wb, 'look at it');
+    for (let i = 0; i < 100 && !prompts().at(-1).startsWith('look at it'); i++) await sleep(100);
+    assert.equal(fs.readFileSync(/- (.*dropped\.txt)$/m.exec(prompts().at(-1))[1], 'utf8'), 'from the desktop');
+    await wb.waitFor(`stStatus(stCurrent()) !== 'work'`, 10000);
 
     // Any file goes with the message, by a path that opens.
     await wb.eval(`stAttach([new File(['a,b\\n1,2\\n'], 'data.csv', { type: 'text/csv' })], false)`);

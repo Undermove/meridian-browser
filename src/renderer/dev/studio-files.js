@@ -72,11 +72,12 @@ const stfFind = (names, query, most = 60) => names.map((n) => [stfScore(n, query
 
 // Every file's path: git's list (nothing it ignores), or the folder itself where there is no git.
 async function stfNames(place) {
-  const key = STF.key, opts = stfOpts();
+  const key = STF.key, opts = stfOpts(), ask = place.ask = (place.ask || 0) + 1;
   let names = null;
   const r = await wb.git(['ls-files', '--cached', '--others', '--exclude-standard', '-z'], opts).catch(() => null);
   if (r?.code === 0 && r.stdout) names = [...new Set(r.stdout.split('\0').filter(Boolean))];
   if (!names?.length) names = (await wb.fileNames(opts).catch(() => null))?.files || [];
+  if (place.ask !== ask) return;  // (Asked again meanwhile: the newer list counts.)
   place.names = names;
   if (STF.key === key) stfRender();
 }
@@ -306,7 +307,7 @@ async function stfGo(path, line = 0) {
   if (!/^(\/|[A-Za-z]:|~)/.test(rel)) {
     // Named by its end only («app.js»): the one file that ends so.
     if (!place.names?.length) await stfNames(place);
-    if (place.names.length && !place.names.includes(rel)) { const like = place.names.filter((n) => n.endsWith(`/${rel}`)); if (like.length) rel = like.sort((a, b) => a.length - b.length)[0]; }
+    if (place.names?.length && !place.names.includes(rel)) { const like = place.names.filter((n) => n.endsWith(`/${rel}`)); if (like.length) rel = like.sort((a, b) => a.length - b.length)[0]; }
   }
   await stfOpen(rel, { line });
 }
@@ -388,6 +389,7 @@ function stfBuild(el) {
 async function stfRefresh() {
   const place = stfPlace(), key = STF.key, opts = stfOpts();
   place.stale = false;
+  if (STF.query) stfNames(place);  // (A file made while it is looked for.)
   await Promise.all(['', ...place.open].filter((d) => place.tree.has(d)).map(async (d) => {
     try { const r = await wb.list(d, { showHidden: false, ...opts }); place.tree.set(d, r.entries || []); } catch { place.tree.delete(d); place.open.delete(d); }
   }));
