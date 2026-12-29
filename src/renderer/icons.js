@@ -27,6 +27,7 @@ const ICON_PATHS = {
   lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
   chevronUp: '<path d="M7 14.5l5-5 5 5"/>',
   chevronDown: '<path d="M7 9.5l5 5 5-5"/>',
+  chevronLeft: '<path d="M14.5 7l-5 5 5 5"/>',
   chevronRight: '<path d="M9.5 7l5 5-5 5"/>',
   expand: '<path d="M14 4.5h5.5V10M10 19.5H4.5V14M19.5 4.5l-6 6M4.5 19.5l6-6"/>',
   history: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/><path d="M12 8v4.2l2.8 1.8"/>',

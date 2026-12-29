@@ -531,7 +531,14 @@ function stBuild() {
   let earlierBusy = false;
   // At the very end of the chat the newest stays in view; a step up from there and the page is the
   // person's: nothing pulls it down. (The chat growing is no scroll: it doesn't change this.)
-  $('#st-feed', el).addEventListener('scroll', (e) => { const f = e.currentTarget; ST.away = f.scrollHeight - f.scrollTop - f.clientHeight > 8; }, { passive: true });
+  $('#st-feed', el).addEventListener('scroll', (e) => {
+    // Gone up is away, at the end is not. (The event comes a frame late: by then an answer may have
+    // grown below a person who touched nothing, so the distance alone says nothing.)
+    const f = e.currentTarget, top = f.scrollTop;
+    if (f.scrollHeight - top - f.clientHeight <= 8) ST.away = false;
+    else if (top < (ST.feedTop ?? 0) - 1) ST.away = true;
+    ST.feedTop = top;
+  }, { passive: true });
   $('#st-feed', el).addEventListener('scroll', async (e) => {
     if (earlierBusy || e.target.scrollTop > 40 || !e.target.querySelector('[data-earlier]')) return;
     const t = stCurrent();
@@ -539,6 +546,7 @@ function stBuild() {
     earlierBusy = true;
     try { await stEarlier(t); } finally { setTimeout(() => { earlierBusy = false; }, 250); }
   }, { passive: true });
+  $('#st-feed', el).addEventListener('keydown', stPicKey);
   $('#st-result', el).addEventListener('click', stOnResultClick);
   $('#st-result', el).addEventListener('pointerdown', stWipeDrag);
   $('#st-result', el).addEventListener('dblclick', stWipeDrag);
@@ -893,7 +901,7 @@ function stRenderFeed(t) {
     turn.items.forEach((it, ii) => {
       // An answer goes right after what was there when it was given.
       for (const a of answeredHere.filter((x) => x.after === ii)) work.push({ asked: a.choice === 'answer', html: answeredHtml(a) });
-      if (it.type === 'text') work.push({ ii, html: `<div class="st-say" data-key="t${ti}.${ii}">${stText(it.text)}</div>` });
+      if (it.type === 'text') work.push({ ii, html: `<div class="st-say" data-key="t${ti}.${ii}">${stText(it.text, { pics: true })}</div>` });
       else if (it.type === 'steps') {
         // The plan itself isn't a step: it shows as "step i of n" on the step being done.
         const steps = it.steps.filter((s) => s.tool !== 'TodoWrite');
@@ -957,6 +965,7 @@ function stRenderFeed(t) {
   tmp.innerHTML = html;
   const next = [...tmp.children];
   const firstPaint = feed.dataset.term !== t.id;
+  const onPicture = stPicFocus(feed);
   feed.dataset.term = t.id;
   feed.replaceChildren(...next.map((n) => {
     const o = old.get(n.dataset.key);
@@ -967,6 +976,8 @@ function stRenderFeed(t) {
   }));
   feed.dataset.html = html;
   stFillImages(feed);
+  stPicsFill(feed);
+  onPicture?.();
   stLoadThumbs(k);
   if (firstPaint) {
     // Opened: the person's last message at the top, the answer below it.
@@ -980,7 +991,9 @@ function stRenderFeed(t) {
   if (ask && (firstPaint || !old.has(ask.dataset.key) || ask.dataset.seen !== '1')) {
     ask.dataset.seen = '1';
     stKeepVisible(feed, ask);
+    ST.away = feed.scrollHeight - feed.scrollTop - feed.clientHeight > 8;
   }
+  ST.feedTop = feed.scrollTop;
 }
 
 // Scrolls the feed so `el` shows whole (its top first, when it is taller than the feed).
@@ -1030,13 +1043,25 @@ function stHasRunningStep(m) {
 
 // Light formatting of Claude's text: paragraphs, **bold**, lists, tables, blocks of code, `code`; a
 // file's name in `…` or in a link opens it in Files (studio-files.js).
-function stText(text) {
+function stText(text, { pics = false } = {}) {
   const lines = String(text).split('\n');
   let out = '', list = '';
   const close = () => { if (list) { out += `</${list}>`; list = ''; } };
   const cells = (row) => row.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => stInline(c.trim().replace(/\\\|/g, '|')));
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trimEnd();
+    let shown = pics && line.includes('![') ? stPicLine(line) : null;
+    if (shown) {
+      close();
+      // (An empty line between two pictures: still one frame.)
+      for (let next = i + 1; next < lines.length; next++) {
+        const more = lines[next].trim() ? stPicLine(lines[next].trimEnd()) : [];
+        if (!more) break;
+        if (more.length) { shown = [...shown, ...more]; i = next; }
+      }
+      out += stPicsHtml(shown, (x) => `<p>${stInline(`![${x.alt}](${x.to})`)}</p>`);
+      continue;
+    }
     const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
     if (fence) {
       close();
@@ -1088,6 +1113,8 @@ const stInline = (s) => {
   const kept = [], plain = [];
   const keep = (html, text = '') => { plain.push(text); return `\u0000${kept.push(html) - 1}\u0000`; };
   return out.replace(/\u0000/g, '').replace(/`([^`]+)`/g, (_, c) => keep(stFileRef(c, c) || `<code class="st-code">${c}</code>`, c))
+    // (A picture inside a sentence, or one from the internet: its link.)
+    .replace(/!\[([^\]]{0,300})\]\(([^()\s]{1,600})\)/g, (_, alt, to) => `[${alt.trim() || to.split(/[\\/]/).pop() || to}](${to})`)
     .replace(/\[([^\]]{1,300})\]\(([^()\s]{1,600})\)/g, (all, said, to) => { const text = said.replace(/\u0000(\d+)\u0000/g, (_, i) => plain[i]); const f = /^[a-z][a-z0-9+.-]+:/i.test(to) && !/^[a-z]:[\\/]/i.test(to) ? '' : stFileRef(to, text); return f ? keep(f) : /^https?:/i.test(to) ? keep(stLink(to, text)) : all; })
     .replace(/https?:\/\/[^\s<>\u0000]+/gi, (url) => { const end = /(?:&(?:quot|#39|gt|lt);.*|[.,;:!?*)\]'»”]+)$/i.exec(url)?.[0] || ''; return keep(stLink(url.slice(0, url.length - end.length), '')) + end; })
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i]);
@@ -1623,7 +1650,7 @@ function stOnResultClick(e) {
 // ---------------------------------------------------------------- chat actions
 
 async function stOnFeedClick(e) {
-  if (stHelloClick(e) || stWorkClick(e) || stqClick(e) || stPlanClick(e)) return;
+  if (stPicClick(e) || stHelloClick(e) || stWorkClick(e) || stqClick(e) || stPlanClick(e)) return;
   const link = e.target.closest('a.st-a');
   if (link) { e.preventDefault(); wb.toHost({ type: 'link', url: link.href }); return; }
   const file = e.target.closest('[data-openfile]');
@@ -2813,6 +2840,10 @@ function stViewerOpen(sel) {
     title = `${STW().shot} ${sel.key + 1}`;
     what = w.shot;
     body = `<div class="st-vw-img">${stImg(stShotKey(sh))}</div>`;
+  } else if (sel.kind === 'pic') {
+    title = basename(sel.key);
+    what = STW().viewer.picture;
+    body = '<div class="st-vw-img"><img alt=""></div>';
   } else {
     const f = k.model.files.get(sel.key);
     if (!f) return;
@@ -2844,6 +2875,8 @@ function stViewerOpen(sel) {
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); stViewerClose(); } });
   (ST.el || document.body).appendChild(el);
   stFillImages(el);
+  // (As it is on disk now, in full size.)
+  if (sel.kind === 'pic') stPicData(sel.key).then((src) => { el.querySelector('.st-vw-img img').src = src; }, () => { el.querySelector('.st-vw-img').textContent = stpicw().gone(title); });
   el.querySelector('[data-vw="close"]')?.focus({ preventScroll: true });
 }
 function stViewerClose() { for (const x of document.querySelectorAll('.st-viewer')) x.remove(); }

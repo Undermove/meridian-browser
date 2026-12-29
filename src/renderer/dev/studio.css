@@ -83,6 +83,20 @@
 .st-say ol { padding-left: 24px; }
 .st-say blockquote { margin: 0 0 8px; padding: 2px 0 2px 12px; border-left: 2px solid var(--border); }
 .st-say blockquote > :last-child { margin-bottom: 0; }
+/* A picture in an answer: a frame of one height, whatever is in it and before it is read. */
+.st-pics { margin: 4px 0 10px; }
+.st-pic-f { position: relative; height: 340px; border-radius: 12px; overflow: hidden; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); display: flex; align-items: center; justify-content: center; }
+.st-pic { width: 100%; height: 100%; padding: 8px; display: flex; align-items: center; justify-content: center; cursor: zoom-in; }
+.st-pic:focus-visible { outline: 2px solid var(--st-acc); outline-offset: -3px; border-radius: 12px; }
+.st-pic img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+.st-pic img:not([src]) { visibility: hidden; }
+.st-pic-go { position: absolute; top: 50%; width: 34px; height: 34px; margin-top: -17px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--surface); color: var(--text); box-shadow: 0 1px 6px rgba(0,0,0,.22), 0 0 0 .5px var(--border); }
+.st-pic-go.prev { left: 10px; } .st-pic-go.next { right: 10px; }
+.st-pic-go:hover { background: var(--surface-3); }
+.st-pics figcaption { display: flex; gap: 10px; justify-content: space-between; padding: 6px 2px 0; font-size: 12.5px; line-height: 1.4; color: var(--text-muted); }
+.st-pics figcaption span { min-width: 0; overflow-wrap: anywhere; } .st-pics figcaption small { flex: none; font-size: 12px; }
+.st-pic-none { font-size: 13px; color: var(--text-muted); padding: 0 16px; overflow-wrap: anywhere; } p.st-pic-none { padding: 0; }
+@media (max-width: 760px) { .st-pic-f { height: 240px; } }
 .st-note { font-size: 12px; color: var(--text-muted); background: var(--surface-2); border-radius: 8px; padding: 6px 10px; }
 .st-steps { display: flex; flex-direction: column; gap: 1px; margin-top: -4px; }
 .st-step { display: flex; align-items: center; gap: 10px; min-height: 28px; padding: 3px 8px; border-radius: 7px; font-size: 13px; color: var(--text-muted); }
@@ -91,7 +105,7 @@
 
 .st-step.running { color: var(--text); font-weight: 500; background: var(--surface-2); }
 .st-step.running .st-si { background: var(--st-acc-t); color: var(--st-acc); }
-.st-step.denied .st-st, .st-step.error .st-st { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text-muted) 60%, transparent); }
+.st-step.denied .st-st { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text-muted) 60%, transparent); }
 
 @keyframes st-tick { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .st-thinking { font-size: 13px; color: var(--text-muted); padding: 2px 8px; }
@@ -342,8 +356,10 @@ body.st-resizing, body.st-resizing * { cursor: col-resize !important; user-selec
 .st-out-end { font-size: 12px; color: var(--text-muted); }
 .st-out .st-pre { margin: 4px 0; }
 .st-out .st-pre pre { font-size: 11.5px; max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+/* (Its last lines, when they don't fit: from the end.) */
+.st-out .st-pre pre.st-out-tail { display: flex; flex-direction: column-reverse; }
 .st-out-cut { padding: 6px 12px 0; font-size: 11.5px; color: var(--text-muted); }
-.st-step-more { flex-basis: 100%; padding: 2px 0 4px 25px; font: 11px/1.4 var(--mono, ui-monospace, monospace); color: var(--text-muted); overflow-wrap: anywhere; animation: st-fade 120ms ease-out; }
+.st-step-more { flex-basis: 100%; padding: 2px 0 4px 32px; font: 11px/1.4 var(--mono, ui-monospace, monospace); color: var(--text-muted); overflow-wrap: anywhere; animation: st-fade 120ms ease-out; }
 /* the note, small and plain */
 .st-note { display: flex; gap: 6px; align-items: center; background: none; padding: 0 2px; font-size: 11.5px; }
 .st-note .ic { flex: none; opacity: 0.7; }

@@ -1,0 +1,144 @@
+// Pictures in an answer in Studio's chat: a frame with arrows, the viewer, nothing from the internet. A stand-in Claude Code
+// answers: nothing reaches a real AI.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import http from 'node:http';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { launch, SB } from './harness.mjs';
+import { realGit, standIn } from './stand_in.mjs';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const FAKE_CLAUDE = String.raw`const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
+const args = process.argv.slice(2), cwd = process.cwd();
+const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+if (args.includes('--version')) { console.log('2.1.358 (Claude Code)'); process.exit(0); }
+if (args.includes('--help')) { console.log('--no-session-persistence --include-partial-messages'); process.exit(0); }
+{
+const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+const sid = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : path.basename(cwd) + '-' + process.pid;
+fs.appendFileSync(path.join(cwd, '.models'), JSON.stringify(args.includes('--model') ? args[args.indexOf('--model') + 1] : '') + '\n');
+const tdir = path.join(cwd, '.transcripts'); fs.mkdirSync(tdir, { recursive: true });
+const tpath = path.join(tdir, sid + '.jsonl'); if (!fs.existsSync(tpath)) fs.writeFileSync(tpath, '');
+const ev = (event, f) => JSON.stringify({ hook_event_name: event, session_id: sid, transcript_path: tpath, cwd, ...f });
+function hook(event, f = {}) {
+  for (const e of settings.hooks[event] || []) {
+    const m = e.matcher || '*';
+    if (m !== '*' && !m.split('|').includes(f.tool_name || '')) continue;
+    for (const h of e.hooks) if (!h.command.includes('secret-guard --permission')) try { execSync(h.command, { input: ev(event, f), encoding: 'utf8' }); } catch {}
+  }
+}
+let n = 0;
+const line = (kind, content) => fs.appendFileSync(tpath, JSON.stringify({ type: kind, uuid: 'l' + ++n, sessionId: sid, timestamp: new Date().toISOString(), message: { role: kind, content } }) + '\n');
+function turn(prompt) {
+  fs.appendFileSync(path.join(cwd, '.prompts'), JSON.stringify(prompt) + '\n');
+  hook('UserPromptSubmit', { prompt });
+  line('user', prompt);
+  line('assistant', [{ type: 'text', text: fs.readFileSync(path.join(cwd, '.answer'), 'utf8') + '\n\nDid: ' + prompt }]);
+  hook('Stop');
+}
+if (process.stdin.isTTY) process.stdin.setRawMode(true);
+hook('SessionStart', { model: 'claude-opus-5-5', source: 'startup' });
+process.stdout.write('READY\n');
+let buf = '';
+process.stdin.on('data', (d) => {
+  buf += d.toString('utf8');
+  if (!/[\r\n]$/.test(buf) || !buf.includes('\x1b[201~')) return;
+  const text = buf.replace(/\x1b\[20[01]~/g, '').trim();
+  buf = '';
+  if (text) turn(text);
+});
+}
+`;
+
+// A PNG of one colour.
+function png(w, h, rgb) {
+  const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), o = Buffer.alloc(b.length + 8); o.writeUInt32BE(d.length); b.copy(o, 4); o.writeUInt32BE(zlib.crc32(b), b.length + 4); return o; };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, Buffer.from(rgb))]);
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(Buffer.concat(Array(h).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
+}
+
+async function click(wb, sel) {
+  const p = await wb.waitFor(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`, 10000);
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await wb.cdp.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
+}
+async function key(wb, k, code, vk, modifiers = 0) {
+  for (const type of ['rawKeyDown', 'keyUp']) await wb.cdp.send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk, modifiers });
+}
+const type = (wb, text) => wb.cdp.send('Input.insertText', { text });
+async function say(wb, text) { await click(wb, '#st-input'); await type(wb, text); await click(wb, '#st-send'); }
+const has = (sel, words) => `(document.querySelector(${JSON.stringify(sel)})?.innerText || '').includes(${JSON.stringify(words)})`;
+
+test('Studio: pictures in an answer', async () => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-read-')));
+  const repo = path.join(home, 'shop'); fs.mkdirSync(repo);
+  fs.writeFileSync(path.join(repo, 'cart.js'), 'export const a = 1;\n');
+  fs.writeFileSync(path.join(repo, '.gitignore'), '.*\n');
+  fs.mkdirSync(path.join(repo, 'shots'));
+  fs.writeFileSync(path.join(repo, 'shots/before.png'), png(1800, 900, [180, 80, 60]));
+  fs.writeFileSync(path.join(repo, 'shots/after.png'), png(400, 800, [60, 90, 180]));
+  fs.writeFileSync(path.join(home, 'secret.png'), png(10, 10, [1, 2, 3]));
+  let asked = 0;
+  const net = http.createServer((_, r) => { asked++; r.end(); });
+  await new Promise((r) => net.listen(0, '127.0.0.1', r));
+  const far = `http://127.0.0.1:${net.address().port}/chart.png`;
+  fs.writeFileSync(path.join(repo, '.answer'), ['Look:', '', '![Before](shots/before.png)', '![After](shots/after.png)', '', `Net: ![chart](${far})`, '', '![Secret](../secret.png)', '', '![Lost](shots/lost.png)', '', ...Array.from({ length: 30 }, (_, i) => `Line ${i}\n`)].join('\n'));
+  const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd: repo, stdio: 'ignore' });
+  git('init', '-q'); git('add', '-A', '-f'); git('commit', '-qm', 'start');
+  const bin = path.join(home, 'bin'); fs.mkdirSync(bin);
+  standIn(bin, 'claude', FAKE_CLAUDE.replaceAll('process.env.HOME', JSON.stringify(home)));
+  realGit(bin);
+  const profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-')));
+  const b = await launch(['about:blank'], { profile, args: [`--meridian-test-studio-home=${path.join(profile, 'Meridian Studio')}`, `--meridian-test-project=${repo}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify', `--meridian-test-home=${home}`, `--meridian-accounts-home=${home}`, '--lang=en-US'] });
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000);
+    await b.eval('app.$.tabstrip.runCommand(16, 0)');
+    const wb = await b.page('chrome://workbench');
+    const size = (width, height) => wb.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await size(1360, 860);
+    await wb.waitFor(`typeof ST === 'object' && ST.on && !document.querySelector('#welcome').hidden`, 20000);
+    await click(wb, '#open-folder');
+    await wb.waitFor(`S.project?.root === ${JSON.stringify(repo)}`, 15000);
+    await click(wb, '#st-switch-dock [data-view="studio"]');
+    await wb.waitFor(has('.st-hello h2', 'shop'), 15000);
+    await say(wb, 'First job');
+    await wb.waitFor(has('#st-feed', 'Did: First job'), 25000);
+    // Read when they come near the screen, into a frame that already has its height.
+    const frame = `document.querySelector('#st-feed .st-pics .st-pic-f')`;
+    const shown = `document.querySelector('#st-feed .st-pics img')?.naturalWidth || 0`;
+    const tall = await wb.eval(`${frame}.offsetHeight`);
+    assert.ok(tall > 200, `the frame is ${tall} high`);
+    await wb.eval(`document.querySelector('#st-feed .st-pics').scrollIntoView({ block: 'center' })`);
+    const top = await wb.eval(`document.querySelector('#st-feed').scrollTop`);
+    await wb.waitFor(`(${shown}) === 1520`, 8000);
+    await wb.waitFor(has('#st-feed .st-pic-none', 'lost.png'), 8000);
+    assert.equal(await wb.eval(`${frame}.offsetHeight`), tall);
+    assert.ok(Math.abs(await wb.eval(`document.querySelector('#st-feed').scrollTop`) - top) <= 1, 'the feed stays where it was read');
+    // The next one by its arrow, back by the keyboard; the focus stays on the arrow.
+    const label = `document.querySelector('#st-feed .st-pics figcaption').innerText.replace(/\\s+/g, ' ')`;
+    assert.match(await wb.eval(label), /^Before 1/);
+    await click(wb, '#st-feed [data-picgo="1"]');
+    await wb.waitFor(`/^After 2/.test(${label}) && (${shown}) === 400`, 8000);
+    await wb.waitFor(`document.activeElement.dataset.picgo === '1'`, 5000);
+    assert.equal(await wb.eval(`${frame}.offsetHeight`), tall);
+    await key(wb, 'ArrowLeft', 'ArrowLeft', 37);
+    await wb.waitFor(`/^Before 1/.test(${label})`, 5000);
+    // Large, in the viewer: the file itself; Esc closes it.
+    await click(wb, '#st-feed .st-pic');
+    await wb.waitFor(`document.querySelector('.st-viewer img')?.naturalWidth === 1800`, 8000);
+    await key(wb, 'Escape', 'Escape', 27);
+    await wb.waitFor(`!document.querySelector('.st-viewer')`, 5000);
+    // One from the internet is a link; one outside the project isn't shown.
+    assert.equal(await wb.eval(`[...document.querySelectorAll('#st-feed a.st-a')].map((a) => a.textContent).join()`), 'chart');
+    assert.equal(asked, 0);
+    assert.equal(await wb.eval(`document.querySelectorAll('#st-feed .st-pics').length`), 1);
+  } finally {
+    await b.close();
+    net.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

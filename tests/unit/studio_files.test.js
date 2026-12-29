@@ -11,10 +11,10 @@ const read = (f) => fs.readFileSync(path.join(DEV, f), 'utf8');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const saved = new Map();
 const page = vm.createContext({ ST: { lang: 'en' }, IS_MAC: true, esc, icon: () => '', localStorage: { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v) } });
-for (const f of ['studio-files.js', 'studio-model.js', 'studio-mention.js']) vm.runInContext(read(f), page, { filename: f });
+for (const f of ['studio-files.js', 'studio-media.js', 'studio-model.js', 'studio-mention.js']) vm.runInContext(read(f), page, { filename: f });
 // (studio.js itself needs the page: only its text formatting.)
 const studio = read('studio.js');
-const from = studio.indexOf('function stText(text) {');
+const from = studio.indexOf('function stText(text');
 vm.runInContext(studio.slice(from, studio.indexOf('\n', studio.indexOf('const ST_FILE_EXT', from))), page);
 const run = (code) => vm.runInContext(code, page);
 const same = (code, want) => assert.deepEqual(JSON.parse(JSON.stringify(run(code))), want);

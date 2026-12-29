@@ -121,7 +121,7 @@
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /* global ST, esc, icon, toast, stRender, stCurrent, stTask */
-const STO_WORDS = {
+const STOUT_WORDS = {
   ru: {
     code: (n) => `Код выхода ${n}`, stopped: 'Команду остановили', background: 'Запущена в фоне', timedOut: (t) => `Не уложилась во время: ${t}`,
     none: 'Команда ничего не вывела', gone: 'Студия хранит вывод только последних команд. Этот посмотрите в терминале.', noText: 'Причину агент не записал',
@@ -141,12 +141,12 @@ const STO_WORDS = {
     less: '접기', cut: '출력의 끝부분만 표시됩니다', copy: '출력 복사', copied: '출력을 복사했습니다', label: '명령 출력',
   },
 };
-const stow = () => STO_WORDS[ST.lang] || STO_WORDS.en;
+const stoutw = () => STOUT_WORDS[ST.lang] || STOUT_WORDS.en;
 const STO_LINES = 12;
 
 // Under a step, open: how it ended, its last lines, the rest on a click. Folded: only what went wrong.
 function stOutputHtml(s, state, open, secs) {
-  const o = s.out, w = stow();
+  const o = s.out, w = stoutw();
   if (!o) return '';
   if (!open) {
     const why = state === 'error' ? StudioOutput.errorLine(o) || (o.timedOut ? w.timedOut(secs(o.timedOut)) : o.code !== undefined ? w.code(o.code) : '') : '';
@@ -163,7 +163,7 @@ function stOutputHtml(s, state, open, secs) {
   const note = o.gone ? w.gone : !all.length && !o.background && !o.stopped ? (failed ? w.noText : w.none) : '';
   return `<div class="st-out" role="group" aria-label="${esc(w.label)}">
     ${ends.length || note ? `<div class="st-out-end">${esc([...ends, note].filter(Boolean).join(' · '))}</div>` : ''}
-    ${all.length ? `<div class="st-pre">${o.cut && (whole || !hidden) ? `<div class="st-out-cut">${esc(w.cut)}</div>` : ''}<button type="button" data-copyout="${esc(s.id)}" title="${esc(w.copy)}" aria-label="${esc(w.copy)}">${icon('copy', 13)}</button><pre tabindex="0">${esc(shown.join('\n'))}</pre></div>` : ''}
+    ${all.length ? `<div class="st-pre">${o.cut && (whole || !hidden) ? `<div class="st-out-cut">${esc(w.cut)}</div>` : ''}<button type="button" data-copyout="${esc(s.id)}" title="${esc(w.copy)}" aria-label="${esc(w.copy)}">${icon('copy', 13)}</button><pre${whole ? '' : ' class="st-out-tail"'} tabindex="0">${esc(shown.join('\n'))}</pre></div>` : ''}
     ${hidden ? `<button type="button" class="st-link-btn" data-wholeout="${esc(s.id)}" aria-expanded="${!!whole}">${esc(whole ? w.less : w.more(hidden))}</button>` : ''}
   </div>`;
 }
@@ -186,7 +186,7 @@ function stOutputClick(e) {
   if (copy) {
     const t = stCurrent();
     const step = t && stTask(t).model.turns.flatMap((x) => x.items).flatMap((x) => x.steps || []).find((x) => x.id === copy.dataset.copyout);
-    if (step?.out) navigator.clipboard.writeText(step.out.text).then(() => toast(stow().copied), () => {});
+    if (step?.out) navigator.clipboard.writeText(step.out.text).then(() => toast(stoutw().copied), () => {});
   }
   return true;
 }
