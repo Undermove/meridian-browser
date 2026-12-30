@@ -112,6 +112,12 @@ async function settled(b) {
   await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 20000);
 }
 
+// Its crash handler can hold the profile a moment after the browser has gone (on Windows the
+// folder can't be removed yet): wait for it, and never let the cleanup hide what went wrong.
+function removeProfile(profile) {
+  try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } catch {}
+}
+
 // A first start, a crash, the next start with its question open.
 async function crashAndAsk({ lang, dsn }) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
@@ -133,7 +139,7 @@ async function crashAndAsk({ lang, dsn }) {
       await b.waitFor(shown, 15000);
       return { b, profile };
     } catch (e) { await b.close(); throw e; }
-  } catch (e) { fs.rmSync(profile, { recursive: true, force: true }); throw e; }
+  } catch (e) { removeProfile(profile); throw e; }
 }
 
 test('«Отправить» uploads that crash\'s dump, scrubbed, with the versions and the system; asked once', async () => {
@@ -184,7 +190,7 @@ test('«Отправить» uploads that crash\'s dump, scrubbed, with the vers
       assert.equal(await again.eval(shown), false, 'not asked twice about one crash');
       assert.equal(sentry.uploads.length, 1);
     } finally { await again.close(); }
-  } finally { await b.close(); await sentry.close(); fs.rmSync(profile, { recursive: true, force: true }); }
+  } finally { await b.close(); await sentry.close(); removeProfile(profile); }
 });
 
 test('«Не отправлять» sends nothing, and isn\'t asked again', async () => {
@@ -205,7 +211,7 @@ test('«Не отправлять» sends nothing, and isn\'t asked again', asyn
       assert.equal(await again.eval(shown), false, 'not asked again');
       assert.equal(sentry.uploads.length, 0);
     } finally { await again.close(); }
-  } finally { await b.close(); await sentry.close(); fs.rmSync(profile, { recursive: true, force: true }); }
+  } finally { await b.close(); await sentry.close(); removeProfile(profile); }
 });
 
 test('without a DSN Meridian never asks', async () => {
@@ -221,5 +227,5 @@ test('without a DSN Meridian never asks', async () => {
       await sleep(5000);
       assert.equal(await b.eval(shown), false, 'no question without a Sentry project');
     } finally { await b.close(); }
-  } finally { fs.rmSync(profile, { recursive: true, force: true }); }
+  } finally { removeProfile(profile); }
 });
