@@ -32,10 +32,33 @@ while True:
         out('GOT ' + repr(c) + '\\r\\n')
 `;
 
-test('Codex tells by itself that it works, waits and is done; Enter in a menu is no work', { skip: process.platform === 'win32' && 'the stand-in agent is a Python script' }, async () => {
+// Windows: the same stand-in in node, behind npm's codex.cmd wrapper.
+function fakeJs() {
+  const args = process.argv.slice(2);
+  if (args.includes('--help') || args.includes('--version')) { console.log('codex-cli 0.180.0'); process.exit(0); }
+  const out = (s) => process.stdout.write(s);
+  const say = (st) => out('\x1b]7501;state=' + st + ':app=codex\x1b\\');
+  process.stdin.setRawMode(true);
+  say('idle');
+  out('READY\r\n');
+  const states = { w: 'working', r: 'blocked:kind=permission', q: 'blocked:kind=question', i: 'idle' };
+  process.stdin.on('data', (d) => {
+    const c = d.toString();
+    if (states[c]) say(states[c]);
+    else out('GOT ' + JSON.stringify(c) + '\r\n');
+  });
+}
+
+const putStandIn = (bin) => {
+  if (process.platform !== 'win32') return fs.writeFileSync(path.join(bin, 'codex'), FAKE, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'codex.js'), `(${fakeJs})();\n`);
+  fs.writeFileSync(path.join(bin, 'codex.cmd'), `@"${process.execPath}" --no-warnings "%~dp0codex.js" %*\r\n`);
+};
+
+test('Codex tells by itself that it works, waits and is done; Enter in a menu is no work', async () => {
   const tmp = (p) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), p)));
   const project = tmp('meridian-cw-'), home = tmp('meridian-e2e-agent-home-'), bin = tmp('meridian-e2e-bin-');
-  fs.writeFileSync(path.join(bin, 'codex'), FAKE, { mode: 0o755 });
+  putStandIn(bin);
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, `--meridian-agent-home=${home}`, '--meridian-no-notify'] });
   let wb;
   try {
