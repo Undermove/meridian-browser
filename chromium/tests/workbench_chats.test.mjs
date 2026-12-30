@@ -379,6 +379,15 @@ test('Chats list: what each finished session wants — a PR, an error, a result 
     await wb.waitFor(`${kind(d)} === 'permission'`, 15000);
     await b.waitFor(`${badgeText} === 'permission:1'`);
     assert.ok(await wb.eval(`!!document.querySelector('#term-tab-list .ttab.active .ss-kind.permission svg')`), 'the tab shows the icon');
+    // A narrow window (706 px, as in a 990 px one on Windows): the result's words keep room to be clicked.
+    const narrow = (width) => wb.cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 640, deviceScaleFactor: 1, mobile: false });
+    await narrow(706);
+    await wb.waitFor(`innerWidth === 706`);
+    await shot(wb, 'chats-narrow.png');
+    const words = await wb.eval(`[...document.querySelectorAll('#chats-view .chat-row')].map((o) => { const r = o.querySelector('.chat-words').getBoundingClientRect(); return { width: r.width, inside: [...o.querySelectorAll('.chat-sub > *')].every((e) => e.getBoundingClientRect().right <= o.getBoundingClientRect().right + 0.5) }; })`);
+    assert.equal(words.length, 4);
+    assert.ok(words.every((w) => w.width >= 40 && w.inside), JSON.stringify(words));
+    await wb.cdp.send('Emulation.clearDeviceMetricsOverride');
     // A click on the result's words opens the file; the session is seen.
     await click(wb, `${row(a)}.querySelector('.chat-words')`);
     await wb.waitFor(`S.activeTab?.path === 'notes.md'`, 10000);

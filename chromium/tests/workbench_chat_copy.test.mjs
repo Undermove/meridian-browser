@@ -190,6 +190,13 @@ test('a chat with its own copy of the project: made, its site beside it, its cha
     await wb.waitFor(`!document.querySelector('#modal-overlay').hidden && document.querySelector('#modal h3')?.textContent === 'Close “Alpha”'`, 10000);
     assert.match(await wb.eval(`document.querySelector('#modal p').textContent`), /^Its copy has 1 changed file not in your project yet\. What about the copy\?$/);
     assert.deepEqual(await wb.eval(`[...document.querySelectorAll('#modal .modal-actions button')].map((x) => x.textContent)`), ['Cancel', 'Keep the copy', 'Delete copy and changes']);
+    // In a page 349 px wide (beside a site) the whole dialog is there, each button in it.
+    await wb.cdp.send('Emulation.setDeviceMetricsOverride', { width: 349, height: 640, deviceScaleFactor: 1, mobile: false });
+    await wb.waitFor(`innerWidth === 349`);
+    if (process.env.MERIDIAN_SHOTS) { const { data } = await wb.cdp.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(process.env.MERIDIAN_SHOTS, 'copy-narrow.png'), Buffer.from(data, 'base64')); }
+    const spans = await wb.eval(`[document.querySelector('#modal'), ...document.querySelectorAll('#modal button')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; })`);
+    assert.ok(spans.every(([l, r]) => l >= 0 && r <= 349), JSON.stringify(spans));
+    await wb.cdp.send('Emulation.clearDeviceMetricsOverride');
     await shot(b, '5-close-question');
     // Cancel: nothing happens.
     await click(wb, modalButton('Cancel'));
