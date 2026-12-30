@@ -93,7 +93,7 @@ export function changedSince(before, list = GUARDED) {
 const OWNER_VARS = /^(CLAUDE|CLAUDECODE|ANTHROPIC|OPENAI|CODEX|COPILOT|GEMINI|GOOGLE_(API|GENAI|CLOUD)|VERTEX|XAI_|MISTRAL|DEEPSEEK|GROQ|OPENROUTER|OLLAMA|QWEN|DASHSCOPE|CURSOR|WINDSURF|CODEIUM|AMP_|FACTORY|DROID|GOOSE|OPENCODE|AIDER|LITELLM|HF_|HUGGING|AWS_|AZURE_|GH_|GITHUB_|GITLAB_|HOMEBREW_GITHUB|NPM_TOKEN|NODE_AUTH_TOKEN|VSCODE_|TERM_PROGRAM|ZDOTDIR|XDG_(CONFIG|DATA|STATE|CACHE)_HOME|SSH_AUTH_SOCK|__MISE|MISE_)/i;
 const SECRET_NAMES = /(_API_KEY|_TOKEN|_SECRET|_PASSWORD|_PASS|_KEY)$/i;
 // The agent CLIs Meridian looks for: a PATH folder with one of them is the owner's real install.
-const AGENT_CLIS = ['claude', 'codex', 'copilot', 'gemini', 'qwen', 'opencode', 'cursor-agent', 'amp', 'droid', 'goose', 'aider', 'crush', 'kiro-cli'];
+const AGENT_CLIS = ['claude', 'codex', 'copilot', 'gemini', 'qwen', 'opencode', 'cursor-agent', 'amp', 'droid', 'goose', 'grok', 'aider', 'crush', 'kiro-cli'];
 
 export const STRIPPED = [];
 export function stripOwnerEnv(env = process.env) {

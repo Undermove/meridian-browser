@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 30 Dec 2026 20:55:56 +0400
+Subject: [PATCH] Meridian: a hook test's path is POSIX only
+
+---
+ chrome/browser/meridian/mission/mission_hook_unittest.cc | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/chrome/browser/meridian/mission/mission_hook_unittest.cc b/chrome/browser/meridian/mission/mission_hook_unittest.cc
+index bcfd741d82f..05820a7bb15 100644
+--- a/chrome/browser/meridian/mission/mission_hook_unittest.cc
++++ b/chrome/browser/meridian/mission/mission_hook_unittest.cc
+@@ -111,7 +111,9 @@ TEST(MissionHookTest, OtherAgentsEventsReadAsClaudeCodes) {
+   EXPECT_EQ(*line.FindString("kind"), "gemini");
+   EXPECT_EQ(*line.FindString("event"), "PreToolUse");
+   EXPECT_EQ(*line.FindString("tool"), "Write");
++#if !BUILDFLAG(IS_WIN)  // (A path from "/" isn't absolute there.)
+   EXPECT_EQ(*line.FindString("edited"), "a/b.js");
++#endif
+   EXPECT_FALSE(line.contains("transcript_path"));
+   EXPECT_EQ(base::WriteJson(line)->find("secret"), std::string::npos);
+   line = FromAgentEvent("gemini", Parse(R"({"hook_event_name": "Notification",

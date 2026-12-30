@@ -24,6 +24,7 @@
     amp: { label: 'Amp', record: '', stop: '\x1b' },
     goose: { label: 'Goose', record: '', stop: '\x03' },
     droid: { label: 'Droid', record: '', stop: '\x1b' },
+    grok: { label: 'Grok Build', short: 'Grok', record: '', stop: '\x1b' },
   };
   const ORDER = Object.keys(AGENTS);
   const isAgent = (kind) => Object.prototype.hasOwnProperty.call(AGENTS, kind);

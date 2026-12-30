@@ -34,7 +34,8 @@ const STM_WORDS = {
 const stmw = () => STM_WORDS[ST.lang] || STM_WORDS.en;
 const STM_NAMES = { fable: 'Fable', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
 const STM_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const STM_FLAG = ['claude', 'codex', 'gemini', 'qwen', 'copilot', 'opencode', 'cursor'];  // (agents.cc: --model)
+const STM_FLAG = ['claude', 'codex', 'gemini', 'qwen', 'copilot', 'opencode', 'cursor', 'grok', 'amp', 'droid'];  // (agents.cc: --model)
+const STM_EFFORT_FLAG = ['claude', 'codex', 'copilot', 'grok', 'amp', 'droid'];  // (agents.cc: --effort)
 const STM_KEY = 'meridian.studio.models';
 const stmOk = (id) => /^[A-Za-z0-9._:/@[\]-]{1,100}$/.test(id) && !id.startsWith('-');
 
@@ -143,7 +144,7 @@ function stmTyped(kind, value) {
 function stmForNew(kind, home) {
   const out = {};
   if (ST.nextLlm && STM_FLAG.includes(kind) && !(home && kind === 'claude' && ST.nextLlm === 'sonnet')) out.model = ST.nextLlm;
-  if (ST.nextEffort && (kind === 'claude' || kind === 'codex')) out.effort = ST.nextEffort;
+  if (ST.nextEffort && STM_EFFORT_FLAG.includes(kind)) out.effort = ST.nextEffort;
   return out;
 }
 function stmStarted(t, asked) {
@@ -194,7 +195,7 @@ function stmRender(t) {
       : `<button type="button" data-llmother><i class="st-mode-sp"></i><span><b>${esc(kind === 'claude' ? w.other : w.otherOf)}</b></span></button>`);
     // (/model and /effort in a running chat are saved by Claude Code as the person's default; the flags aren't.)
     if (running) rows.push(`<p class="st-m-keeps">${esc(w.keeps)}</p>`);
-    const levels = kind === 'claude' || kind === 'codex' ? `<div class="st-m-eff"><b>${esc(w.effort)}</b><div role="radiogroup" aria-label="${esc(w.effort)}">${STM_EFFORTS.map((x) => `<button type="button" role="radio" aria-checked="${x === effort}" data-effort="${x}">${esc(w.levels[x])}</button>`).join('')}</div><small>${esc(w.effortHint)}</small></div>` : '';
+    const levels = STM_EFFORT_FLAG.includes(kind) ? `<div class="st-m-eff"><b>${esc(w.effort)}</b><div role="radiogroup" aria-label="${esc(w.effort)}">${STM_EFFORTS.map((x) => `<button type="button" role="radio" aria-checked="${x === effort}" data-effort="${x}">${esc(w.levels[x])}</button>`).join('')}</div><small>${esc(w.effortHint)}</small></div>` : '';
     menu = `<div class="st-tmenu st-mode-menu st-m-menu" role="menu" aria-label="${esc(w.title)}">${rows.join('')}${levels}</div>`;
   }
   const html = can ? `<button type="button" class="st-mode-btn" data-llm-open title="${esc(w.title)}" aria-haspopup="menu" aria-expanded="${!!menu}"><span class="st-mode-n">${esc(label)}</span>${icon('chevronDown', 11)}</button>${menu}`

@@ -39,7 +39,8 @@ test('"word ⇥" in the command bar: a site keyword searches that site; claude/s
   await new Promise((r) => site.listen(0, '127.0.0.1', r));
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
   const log = fakeClaude(bin);
-  const b = await launch([`http://127.0.0.1:${site.address().port}/`], { args: [`--meridian-agents-path=${bin}`] });
+  // (No real Google: on some networks it answers a search with «are you a robot», at another address.)
+  const b = await launch([`http://127.0.0.1:${site.address().port}/`], { args: ['--host-resolver-rules=MAP *.google.com ~NOTFOUND', `--meridian-agents-path=${bin}`] });
   const openBar = async () => {
     await b.click(`${SB}.getElementById('newTabButton')`);
     await b.waitFor(`${BAR}.open && ${BAR}.$.address.matches(':focus-within') && ${BAR}.keywords_.size > 0`);

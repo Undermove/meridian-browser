@@ -106,7 +106,10 @@
       let raw;
       try { raw = JSON.parse(line); } catch { continue; }
       if (!raw || typeof raw !== 'object') continue;
-      for (const ev of adapt ? adapt(raw, m.adapt) : [raw]) if (feedEvent(m, ev, rootDir, side)) changed = true;
+      for (const ev of adapt ? adapt(raw, m.adapt) : [raw]) {
+        if (adapt) alsoDone(ev, m.adapt);
+        if (feedEvent(m, ev, rootDir, side)) changed = true;
+      }
     }
     return changed;
   }
@@ -281,10 +284,38 @@
     return st.cwd ? `${st.cwd.replace(/\/+$/, '')}/${p.replace(/^\.\//, '')}` : '';
   }
 
-  // The files an apply_patch (Codex) adds or changes: the first, and whether it is new.
-  function patchFile(patch) {
-    const m = /\*\*\* (Add|Update) File: (.+)/.exec(String(patch || ''));
-    return m ? { path: m[2].trim(), created: m[1] === 'Add' } : null;
+  // The files an apply_patch (Codex) adds, changes or deletes, each with its edits: the lines taken
+  // out and put in, one edit for every run of them (the lines around it are only where it is).
+  function patchFiles(patch) {
+    const files = [];
+    let f = null, cut = [], put = [];
+    const flush = () => {
+      if (f && (cut.length || put.length)) f.edits.push({ old_string: cut.join('\n'), new_string: put.join('\n') });
+      cut = [];
+      put = [];
+    };
+    for (const line of String(patch || '').split('\n')) {
+      const head = /^\*\*\* (Add|Update|Delete) File: (.+)/.exec(line);
+      if (head) { flush(); files.push(f = { path: head[2].trim(), created: head[1] === 'Add', edits: [] }); continue; }
+      if (/^\*\*\* End Patch/.test(line)) break;
+      if (!f || line.startsWith('***')) continue;
+      if (line[0] === '-') cut.push(line.slice(1));
+      else if (line[0] === '+') put.push(line.slice(1));
+      else flush();
+    }
+    flush();
+    return files;
+  }
+
+  // What an edit changed, in Claude's words for it (every agent has its own).
+  const str = (...all) => all.find((x) => typeof x === 'string');
+  function editOf(a) {
+    const from = str(a.old_string, a.oldString, a.old_str), to = str(a.new_string, a.newString, a.new_str, a.insert_text);
+    return from === undefined && to === undefined ? null : { old_string: from || '', new_string: to || '' };
+  }
+  function editInput(a, file) {
+    const list = Array.isArray(a.edits) ? a.edits.map((x) => editOf(x || {})).filter(Boolean) : [];
+    return { file_path: file, ...(list.length ? { edits: list } : editOf(a)) };
   }
 
   // An agent's tool as Claude's: {name, input}.
@@ -296,13 +327,21 @@
     // Meridian's browser tools, however the agent prefixes them (meridian__x, meridian_x, mcp__meridian__x).
     const mcp = /^(?:mcp__)?(meridian|figma)(?:__|_|\.)(.+)$/i.exec(n);
     if (mcp) return { name: `mcp__${mcp[1].toLowerCase()}__${mcp[2]}`, input: a };
+    // (Codex may also hand its patch to the shell.)
+    if (/\bapply_patch\b/.test(String(cmd ?? '')) && /\*\*\* Begin Patch/.test(cmd)) return asClaudeTool('apply_patch', String(cmd), st);
     if (/^(exec_command|shell|local_shell|bash|run_shell_command|shell_command|run_terminal_cmd)$/i.test(n)) return { name: 'Bash', input: { command: String(cmd ?? ''), description: a.description || '' } };
     if (/^(apply_patch)$/i.test(n)) {
-      const f = patchFile(typeof args === 'string' ? args : a.input || a.patch);
-      return f ? { name: f.created ? 'Write' : 'Edit', input: { file_path: abs(f.path, st) } } : { name: 'Edit', input: {} };
+      const [f, ...more] = patchFiles(typeof args === 'string' ? args : a.input || a.patch || a.patchText).map((x) => ({
+        name: x.created ? 'Write' : 'Edit',
+        input: { file_path: abs(x.path, st), ...(x.created ? { content: x.edits.map((e) => e.new_string).join('\n') } : { edits: x.edits }) },
+      }));
+      return f ? { ...f, more } : { name: 'Edit', input: {} };
     }
-    if (/^(write_file|write|create|create_file)$/i.test(n)) return { name: 'Write', input: { file_path: file } };
-    if (/^(replace|edit|edit_file|str_replace|str_replace_editor|multiedit|patch)$/i.test(n)) return { name: 'Edit', input: { file_path: file } };
+    if (/^(write_file|write|create|create_file)$/i.test(n)) return { name: 'Write', input: { file_path: file, content: str(a.content, a.file_text) ?? '' } };
+    // (One tool for all of it: its command says which.)
+    if (/^str_replace_editor$/i.test(n) && a.command === 'view') return { name: 'Read', input: { file_path: file } };
+    if (/^str_replace_editor$/i.test(n) && a.command === 'create') return { name: 'Write', input: { file_path: file, content: str(a.content, a.file_text) ?? '' } };
+    if (/^(replace|edit|edit_file|str_replace|str_replace_editor|multiedit|patch)$/i.test(n)) return { name: 'Edit', input: editInput(a, file) };
     if (/^(read_file|read|view|read_many_files)$/i.test(n)) return { name: 'Read', input: { file_path: file } };
     if (/^(web_fetch|webfetch|fetch)$/i.test(n)) return { name: 'WebFetch', input: { url: a.url || (String(a.prompt || '').match(/https?:\/\/\S+/) || [''])[0] } };
     if (/^(google_web_search|web_search|websearch)$/i.test(n)) return { name: 'WebSearch', input: { query: a.query || '' } };
@@ -314,9 +353,22 @@
     return { name: n, input: a };
   }
 
+  // The result of a patch of several files, for each file's step.
+  function alsoDone(ev, st) {
+    const list = ev?.message?.content;
+    if (!Array.isArray(list)) return;
+    for (const b of [...list]) {
+      const n = b?.type === 'tool_result' ? st.calls.get(b.tool_use_id) : 0;
+      for (let i = 1; i < (n || 0); i++) list.push({ ...b, tool_use_id: `${b.tool_use_id}#${i}` });
+    }
+  }
+
   function step(st, uuid, at, id, name, args) {
     const t = asClaudeTool(name, args, st);
-    return A(uuid, at, [{ type: 'tool_use', id, name: t.name, input: t.input }]);
+    // (One patch, several files: a step for each, all done with its result.)
+    const all = [t, ...(t.more || [])];
+    if (all.length > 1) st.calls.set(id, all.length);
+    return A(uuid, at, all.map((x, i) => ({ type: 'tool_use', id: i ? `${id}#${i}` : id, name: x.name, input: x.input })));
   }
 
   // The person's words, not what the agent puts in front of them (its environment, its AGENTS.md).
