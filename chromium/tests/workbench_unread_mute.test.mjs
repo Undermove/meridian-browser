@@ -147,7 +147,9 @@ test('Unread: a chat done or waiting out of sight has a blue dot and bold name u
     await wb.waitFor(`${row(bb)}?.classList.contains('unread')`, 10000);
     const unread = await look(wb, bb);
     assert.equal(unread.bold, '700');
-    assert.match(unread.dot, /rgb\((47, 123, 246|75, 143, 248)\)/, 'blue');
+    // The blue of the theme it is in (--ss-blue), light or dark.
+    const blue = await wb.eval(`(() => { const e = document.createElement('i'); e.style.color = 'var(--ss-blue)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
+    assert.equal(unread.dot, blue, 'blue');
     assert.equal((await look(wb, a)).unread, false, 'the chat on screen is not unread');
 
     // Opened: read.
