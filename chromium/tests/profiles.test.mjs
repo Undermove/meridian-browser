@@ -31,6 +31,7 @@ function cookieSite() {
 
 const windowCount = async (b) => (await (await fetch(`${b.base}/json/list`)).json())
     .filter((t) => t.url.startsWith('chrome://webui-browser')).length;
+const MAC = process.platform === 'darwin';
 const titles = (b) => b.eval(`[...${SB}.querySelectorAll('meridian-tab-row')].map((r) => r.tab.title)`);
 // Activates the tab whose title has `part`, reloads it (⌘R) and returns its title once reloaded.
 async function reload(b, part) {
@@ -62,7 +63,8 @@ async function inPage(b, suffix, expr) {
 // profile it is for: Meridian isn't the active app, no window shows or is key, and none can make macOS
 // switch to another desktop Space. A Work-profile window once came to the front mid-test.
 async function assertBackground(b, what) {
-  if (FOREGROUND) return;
+  // (Which windows show and which app is active: the Mac's probe; elsewhere it has none.)
+  if (FOREGROUND || !MAC) return;
   await sleep(300);  // anything ordered in late
   const s = await b.eval(`${T}.handler_.testBackgroundState()`);
   assert.ok(s.windows >= 1, `${what}: a window (${JSON.stringify(s)})`);
@@ -115,14 +117,15 @@ test('Profiles: a space in its own profile has its own cookies, in the same wind
     // A new-tab link and a ⌘-click from it open in Work too, in this space and window.
     await inPage(b, '/show', 'document.getElementById("blank").click()');
     assert.match(await until(async () => (await titles(b)).find((t) => t.includes('/child #'))), /^none \/child/);
-    await inPage(b, '/show', 'document.getElementById("link").dispatchEvent(new MouseEvent("click", { metaKey: true, bubbles: true, cancelable: true }))');
+    // (⌘-click on the Mac, Ctrl+click elsewhere: a metaKey click off the Mac is a plain one.)
+    await inPage(b, '/show', `document.getElementById("link").dispatchEvent(new MouseEvent("click", { ${MAC ? 'metaKey' : 'ctrlKey'}: true, bubbles: true, cancelable: true }))`);
     assert.match(await until(async () => (await titles(b)).find((t) => t.includes('/meta #'))), /^none \/meta/);
 
     // Back and forth: the same window, each space with its tabs and cookies.
     for (let i = 0; i < 3; i++) {
       await b.eval(`${T}.handler_.activateSpace(${JSON.stringify(first)})`);
       await b.waitFor(`${T}.state_.activeSpaceId === ${JSON.stringify(first)}`);
-      assert.ok((await until(() => titles(b))).some((t) => t.startsWith('none /main')));
+      assert.ok(await until(async () => (await titles(b)).some((t) => t.startsWith('none /main'))), `the first space’s tab: ${await titles(b)}`);
       await b.eval(`${T}.handler_.activateSpace(${JSON.stringify(spaceId)})`);
       await b.waitFor(`${T}.state_.activeSpaceId === ${JSON.stringify(spaceId)}`);
       assert.ok((await titles(b)).some((t) => t.includes('/show')));
@@ -233,9 +236,12 @@ async function switchAcrossProfiles(fullscreen) {
       await b.eval(`${T}.handler_.testKeyPress(${KEYS[key][0]}, '${KEYS[key][1]}', ${CTRL})`);
       await b.waitFor(`${T}.activeSpace()?.name === ${JSON.stringify(space)}`);
       await sleep(400);  // anything that would open or move late
-      const st = await b.eval(`${T}.handler_.testWindowState()`);
       assert.equal(await windowCount(b), 1, `one window (${space})`);
-      assert.ok(st.visible && st.onActiveSpace, `the window is on screen (${space}): ${JSON.stringify(st)}`);
+      // (Whether it is on screen and on the shown desktop Space: the Mac's probe; elsewhere it has none.)
+      if (MAC) {
+        const st = await b.eval(`${T}.handler_.testWindowState()`);
+        assert.ok(st.visible && st.onActiveSpace, `the window is on screen (${space}): ${JSON.stringify(st)}`);
+      }
       if (!fullscreen) await assertBackground(b, `⌃${key} to ${space}`);
     }
   } finally { await b.close(); }
@@ -243,7 +249,7 @@ async function switchAcrossProfiles(fullscreen) {
 
 test('Profiles: ⌃1–3 across profiles stay in the one window', () => switchAcrossProfiles(false));
 
-test('Profiles: the same in macOS full screen', { skip: NEEDS_SCREEN }, () => switchAcrossProfiles(true));
+test('Profiles: the same in macOS full screen', { skip: !MAC ? 'macOS full screen is a desktop Space of its own' : NEEDS_SCREEN }, () => switchAcrossProfiles(true));
 
 test('Profiles: Peek, Open as Tab and Split in a Work space keep the Work profile', async () => {
   // /work sets Work's cookie on 127.0.0.1; /app links out to localhost (another site: Peek).

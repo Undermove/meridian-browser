@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
+import { standIn } from './stand_in.mjs';
 
 const MC = 'app.$.mission.shadowRoot';
 const T = 'app.$.tabstrip';
@@ -15,36 +16,37 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A stand-in Claude Code: reports through its hooks and its status line (session name, context),
 // then works until stopped. Each new session gets the next id (s1, s2, …).
-const FAKE_CLAUDE = `#!/usr/bin/python3
-import json, os, subprocess, sys
-args = sys.argv
-settings = json.load(open(args[args.index('--settings') + 1]))
-cwd = os.getcwd()
-counter = os.path.join(cwd, '.sessions')
-n = int(open(counter).read()) + 1 if os.path.exists(counter) else 1
-open(counter, 'w').write(str(n))
-sid = 's%d' % n
-def hook(event, **fields):
-    for entry in settings['hooks'].get(event, []):
-        for h in entry['hooks']:
-            subprocess.run(h['command'], shell=True, input=json.dumps(dict(hook_event_name=event, session_id=sid, cwd=cwd, **fields)), text=True)
-hook('SessionStart', model='claude-opus-5-5', source='startup')
-hook('UserPromptSubmit', prompt='hi')
-names = {'s1': 'Fix the login bug', 's2': 'Write the release notes'}
-status = {'session_id': sid, 'session_name': names.get(sid, sid), 'model': {'display_name': 'Opus 5.5'},
-          'workspace': {'project_dir': cwd, 'current_dir': cwd},
-          'context_window': {'context_window_size': 200000, 'used_percentage': 30 + 20 * n}}
-env = dict(os.environ, HOME=os.path.join(cwd, 'home'))
-env.pop('CLAUDE_CONFIG_DIR', None)
-subprocess.run(settings['statusLine']['command'], shell=True, input=json.dumps(status), text=True, capture_output=True, env=env)
-print('WORKING ' + sid, flush=True)
-sys.stdin.readline()
+// (In node through standIn: Windows doesn't run a script by its #! line.)
+const FAKE_CLAUDE = `const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
+const args = process.argv.slice(2);
+const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+const cwd = process.cwd();
+const counter = path.join(cwd, '.sessions');
+const n = (fs.existsSync(counter) ? Number(fs.readFileSync(counter, 'utf8')) : 0) + 1;
+fs.writeFileSync(counter, String(n));
+const sid = 's' + n;
+function hook(event, fields) {
+  for (const entry of settings.hooks[event] || []) for (const h of entry.hooks) {
+    try { execSync(h.command, { input: JSON.stringify({ hook_event_name: event, session_id: sid, cwd, ...fields }), stdio: ['pipe', 'ignore', 'ignore'] }); } catch {}
+  }
+}
+hook('SessionStart', { model: 'claude-opus-5-5', source: 'startup' });
+hook('UserPromptSubmit', { prompt: 'hi' });
+const names = { s1: 'Fix the login bug', s2: 'Write the release notes' };
+const status = { session_id: sid, session_name: names[sid] || sid, model: { display_name: 'Opus 5.5' },
+  workspace: { project_dir: cwd, current_dir: cwd },
+  context_window: { context_window_size: 200000, used_percentage: 30 + 20 * n } };
+const env = { ...process.env, HOME: path.join(cwd, 'home') };
+delete env.CLAUDE_CONFIG_DIR;
+try { execSync(settings.statusLine.command, { input: JSON.stringify(status), stdio: ['pipe', 'pipe', 'pipe'], env }); } catch {}
+console.log('WORKING ' + sid);
+process.stdin.once('data', () => process.exit(0));
 `;
 
 test('Mission Control: every space’s agents, grouped by space, named by their session, with context; a space’s chip filters', async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-ms-')));
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
-  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  standIn(bin, 'claude', FAKE_CLAUDE);
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'] });
   const state = () => b.eval(`${T}.handler_.getMissionState().then(({snapshotJson}) => JSON.parse(snapshotJson))`);
   let wb1, wb2;
