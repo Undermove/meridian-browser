@@ -68,6 +68,10 @@ async function clickIn(page, sel) {
 // A real click on the editor's colour pad (its dotted field, inside the rim of hues), at a fraction of
 // its width and height.
 async function clickPad(b, fx, fy) {
+  // The pad where it settles: the editor may still be opening (under load it is), and a point taken
+  // from a pad still moving lands off by a little (a strength of 66 for 55–65).
+  const rect = `JSON.stringify(${BE}.querySelector('#pad .field').getBoundingClientRect())`;
+  for (let i = 0, last = ''; i < 40; i++) { const r = await b.eval(rect); if (r === last) break; last = r; await sleep(100); }
   const at = await b.eval(`(() => { const r = ${BE}.querySelector('#pad .field').getBoundingClientRect(); return { x: r.x + r.width * ${fx}, y: r.y + r.height * ${fy} }; })()`);
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
     await b.cdp.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
