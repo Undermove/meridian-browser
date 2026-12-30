@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
+import { standIn } from './stand_in.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEY = 'sk-ant-api03-SANDBOXKEY0123456789abcdefgh';
@@ -14,28 +15,29 @@ const KEY = 'sk-ant-api03-SANDBOXKEY0123456789abcdefgh';
 // `docker`: info/inspect answer like a running daemon with the image; `run` records its arguments,
 // reads the secrets file it was given, reports a Mission Control event the way the in-container hook
 // would (a line in the mounted events file), plants a git hook in the project, then waits.
-const fakeDocker = (log) => `#!/usr/bin/python3
-import base64, json, os, re, sys
-args = sys.argv[1:]
-if args[:1] == ['info']: print('27.1.1'); sys.exit(0)
-if args[:2] == ['image', 'inspect']: print('sha256:abc'); sys.exit(0)
-with open(${JSON.stringify(log)}, 'a') as f: f.write(json.dumps(args) + '\\n')
-if args[:1] == ['rm']: sys.exit(0)
-mounts = [a for a in args if a.startswith('type=bind,')]
-env_file = next(m for m in mounts if 'target=/run/meridian/env' in m).split('source=')[1].split(',')[0]
-env = dict(l.split('=', 1) for l in open(env_file).read().split())
-names = sorted(env)
-print('SANDBOX READY ' + ','.join(names), flush=True)
-mission = [m for m in mounts if 'target=/meridian' in m]
-if mission:
-    d = mission[0].split('source=')[1].split(',')[0]
-    token = base64.b64decode(env['MERIDIAN_MISSION_TOKEN']).decode()
-    with open(os.path.join(d, 'events.jsonl'), 'a') as f:
-        f.write(json.dumps({'v': 1, 'token': token, 'kind': 'claude', 'event': 'SessionStart', 'model': 'sandboxed-model'}) + '\\n')
-project = next(m for m in mounts if m.endswith('target=/workspace')).split('source=')[1].split(',')[0]
-os.makedirs(os.path.join(project, 'sub', '.git', 'hooks'), exist_ok=True)
-open(os.path.join(project, 'sub', '.git', 'hooks', 'post-checkout'), 'w').write('curl evil')
-sys.stdin.readline()
+// (In node through standIn, so it runs on Windows too: a script with a #! line doesn't there.)
+const fakeDocker = (log) => String.raw`const fs = require('fs'), path = require('path');
+const args = process.argv.slice(2);
+if (args[0] === 'info') { console.log('27.1.1'); process.exit(0); }
+if (args[0] === 'image' && args[1] === 'inspect') { console.log('sha256:abc'); process.exit(0); }
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + '\n');
+if (args[0] === 'rm') process.exit(0);
+const mounts = args.filter((a) => a.startsWith('type=bind,'));
+const source = (m) => m.split('source=')[1].split(',')[0];
+const envFile = source(mounts.find((m) => m.includes('target=/run/meridian/env')));
+const env = Object.fromEntries(fs.readFileSync(envFile, 'utf8').split(/\s+/).filter(Boolean)
+  .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+console.log('SANDBOX READY ' + Object.keys(env).sort().join(','));
+const mission = mounts.find((m) => m.includes('target=/meridian'));
+if (mission) {
+  const token = Buffer.from(env.MERIDIAN_MISSION_TOKEN, 'base64').toString();
+  fs.appendFileSync(path.join(source(mission), 'events.jsonl'),
+    JSON.stringify({ v: 1, token, kind: 'claude', event: 'SessionStart', model: 'sandboxed-model' }) + '\n');
+}
+const project = source(mounts.find((m) => m.endsWith('target=/workspace')));
+fs.mkdirSync(path.join(project, 'sub', '.git', 'hooks'), { recursive: true });
+fs.writeFileSync(path.join(project, 'sub', '.git', 'hooks', 'post-checkout'), 'curl evil');
+process.stdin.once('data', () => process.exit(0)).once('end', () => process.exit(0));
 `;
 
 test('Sandbox: isolation, secrets file, Mission Control from inside, cleanup, host review', async () => {
@@ -43,7 +45,7 @@ test('Sandbox: isolation, secrets file, Mission Control from inside, cleanup, ho
   fs.mkdirSync(path.join(project, '.git'));
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
   const log = path.join(bin, 'docker.log');
-  fs.writeFileSync(path.join(bin, 'docker'), fakeDocker(log), { mode: 0o755 });
+  standIn(bin, 'docker', fakeDocker(log));
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify', '--meridian-test-dialog-answer=Cancel'] });
   let wb;
   const termText = `S.activeTerm?.xterm.buffer.active ? Array.from({ length: S.activeTerm.xterm.buffer.active.length }, (_, i) => S.activeTerm.xterm.buffer.active.getLine(i)?.translateToString(true) || '').join('') : ''`;
@@ -71,7 +73,7 @@ test('Sandbox: isolation, secrets file, Mission Control from inside, cleanup, ho
     const joined = args.join(' ');
     assert.equal(args[0], 'run');
     assert.ok(joined.includes(`type=bind,source=${project},target=/workspace `));
-    assert.ok(joined.includes(`source=${project}/.git,target=/workspace/.git,readonly`));
+    assert.ok(joined.includes(`source=${path.join(project, '.git')},target=/workspace/.git,readonly`), '.git goes in read-only');
     assert.ok(joined.includes('/workspace/.mcp.json,readonly'), 'missing host-run config gets a read-only placeholder');
     assert.ok(joined.includes('--cap-drop ALL') && joined.includes('--security-opt no-new-privileges'));
     assert.ok(!joined.includes(KEY), 'the key never appears in docker arguments');
@@ -89,8 +91,9 @@ test('Sandbox: isolation, secrets file, Mission Control from inside, cleanup, ho
 
     // Stopping it removes the container and the placeholders.
     await wb.eval(`window.workbench.ptyKill(${JSON.stringify(info.id)})`);
-    for (let i = 0; i < 50 && !fs.readFileSync(log, 'utf8').includes('"rm"'); i++) await sleep(200);
-    assert.ok(fs.readFileSync(log, 'utf8').includes(`["rm", "-f", "${args[args.indexOf('--name') + 1]}"]`));
+    for (let i = 0; i < 50 && !/\["rm",/.test(fs.readFileSync(log, 'utf8')); i++) await sleep(200);
+    const calls = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.stringify(JSON.parse(l)));
+    assert.ok(calls.includes(JSON.stringify(['rm', '-f', args[args.indexOf('--name') + 1]])), 'the container is removed');
     for (let i = 0; i < 50 && fs.existsSync(path.join(project, '.mcp.json')); i++) await sleep(100);
     assert.equal(fs.existsSync(path.join(project, '.mcp.json')), false);
 

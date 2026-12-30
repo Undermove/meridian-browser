@@ -208,7 +208,8 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
     await wb.waitFor(`STT.placed.length === 1 && STT.placed[0].el.closest('#st-pt-host') && STT.placed[0].xterm.cols > 20`, 15000);
     await wb.waitFor(`document.activeElement?.closest('#st-pt-host')`, 5000);
     await sleep(800);
-    await type(wb, 'echo two-$((40+2))');
+    // (On Windows the shell is cmd: no $((…)) there; `call` reads %n% after set has made it.)
+    await type(wb, process.platform === 'win32' ? 'set /a n=40+2 >nul && call echo two-%n%' : 'echo two-$((40+2))');
     await key(wb, 'Enter', 'Enter', 13);
     await wb.waitFor(`stScreen(STT.placed[0], 60).includes('two-42')`, 15000);
     await click(wb, '[data-stt-split]');

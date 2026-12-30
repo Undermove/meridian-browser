@@ -19,7 +19,8 @@ const FAKE_CLAUDE = String.raw`const fs = require('fs'), path = require('path'),
 const args = process.argv.slice(2), cwd = process.cwd();
 if (args.includes('--help')) { console.log('Usage: claude [options]\n  --effort <level>  Effort level\n  --model <model>  Model\n  -n, --name <name>  Name\n  --fork-session  A new session\n'); process.exit(0); }
 if (args.includes('--version')) { console.log('2.1.358 (Claude Code)'); process.exit(0); }
-const out = process.env.HOME;
+// The test's home (bin/claude is in it). Not HOME: on Windows a stand-in gets the person's own.
+const out = path.dirname(__dirname);
 fs.appendFileSync(path.join(out, 'argv.log'), JSON.stringify({ args, cwd }) + '\n');
 const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
 const from = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : '';
@@ -325,6 +326,9 @@ test('A command answers in the chat; what waits can go now, be changed or remove
     assert.doesNotMatch(await wb.eval(text('#st-feed')), /\[2m/);
     assert.equal(await wb.eval(`document.querySelectorAll('#st-feed .st-work.running').length`), 0);
     await shot(wb, 'command-answer');
+    // A file's card is named by the file, not by its path (on Windows C:\…\notes.md).
+    const cards = await wb.eval(`[...document.querySelectorAll('#st-feed .st-fc .st-fn')].map((e) => e.textContent)`);
+    assert.ok(cards.length && cards.every((c) => !/[\\\/]/.test(c)), `cards: ${cards}`);
 
     // Three messages while it works: one is changed, one removed, one goes at once.
     const sent = (await waitPrompts(4)).length;
