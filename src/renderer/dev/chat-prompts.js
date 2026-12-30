@@ -46,24 +46,34 @@ function promptsAdd(t, marker, text = '') {
   return p;
 }
 
-// Sent with Enter: a mark where the message is. The agent redraws its input box as it takes it, and the
-// message settles a line or two higher: looked for there a moment later.
+// Where a message sent with Enter is, from the line its mark went to (`at`): `line(y)` is the text of
+// line y, `count` the lines there are. The agent redraws its input box as it takes the message, and it
+// settles a line or two higher: looked for there first (the nearest), then on the mark's line. On
+// Windows the console can hold back a line break, so at Enter the cursor (and the mark) is still on the
+// line before, and the message comes a line or two lower: looked for there last. -1: not found.
+function promptsFindLine(line, count, at, text) {
+  const needle = String(text).replace(/\s+/g, ' ').trim().slice(0, 24);
+  if (!needle) return -1;
+  const has = (y) => (line(y) || '').replace(/\s+/g, ' ').includes(needle);
+  for (let y = at - 1; y >= Math.max(0, at - 8); y--) if (has(y)) return y;
+  if (has(at)) return at;
+  for (let y = at + 1; y <= Math.min(count - 1, at + 2); y++) if (has(y)) return y;
+  return -1;
+}
+
+// Sent with Enter: a mark where the message is, moved a moment later to where it settled.
 function promptsMark(t, text) {
   const p = promptsAdd(t, t.xterm.registerMarker(0), text);
   if (!p || !text) return;
-  const needle = text.replace(/\s+/g, ' ').trim().slice(0, 24);
   setTimeout(() => {
     if (p.marker.isDisposed || t.closed) return;
     const buf = t.xterm.buffer.active;
-    for (let y = p.marker.line - 1; y >= Math.max(0, p.marker.line - 8); y--) {
-      const s = buf.getLine(y)?.translateToString(true) || '';
-      if (!s.replace(/\s+/g, ' ').includes(needle)) continue;
-      const m = t.xterm.registerMarker(y - (buf.baseY + buf.cursorY));
-      if (!m) return;
-      p.marker.dispose();
-      promptsAdd(t, m, text);
-      return;
-    }
+    const y = promptsFindLine((i) => buf.getLine(i)?.translateToString(true), buf.length, p.marker.line, text);
+    if (y < 0 || y === p.marker.line) return;
+    const m = t.xterm.registerMarker(y - (buf.baseY + buf.cursorY));
+    if (!m) return;
+    p.marker.dispose();
+    promptsAdd(t, m, text);
   }, 500);
 }
 

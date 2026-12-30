@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 30 Dec 2026 07:55:11 +0400
+Subject: [PATCH 636/637] Meridian: a test on Windows never reads the person's
+ app folders
+
+With --meridian-agents-path the environment had the test's home, but still the
+real APPDATA and LOCALAPPDATA: the Workbench's recent projects came from the
+person's own VS Code and JetBrains.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/ai/process_runner.cc | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/ai/process_runner.cc b/chrome/browser/meridian/ai/process_runner.cc
+index 913177fefb8..67c7a23bb55 100644
+--- a/chrome/browser/meridian/ai/process_runner.cc
++++ b/chrome/browser/meridian/ai/process_runner.cc
+@@ -556,7 +556,13 @@ std::map<std::string, std::string> LoginEnvironment() {
+     // A test's PATH, even an empty one (a computer without any agent CLI).
+     if (HasTestSwitch("meridian-agents-path")) {
+       // The test's own home, never the real one (CliHome).
+-      env["HOME"] = env["USERPROFILE"] = CliHome().AsUTF8Unsafe();
++      const base::FilePath home = CliHome();
++      env["HOME"] = env["USERPROFILE"] = home.AsUTF8Unsafe();
++      // And its apps' folders: the real ones have the person's editors with
++      // their projects, and their agent CLIs' settings.
++      const base::FilePath apps = home.AppendASCII("AppData");
++      env["APPDATA"] = apps.AppendASCII("Roaming").AsUTF8Unsafe();
++      env["LOCALAPPDATA"] = apps.AppendASCII("Local").AsUTF8Unsafe();
+       env["PATH"] = (test_path.empty() ? "" : test_path + ";") +
+                     Env("SystemRoot") + "\\System32";
+     } else if (env.contains("HOME")) {

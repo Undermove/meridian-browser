@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 30 Dec 2026 07:02:13 +0400
+Subject: [PATCH 635/637] Meridian: an agent can delete its video while Studio
+ shows it (Windows)
+
+Studio keeps the newest 20 videos of its answers open, so that a name always
+reads the file it was given for. On Windows that kept the file, and the folder
+it is in, from being deleted or renamed. It is now opened with delete sharing.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/studio_media.cc          | 5 ++++-
+ chrome/browser/meridian/workbench/studio_media_unittest.cc | 6 ++++++
+ 2 files changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/workbench/studio_media.cc b/chrome/browser/meridian/workbench/studio_media.cc
+index 11a11f10e2d..8d006f40bea 100644
+--- a/chrome/browser/meridian/workbench/studio_media.cc
++++ b/chrome/browser/meridian/workbench/studio_media.cc
+@@ -78,7 +78,10 @@ base::expected<base::DictValue, std::string> OpenStudioVideo(
+     return base::unexpected("No such video");
+   }
+ #endif
+-  base::File file(path, base::File::FLAG_OPEN | base::File::FLAG_READ);
++  // It stays open while its name works: on Windows the agent must still be able
++  // to delete or rename its own video, or the folder it is in.
++  base::File file(path, base::File::FLAG_OPEN | base::File::FLAG_READ |
++                            base::File::FLAG_WIN_SHARE_DELETE);
+   if (!file.IsValid()) {
+     return base::unexpected("Can't open this video");
+   }
+diff --git a/chrome/browser/meridian/workbench/studio_media_unittest.cc b/chrome/browser/meridian/workbench/studio_media_unittest.cc
+index d5e652c684a..b802746ee9b 100644
+--- a/chrome/browser/meridian/workbench/studio_media_unittest.cc
++++ b/chrome/browser/meridian/workbench/studio_media_unittest.cc
+@@ -48,7 +48,13 @@ TEST(StudioMediaTest, ANameReadsTheFileItWasGivenFor) {
+   ASSERT_TRUE(base::ReplaceFile(other, file, nullptr));
+   EXPECT_EQ(ReadStudioVideo(name), kWebm);
+ #endif
++  // The agent may delete its video while the name works (Windows too), and make
++  // another in its place; the name still reads the one it was given for.
++  ASSERT_TRUE(base::DeleteFile(file));
++  EXPECT_FALSE(base::PathExists(file));
++  EXPECT_EQ(ReadStudioVideo(name), kWebm);
+   ASSERT_TRUE(base::WriteFile(file, "just words"));
++  EXPECT_EQ(ReadStudioVideo(name), kWebm);
+   EXPECT_FALSE(OpenStudioVideo(file).has_value());
+   EXPECT_FALSE(OpenStudioVideo(dir.GetPath()).has_value());
+   // The oldest names stop working.

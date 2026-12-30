@@ -206,7 +206,7 @@ function scmRenderCount() {
   c.textContent = n;
   // (The built-in Review button shows only with changes, and says how many.)
   if (n !== SCM.shownCount) { SCM.shownCount = n; if (typeof renderPluginToolbar === 'function') renderPluginToolbar(); }
-  $('#view-scm').title = SCM.repo ? WB_KO ? `${SCM.branch || '브랜치 없음'} 변경 사항${n ? ' ' + n + '개' : ''}` : `Changes on ${SCM.branch || 'no branch'}${n ? `: ${n}` : ''}` : wbLabel('Changes');
+  $('#view-scm').title = SCM.repo ? WB_KO ? `${SCM.branch || '브랜치 없음'} 변경 사항${n ? ' ' + n + '개' : ''}` : wbZh(`Changes on ${SCM.branch || 'no branch'}${n ? `: ${n}` : ''}`) : wbLabel('Changes');
 }
 
 async function scmRun(label, fn) {
@@ -437,7 +437,7 @@ function renderScmPanel(el) {
     const help = IS_MAC ? ' (xcode-select --install)' : '';
     el.append(h('p', 'muted', WB_KO ?
       `소스 제어를 사용하려면 이 컴퓨터에 Git을 설치하세요${help}.` :
-      `git isn’t installed on this computer. Install it${help} to use Source Control.`));
+      wbZh(`git isn’t installed on this computer. Install it${help} to use Source Control.`)));
     return;
   }
   if (!SCM.repo) {
@@ -567,7 +567,7 @@ function scmChatGroups(el, group) {
     name.addEventListener('click', () => chgOpenChat(t));
     title.append(chgMark(t), name, h('span', 'scm-chat-count', ` (${files.length})`));
     const stage = h('button', 'icon-btn scm-act scm-stage-chat', '+');
-    stage.title = WB_KO ? `‘${termName(t)}’에서 변경한 파일 스테이징` : `Stage the files “${termName(t)}” changed`;
+    stage.title = WB_KO ? `‘${termName(t)}’에서 변경한 파일 스테이징` : wbZh(`Stage the files “${termName(t)}” changed`);
     stage.addEventListener('click', () => scmStage(files.map((f) => f.path)));
     title.append(stage);
     g.append(title, ...files.map((f) => scmRow(f, false)));

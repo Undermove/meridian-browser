@@ -1,0 +1,1895 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Wed, 30 Dec 2026 13:30:41 +0400
+Subject: [PATCH] Meridian: Simplified Chinese
+
+Meridian's own words in Simplified Chinese (zh, zh-CN, zh-SG, zh-Hans;
+Traditional Chinese stays English). The WebUI takes them from one table
+keyed by the English text that tr() and ko() already get (zh_words.ts), so
+none of their calls change: a text built with values matches a pattern
+whose {1}, {2}... take them. The Arc summary, the macOS permission help,
+counts, dates and Improve with AI say it in Chinese too; the command bar
+finds features by their Chinese names. Native menus and agent
+notifications get their zh-CN translations, and a new profile's spaces
+get Chinese names (issue #390).
+---
+ .../resources/generated_resources_zh-CN.xtb   |   43 +
+ chrome/browser/meridian/setup_profile.cc      |   33 +-
+ .../meridian/setup_profile_unittest.cc        |   10 +
+ .../meridian/sidebar_service_factory.cc       |   19 +-
+ .../browser/resources/webui_browser/BUILD.gn  |    1 +
+ .../webui_browser/meridian/arc_summary.ts     |   21 +-
+ .../webui_browser/meridian/command_bar.ts     |    8 +-
+ .../webui_browser/meridian/improve_words.ts   |   90 +-
+ .../webui_browser/meridian/onboarding.ts      |   21 +-
+ .../resources/webui_browser/meridian/shown.ts |    4 +-
+ .../webui_browser/meridian/system_ask.ts      |   45 +-
+ .../webui_browser/meridian/zh_words.ts        | 1341 +++++++++++++++++
+ 12 files changed, 1608 insertions(+), 28 deletions(-)
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/zh_words.ts
+
+diff --git a/chrome/app/resources/generated_resources_zh-CN.xtb b/chrome/app/resources/generated_resources_zh-CN.xtb
+index 258ea052a78d9..f1d8fb9cc38b6 100644
+--- a/chrome/app/resources/generated_resources_zh-CN.xtb
++++ b/chrome/app/resources/generated_resources_zh-CN.xtb
+@@ -7562,4 +7562,47 @@
+ <translation id="998347228911661591">同步标签页分组</translation>
+ <translation id="998747458861718449">检查(&amp;N)</translation>
+ <translation id="998852291477823323">配置的政策不允许执行此操作。</translation>
++<translation id="1294783719996204698">什么都不会丢失：关闭窗口、更新浏览器，甚至浏览器崩溃，智能体的工作都会继续。</translation>
++<translation id="1449392852304391854">打开 Meridian</translation>
++<translation id="2033742885880013036">从其他浏览器导入…</translation>
++<translation id="2159799792534311761">向 AI 询问此页面</translation>
++<translation id="2206963808801133116">Meridian 正在照看 <ph name="COUNT" /> 个智能体</translation>
++<translation id="2275087169209347135">下一个空间</translation>
++<translation id="2355462919167951933">固定/取消固定标签页</translation>
++<translation id="2989894833285045442">停止所有智能体…</translation>
++<translation id="3271575887397309724">上一个空间</translation>
++<translation id="3326655241685890930">空间</translation>
++<translation id="3388758211963476019">查看归档</translation>
++<translation id="3534169351826451254">等待你的回答</translation>
++<translation id="3572862902964933446">关闭浏览器后，智能体会继续工作</translation>
++<translation id="3808465175633180395">从 Arc 导入…</translation>
++<translation id="4213813780190793183">退出，让它们继续工作</translation>
++<translation id="4272262954702094190">智能体完成工作或你打开 Meridian 后，图标就会消失。</translation>
++<translation id="4327566864668232761">要停止 <ph name="COUNT" /> 个智能体吗？已完成的工作会保留，之后可以继续这些对话。</translation>
++<translation id="4397170862035547792">不再询问（可在“设置 → Workbench”中更改）</translation>
++<translation id="4410418962268162651">停止并退出</translation>
++<translation id="4839034919588603496">工作中</translation>
++<translation id="5269164350724311675">浏览器已关闭，工作仍在继续。</translation>
++<translation id="5665782720525068136">Meridian 会照看智能体的工作：关闭浏览器后，它们会在后台继续。目前有 <ph name="COUNT" /> 个正在工作。</translation>
++<translation id="6187065185557150870">对话</translation>
++<translation id="6747694540072675436">智能体想运行 <ph name="COMMAND" />。</translation>
++<translation id="6797792753374566433">智能体没能完成这次工作。</translation>
++<translation id="686857459462808336">Meridian 正在照看 <ph name="COUNT" /> 个智能体</translation>
++<translation id="7043710209751450355">“<ph name="CHAT" />”在等你</translation>
++<translation id="7046817465594163359">Workbench</translation>
++<translation id="7452278295023160330">Mission Control</translation>
++<translation id="7577317585367652195">智能体工作时会消耗你套餐的用量限额，并修改项目文件。随时可以停止它们：点按时钟旁的 Meridian 图标 →“停止所有智能体”。</translation>
++<translation id="7821572531235913961">清空今日</translation>
++<translation id="7955756611450490208">已更改的文件：<ph name="COUNT" /></translation>
++<translation id="7965097600963329596">要停止 <ph name="COUNT" /> 个智能体吗？已完成的工作会保留，之后可以继续这次对话。</translation>
++<translation id="8029374726263995362">正在请求权限</translation>
++<translation id="8058501404431596170">以 Markdown 格式复制网址</translation>
++<translation id="8291593914882961594">询问 Meridian</translation>
++<translation id="8718019337981758076">新建小窗口</translation>
++<translation id="8792868537084422400">智能体请求权限：<ph name="TOOL" /></translation>
++<translation id="8906569594072556752">欢迎导览</translation>
++<translation id="9066236099698130868">停止智能体并退出</translation>
++<translation id="9093530332006431208">智能体已完成：<ph name="CHAT" /></translation>
++<translation id="9191338038518226120">显示/隐藏侧边栏</translation>
++<translation id="925779355833815735">已完成，等你查看</translation>
+ </translationbundle>
+\ No newline at end of file
+diff --git a/chrome/browser/meridian/setup_profile.cc b/chrome/browser/meridian/setup_profile.cc
+index a208c4c51134a..64d03e0bf9092 100644
+--- a/chrome/browser/meridian/setup_profile.cc
++++ b/chrome/browser/meridian/setup_profile.cc
+@@ -184,8 +184,13 @@ SetupProposal ProposeSetup(const std::vector<std::string>& apps,
+   bool ru = base::StartsWith(locale, "ru") || base::StartsWith(locale, "uk") ||
+             base::StartsWith(locale, "be") || base::StartsWith(locale, "kk");
+   const bool ko = locale.starts_with("ko");
+-  auto t = [ru, ko](const char* en, const char* ru_text, const char* ko_text) {
+-    return ko ? ko_text : (ru ? ru_text : en);
++  // Simplified Chinese: zh, zh-CN, zh-SG, zh-Hans (not zh-TW or zh-HK).
++  const bool zh = locale == "zh" || locale.starts_with("zh-CN") ||
++                  locale.starts_with("zh-SG") ||
++                  locale.starts_with("zh-Hans");
++  auto t = [ru, ko, zh](const char* en, const char* ru_text,
++                        const char* ko_text, const char* zh_text) {
++    return zh ? zh_text : ko ? ko_text : (ru ? ru_text : en);
+   };
+   std::string pick(persona);
+   if (pick != "developer" && pick != "designer" && pick != "manager" &&
+@@ -199,24 +204,24 @@ SetupProposal ProposeSetup(const std::vector<std::string>& apps,
+   if (pick == "developer") {
+     p.mode = "developer";
+     p.color = "#7f7fd5";
+-    p.title = t("Set up for building things", "Для разработчика", "개발용으로 설정");
+-    p.spaces = {MakeSpace(t("Work", "Работа", "업무용"), "💼", "#7f7fd5"),
+-                MakeSpace(t("Personal", "Личное", "개인용"), "🏠", "#43cea2")};
++    p.title = t("Set up for building things", "Для разработчика", "개발용으로 설정", "开发设置");
++    p.spaces = {MakeSpace(t("Work", "Работа", "업무용", "工作"), "💼", "#7f7fd5"),
++                MakeSpace(t("Personal", "Личное", "개인용", "个人"), "🏠", "#43cea2")};
+     favorites = {"github", "linear", slack ? "slack" : "gmail", "claude"};
+   } else if (pick == "designer") {
+     p.mode = "creative";
+     p.color = "#c471f5";
+-    p.title = t("Set up for design work", "Для дизайнера", "디자인용으로 설정");
+-    p.spaces = {MakeSpace(t("Projects", "Проекты", "프로젝트"), "🎨", "#c471f5"),
+-                MakeSpace(t("Inspiration", "Вдохновение", "아이디어"), "💡", "#f7b267"),
+-                MakeSpace(t("Personal", "Личное", "개인용"), "🏠", "#43cea2")};
++    p.title = t("Set up for design work", "Для дизайнера", "디자인용으로 설정", "设计设置");
++    p.spaces = {MakeSpace(t("Projects", "Проекты", "프로젝트", "项目"), "🎨", "#c471f5"),
++                MakeSpace(t("Inspiration", "Вдохновение", "아이디어", "灵感"), "💡", "#f7b267"),
++                MakeSpace(t("Personal", "Личное", "개인용", "个人"), "🏠", "#43cea2")};
+     favorites = {"figma", "dribbble", "pinterest", slack ? "slack" : "gmail"};
+   } else if (pick == "manager") {
+     p.mode = "creative";
+     p.color = "#4facfe";
+-    p.title = t("Set up for teamwork", "Для работы с командой", "협업용으로 설정");
+-    p.spaces = {MakeSpace(t("Work", "Работа", "업무용"), "💼", "#4facfe"),
+-                MakeSpace(t("Personal", "Личное", "개인용"), "🏠", "#43cea2")};
++    p.title = t("Set up for teamwork", "Для работы с командой", "협업용으로 설정", "团队协作设置");
++    p.spaces = {MakeSpace(t("Work", "Работа", "업무용", "工作"), "💼", "#4facfe"),
++                MakeSpace(t("Personal", "Личное", "개인용", "个人"), "🏠", "#43cea2")};
+     bool outlook = std::ranges::any_of(apps, [](const std::string& a) {
+       return a.find("Outlook") != std::string::npos;
+     });
+@@ -226,8 +231,8 @@ SetupProposal ProposeSetup(const std::vector<std::string>& apps,
+   } else {
+     p.mode = "everyday";
+     p.color = "#8a8fe0";
+-    p.title = t("Set up for everyday browsing", "Для каждого дня", "일상용으로 설정");
+-    p.spaces = {MakeSpace(t("Personal", "Личное", "개인용"), "🏠", "#8a8fe0")};
++    p.title = t("Set up for everyday browsing", "Для каждого дня", "일상용으로 설정", "日常浏览设置");
++    p.spaces = {MakeSpace(t("Personal", "Личное", "개인용", "个人"), "🏠", "#8a8fe0")};
+     favorites = {"gmail", "youtube", "maps", ru ? "telegram" : "whatsapp"};
+   }
+   for (std::string_view id : favorites) {
+diff --git a/chrome/browser/meridian/setup_profile_unittest.cc b/chrome/browser/meridian/setup_profile_unittest.cc
+index 19953878a3290..54ff9cf1491d7 100644
+--- a/chrome/browser/meridian/setup_profile_unittest.cc
++++ b/chrome/browser/meridian/setup_profile_unittest.cc
+@@ -90,6 +90,16 @@ TEST(SetupProfileTest, KoreanSetupNames) {
+             (std::vector<std::string>{"개인용"}));
+ }
+ 
++TEST(SetupProfileTest, ChineseSetupNames) {
++  EXPECT_EQ(Names(ProposeSetup({}, "zh-CN", "manager").spaces),
++            (std::vector<std::string>{"工作", "个人"}));
++  EXPECT_EQ(Names(ProposeSetup({}, "zh", "designer").spaces),
++            (std::vector<std::string>{"项目", "灵感", "个人"}));
++  // Traditional Chinese stays English until it has words of its own.
++  EXPECT_EQ(Names(ProposeSetup({}, "zh-TW", "everyday").spaces),
++            (std::vector<std::string>{"Personal"}));
++}
++
+ TEST(SetupProfileTest, SpaceNamesCompareWithoutCaseOrEmoji) {
+   EXPECT_EQ(SpaceNameKey("Work"), "work");
+   EXPECT_EQ(SpaceNameKey("💼 Work"), SpaceNameKey("work"));
+diff --git a/chrome/browser/meridian/sidebar_service_factory.cc b/chrome/browser/meridian/sidebar_service_factory.cc
+index a3787ce16adb1..5813e5bbe0f91 100644
+--- a/chrome/browser/meridian/sidebar_service_factory.cc
++++ b/chrome/browser/meridian/sidebar_service_factory.cc
+@@ -35,14 +35,29 @@ SidebarServiceFactory::SidebarServiceFactory()
+ 
+ SidebarServiceFactory::~SidebarServiceFactory() = default;
+ 
++namespace {
++
++// The first space's name in the browser's language.
++const char* DefaultSpaceName(const std::string& locale) {
++  if (locale.starts_with("ko")) {
++    return "개인용";
++  }
++  if (locale == "zh" || locale.starts_with("zh-CN") ||
++      locale.starts_with("zh-SG") || locale.starts_with("zh-Hans")) {
++    return "个人";
++  }
++  return "Personal";
++}
++
++}  // namespace
++
+ std::unique_ptr<KeyedService>
+ SidebarServiceFactory::BuildServiceInstanceForBrowserContext(
+     content::BrowserContext* context) const {
+   Profile* profile = Profile::FromBrowserContext(context);
+   return std::make_unique<SidebarService>(
+       profile->IsOffTheRecord() ? base::FilePath() : profile->GetPath(),
+-      g_browser_process->GetApplicationLocale().starts_with("ko") ? "개인용"
+-                                                                  : "Personal");
++      DefaultSpaceName(g_browser_process->GetApplicationLocale()));
+ }
+ 
+ // static
+diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
+index 365553ba97e32..f00ba49329ce8 100644
+--- a/chrome/browser/resources/webui_browser/BUILD.gn
++++ b/chrome/browser/resources/webui_browser/BUILD.gn
+@@ -74,6 +74,7 @@ build_webui("build") {
+     "meridian/boost_magic.html.ts",
+     "meridian/boost_magic.ts",
+     "meridian/improve_words.ts",
++    "meridian/zh_words.ts",
+     "meridian/chat.html.ts",
+     "meridian/chat.ts",
+     "meridian/mission.html.ts",
+diff --git a/chrome/browser/resources/webui_browser/meridian/arc_summary.ts b/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
+index 67ac3c0c05e1a..d65ed7db7afc3 100644
+--- a/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
++++ b/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
+-import {isKorean} from './improve_words.js';
++import {isChinese, isKorean} from './improve_words.js';
+ import type {ArcDataResult} from '../sidebar.mojom-webui.js';
+ 
+ function count(n: number, one: string, many: string = one + 's'): string {
+@@ -12,6 +12,21 @@ function count(n: number, one: string, many: string = one + 's'): string {
+ // "Brought over: 1,204 pages of history, 31 form entries, …", or that it was
+ // all here already.
+ export function arcDataSummary(r: ArcDataResult): string {
++  if (isChinese()) {
++    const amount = (n: number, label: string, unit = '项') =>
++        n ? `${n.toLocaleString('zh-CN')} ${unit}${label}` : '';
++    const items = [
++      amount(r.history, '历史记录', '条'), amount(r.formEntries, '表单记录', '条'),
++      amount(r.addresses, '地址', '个'), amount(r.permissions, '网站权限'),
++      amount(r.searchEngines, '网站搜索'), amount(r.sites, '网站的数据', '个'),
++      amount(r.linkRules, '链接规则', '条'), amount(r.archived, '已归档的标签页', '个'),
++      amount(r.boosts, '增强', '个'),
++    ].filter(Boolean);
++    const later = r.siteDatabases ?
++        `下次打开 Meridian 时，还会导入 ${r.siteDatabases} 个网站的数据。` : '';
++    const summary = items.length ? `已导入：${items.join('、')}。` : '';
++    return [summary, later].filter(Boolean).join('') || '所有内容都已在这里。';
++  }
+   if (isKorean()) {
+     const amount = (n: number, label: string, unit = '개') =>
+         n ? `${label} ${n.toLocaleString('ko-KR')}${unit}` : '';
+@@ -55,6 +70,10 @@ export function arcDataSummary(r: ArcDataResult): string {
+ export function arcBoostsNote(
+     r: ArcDataResult,
+     t: (ru: string, en: string) => string = (_ru, en) => en): string {
++  if (isChinese()) {
++    const what = r.boosts ? '画板（Easels）' : '增强（Boosts）和画板（Easels）';
++    return `Arc 中的${what}无法导入。请在 Arc 停止服务前（12 月 22 日之前），在 Arc 的 Library › Easels 中导出画板。`;
++  }
+   if (isKorean()) {
+     const unavailable = r.boosts ? '이젤(Easels)은' : '부스트와 이젤(Easels)은';
+     return `Arc에서 ${unavailable} 가져올 수 없습니다. 12월 22일 전에 Arc의 Library › Easels에서 이젤을 내보내세요.`;
+diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
+index e880f94ff56b0..a684e991226ea 100644
+--- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
+@@ -6,7 +6,7 @@
+ // centred overlay around Chromium's omnibox, so it has history, search
+ // suggestions, URL completion and "switch to tab" for every space's tabs.
+ 
+-import {ko} from './improve_words.js';
++import {isChinese, ko, zhText} from './improve_words.js';
+ import '../webui_browser_searchbox.js';
+ 
+ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
+@@ -215,7 +215,11 @@ export function featureMatch(f: CommandBarFeature, q: string): number {
+   if (q.length < 2) {
+     return 0;
+   }
+-  const localized = f.koName ? ko('', f.koName).toLowerCase() : '';
++  // The name in the browser's language: Chinese from its table, Korean from
++  // the feature's own; the English name always works too.
++  const localized = isChinese() ? zhText(f.name).toLowerCase() :
++      f.koName                  ? ko('', f.koName).toLowerCase() :
++                                  '';
+   if (f.name.toLowerCase() === q || localized === q) {
+     return 3;
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/improve_words.ts b/chrome/browser/resources/webui_browser/meridian/improve_words.ts
+index ead1bf1967a41..1fe6ba312932d 100644
+--- a/chrome/browser/resources/webui_browser/meridian/improve_words.ts
++++ b/chrome/browser/resources/webui_browser/meridian/improve_words.ts
+@@ -7,27 +7,96 @@
+ // site's Zaps, each with its name. Its words in Russian or English (the
+ // browser's language).
+ 
++import {ZH, ZH_PATTERNS} from './zh_words.js';
++
+ function uiLanguage(): string {
+-  return (document.documentElement.lang || navigator.language || '')
+-      .toLowerCase();
++  const lang =
++      (document.documentElement.lang || navigator.language || '').toLowerCase();
++  // WebUI names Chinese "zh" whichever script it is: the browser's own
++  // language says which (zh-CN, zh-TW…).
++  if (lang === 'zh') {
++    const own = (navigator.language || '').toLowerCase();
++    if (own.startsWith('zh-')) {
++      return own;
++    }
++  }
++  return lang;
+ }
+ 
+ export function isKorean(lang = uiLanguage()): boolean {
+   return lang === 'ko' || lang.startsWith('ko-');
+ }
+ 
++// Simplified Chinese: zh, zh-CN, zh-SG and zh-Hans. Traditional Chinese
++// (zh-TW, zh-HK) stays in English until it has words of its own.
++export function isChinese(lang = uiLanguage()): boolean {
++  return lang === 'zh' || lang === 'zh-cn' || lang === 'zh-sg' ||
++      lang.startsWith('zh-hans');
++}
++
++// The Chinese for an English text, from one table (zh_words.ts) keyed by the
++// English itself, so the hundreds of tr() and ko() calls need no fourth
++// word. A text built with values ("3 tabs in Work") matches a pattern whose
++// {1}, {2}… take the values in the English order. No match: English.
++let zhPatterns: Array<[RegExp, string]>|null = null;
++const zhSeen = new Map<string, string>();
++let zhLower: Map<string, string>|null = null;
++
++export function zhText(en: string): string {
++  const known =
++      Object.prototype.hasOwnProperty.call(ZH, en) ? ZH[en] : undefined;
++  if (known !== undefined) {
++    return known;
++  }
++  const seen = zhSeen.get(en);
++  if (seen !== undefined) {
++    return seen;
++  }
++  // Some tables key their words in lower case ("show bookmarks bar").
++  zhLower ??= new Map(Object.entries(ZH).map(([k, v]) => [k.toLowerCase(), v]));
++  const lower = zhLower.get(en.toLowerCase());
++  if (lower !== undefined) {
++    return lower;
++  }
++  zhPatterns ??= ZH_PATTERNS.map(([key, zh]) => [
++    new RegExp('^' +
++        key.split('{}')
++            .map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
++            .join('([\\s\\S]*?)') +
++        '$'),
++    zh,
++  ]);
++  let out = en;
++  for (const [re, zh] of zhPatterns) {
++    const m = en.match(re);
++    if (m) {
++      out = zh.replace(/\{(\d+)\}/g, (_all, i) => m[Number(i)] ?? '');
++      break;
++    }
++  }
++  if (zhSeen.size > 2000) {
++    zhSeen.clear();
++  }
++  zhSeen.set(en, out);
++  return out;
++}
++
+ export function improveInRussian(): boolean {
+   return uiLanguage().startsWith('ru');
+ }
+ 
+ // For UI that previously used English in every locale.
+-export function ko(en: string, korean: string): string {
+-  return tr(en, en, korean);
++export function ko(en: string, korean: string, zh?: string): string {
++  return tr(en, en, korean, zh);
+ }
+ 
+ // Keep English as the fallback for strings without a Korean translation.
+-export function tr(ru: string, en: string, ko?: string): string {
++// Chinese comes from the table unless the call gives its own.
++export function tr(ru: string, en: string, ko?: string, zh?: string): string {
+   const lang = uiLanguage();
++  if (isChinese(lang)) {
++    return zh ?? zhText(en);
++  }
+   if (isKorean(lang)) {
+     return ko ?? en;
+   }
+@@ -50,6 +119,17 @@ export function zapSelector(zap: string): string {
+ }
+ 
+ export function improveWords(ru: boolean) {
++  if (!ru && isChinese()) {
++    return {
++      button: '清理干扰',
++      looking: '正在查看页面…',
++      hint: (ai: string) => `${ai} 会隐藏让人分心的内容：Shorts 栏、计数器、推广横幅和弹窗。每一项都会成为一个隐藏项，可以逐个恢复。`,
++      undo: '全部撤销',
++      undone: '已撤销。',
++      setUp: '打开设置 › AI',
++      noAi: '还没有可用于清理的 AI：请连接 Claude Code、Codex 或 API 密钥。',
++    };
++  }
+   if (!ru && isKorean()) {
+     return {
+       button: '방해 요소 숨기기',
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index fc55966bf82d0..e181fd6a2c699 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -26,7 +26,7 @@ import './showcase.js';
+ 
+ import {arcBoostsNote} from './arc_summary.js';
+ import {heroCta} from './hero_picker.js';
+-import {improveInRussian, tr} from './improve_words.js';
++import {improveInRussian, isChinese, tr} from './improve_words.js';
+ import {IMPORT_KINDS, IMPORT_SOURCES, sourceName} from './import_sources.js';
+ import {isMac} from './keys.js';
+ import {getCss} from './onboarding.css.js';
+@@ -77,6 +77,21 @@ const FAV_COLORS: Record<string, string> = {
+ 
+ // A count and its word in the browser's language: "1 profile", "12 open
+ // tabs"; «1 профиль», «3 профиля», «12 профилей». `word` is one of WORDS.
++// Chinese: the measure word and the noun ("3 个书签").
++const ZH_WORDS: Record<string, [string, string]> = {
++  profile: ['个', '个人资料'],
++  bookmark: ['个', '书签'],
++  page: ['条', '历史记录'],
++  openTab: ['个', '打开的标签页'],
++  password: ['个', '密码'],
++  space: ['个', '空间'],
++  tab: ['个', '标签页'],
++  favorite: ['个', '收藏'],
++  card: ['张', '卡片'],
++  signIn: ['个', '登录信息'],
++  pinnedTab: ['个', '固定标签页'],
++};
++
+ const WORDS: Record<string, {ko: string, en: [string, string], ru: [string, string, string]}> = {
+   profile: {ko: '프로필', en: ['profile', 'profiles'], ru: ['профиль', 'профиля', 'профилей']},
+   bookmark: {ko: '북마크', en: ['bookmark', 'bookmarks'], ru: ['закладка', 'закладки', 'закладок']},
+@@ -98,6 +113,10 @@ const WORDS: Record<string, {ko: string, en: [string, string], ru: [string, stri
+ 
+ export function count(n: number, word: string): string {
+   const w = WORDS[word]!;
++  if (isChinese()) {
++    const [unit, noun] = ZH_WORDS[word]!;
++    return `${n.toLocaleString('zh-CN')} ${unit}${noun}`;
++  }
+   const korean = tr('', '', w.ko);
+   if (korean) {
+     return `${korean} ${n.toLocaleString('ko-KR')}${word === 'page' ? '건' : '개'}`;
+diff --git a/chrome/browser/resources/webui_browser/meridian/shown.ts b/chrome/browser/resources/webui_browser/meridian/shown.ts
+index 98c45aeb58933..107d0605ae7fb 100644
+--- a/chrome/browser/resources/webui_browser/meridian/shown.ts
++++ b/chrome/browser/resources/webui_browser/meridian/shown.ts
+@@ -13,7 +13,7 @@ import {browserProxyFactory} from '../sidebar.mojom-webui.js';
+ import type {ShownEntry} from '../sidebar.mojom-webui.js';
+ 
+ import type {IconName} from './icons.js';
+-import {isKorean, tr} from './improve_words.js';
++import {isChinese, isKorean, tr} from './improve_words.js';
+ import {getCss} from './shown.css.js';
+ import {getHtml} from './shown.html.js';
+ import {systemAskText} from './system_ask.js';
+@@ -182,7 +182,7 @@ export class MeridianShownElement extends CrLitElement {
+ 
+   // The words' language, so that dates match them.
+   private locale_(): string {
+-    return isKorean() ? 'ko' : tr('ru', 'en');
++    return isChinese() ? 'zh-CN' : isKorean() ? 'ko' : tr('ru', 'en');
+   }
+ 
+   protected onAgainClick_(e: Event) {
+diff --git a/chrome/browser/resources/webui_browser/meridian/system_ask.ts b/chrome/browser/resources/webui_browser/meridian/system_ask.ts
+index 29f413e7c1800..86018830177f9 100644
+--- a/chrome/browser/resources/webui_browser/meridian/system_ask.ts
++++ b/chrome/browser/resources/webui_browser/meridian/system_ask.ts
+@@ -9,7 +9,7 @@
+ // and where to change it if the wrong button got pressed. Once per kind
+ // (sidebar_handler.cc remembers); macOS asks only after "Continue".
+ 
+-import {isKorean} from './improve_words.js';
++import {isChinese, isKorean} from './improve_words.js';
+ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
+ import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+@@ -37,6 +37,49 @@ export interface SystemAskText {
+ const PRIVACY = 'System Settings › Privacy & Security';
+ 
+ export function systemAskText(kind: string): SystemAskText {
++  if (isChinese()) {
++    const privacy = '系统设置 › 隐私与安全性';
++    const allow = '请点按“允许”（较早版本的 macOS 显示为“好”）：';
++    if (kind === 'camera' || kind === 'microphone' || kind === 'location') {
++      const pane = kind === 'camera' ? '摄像头' :
++          kind === 'microphone' ? '麦克风' : '定位服务';
++      return {
++        title: `你的 Mac 将询问${pane}权限`,
++        lines: [`这个网站现在可以使用${pane}。第一次使用时，macOS 也会询问是否允许 Meridian 使用。`, allow],
++        steps: [],
++        wrong: `点按了“不允许”？请在${privacy} › ${pane}中打开 Meridian。`,
++        settings: `打开${pane}设置`, ok: '继续',
++      };
++    }
++    if (kind === 'notifications') {
++      return {
++        title: '你的 Mac 将询问通知权限',
++        lines: ['这个网站现在可以向你发送通知。第一条通知到来时，macOS 会询问是否允许 Meridian 显示通知。', '请点按“允许”：'],
++        steps: [],
++        wrong: '点按了“不允许”？请在系统设置 › 通知 › Meridian 中打开“允许通知”。',
++        settings: '打开通知设置', ok: '知道了',
++      };
++    }
++    if (kind === 'safe-storage') {
++      return {
++        title: '如果你的 Mac 询问“Meridian Safe Storage”',
++        lines: ['Meridian 现在使用 Apple 开发者 ID 签名，所以 macOS 会再询问一次用于加密已保存登录信息和 Cookie 的密钥。Chrome 和 Arc 也是这样保管密钥的。',
++                '请点按“始终允许”，之后就不会再询问：'],
++        steps: [],
++        wrong: '点按了“允许”？那么每次启动时 macOS 都会询问：下次请点按“始终允许”。',
++        settings: '', ok: '知道了',
++      };
++    }
++    return {
++      title: '共享屏幕需要在 Mac 上打开一个开关',
++      lines: ['共享标签页可以直接使用。要共享整个屏幕或其他应用的窗口，macOS 需要允许 Meridian 录制屏幕。'],
++      steps: ['在共享窗口中选择“整个屏幕”或“窗口”，然后点按“打开系统设置”。',
++              '在“录屏与系统录音”中打开 Meridian。',
++              'macOS 会提示退出并重新打开 Meridian：请点按“退出并重新打开”。你的标签页会恢复。'],
++      wrong: `点按了“稍后”？下次打开 Meridian 时开关生效。也可以在${privacy} › 录屏与系统录音中打开。`,
++      settings: '打开录屏设置', ok: '继续',
++    };
++  }
+   if (isKorean()) {
+     const privacy = '시스템 설정 › 개인정보 보호 및 보안';
+     const ok = '계속';
+diff --git a/chrome/browser/resources/webui_browser/meridian/zh_words.ts b/chrome/browser/resources/webui_browser/meridian/zh_words.ts
+new file mode 100644
+index 0000000000000..ecd6aabe00b00
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/zh_words.ts
+@@ -0,0 +1,1341 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Meridian's own words in Simplified Chinese, keyed by the English text that
++// tr() and ko() get (improve_words.ts). A pattern's {} takes a value in the
++// English; its Chinese names them {1}, {2}… in the English order.
++
++export const ZH: Record<string, string> = {
++  "Take over": "接管",
++  "Stop": "停止",
++  "Agents are paused": "智能体已暂停",
++  "Resume": "继续",
++  "Yes, in this chat": "是，在此对话中允许",
++  "Always": "始终允许",
++  "Just this step": "仅此一步",
++  "Allow": "允许",
++  "No": "不允许",
++  "Close, the question stays in Mission Control": "关闭（问题会保留在 Mission Control 中）",
++  "Close": "关闭",
++  "Opening a page": "正在打开页面",
++  "Clicking on the page": "正在页面上点击",
++  "Pointing": "正在移动指针",
++  "Typing": "正在输入",
++  "Pressing a key": "正在按键",
++  "Scrolling the page": "正在滚动页面",
++  "Reading the page": "正在读取页面",
++  "Waiting for the page": "正在等待页面",
++  "Moving through the tab’s history": "正在标签页的历史记录中前进或后退",
++  "Attaching a file": "正在附加文件",
++  "Switching tabs": "正在切换标签页",
++  "Closing its tab": "正在关闭其标签页",
++  "Working…": "正在处理…",
++  "Type": "输入",
++  "Hover": "悬停",
++  "Click": "点击",
++  "You’re in control": "由你控制",
++  "Signing in is yours. The agent never sees the password.": "请自行登录。智能体不会看到密码。",
++  "Paying is yours. The agent never sees the card.": "请自行付款。智能体不会看到银行卡信息。",
++  "I’m signed in, go on": "我已登录，继续",
++  "I’ve paid, go on": "我已付款，继续",
++  ". The tab you worked in is yours now": "。你操作过的标签页现在由你控制",
++  ". The tabs you worked in are yours now": "。你操作过的标签页现在由你控制",
++  "Restore": "恢复",
++  "An agent": "智能体",
++  "It will be able to click and type here.": "它将可以在此网站上点击和输入。",
++  " needs you": " 需要你处理",
++  "Hide (the terminal still asks)": "隐藏（终端仍会询问）",
++  "Always allow saves:": "选择“始终允许”将保存以下规则：",
++  "Deny": "拒绝",
++  "Allow for this session": "在此会话中允许",
++  "Always allow": "始终允许",
++  "Open": "打开",
++  "Run a command": "运行命令",
++  "Change a file": "修改文件",
++  "Read a file": "读取文件",
++  "Open a web page": "打开网页",
++  "Search the web": "搜索网络",
++  "Has a question for you": "有问题要问你",
++  "Has a plan for you to approve": "有计划等你批准",
++  "Needs your permission": "需要你的许可",
++  "Run a command that may read a secret file": "运行可能读取机密文件的命令",
++  "Read a file that may contain secrets": "读取可能包含机密信息的文件",
++  "This goes to ": "将发送至 ",
++  "Meridian's AI features send what you ask, and the page or tabs they work with, to this service on the internet. Nothing has been sent yet.": "Meridian 的 AI 功能会将你的提问以及它们处理的页面或标签页发送到互联网上的此服务。目前尚未发送任何内容。",
++  "Choose once: Meridian remembers it. You can change it in Settings › AI.": "只需选择一次：Meridian 会记住你的选择。你可以在“设置 › AI”中更改。",
++  "Send": "发送",
++  "Always send, don't ask": "始终发送，不再询问",
++  "Use another AI…": "使用其他 AI…",
++  "Turn AI features off": "关闭 AI 功能",
++  "Cancel": "取消",
++  "Allow Claude to use Meridian?": "允许 Claude 使用 Meridian？",
++  "Open a tab, read the page…": "打开标签页、读取页面…",
++  "Search the archive": "搜索归档",
++  "Tabs you close, and Today tabs you leave alone for 12 hours, land here.": "你关闭的标签页，以及“今日”中 12 小时未使用的标签页，都会归档到这里。",
++  "Remove from the archive": "从归档中移除",
++  "Today": "今天",
++  "Yesterday": "昨天",
++  "Ask": "提问",
++  "Choose who answers this chat": "选择回答此对话的 AI",
++  "Connect another AI…": "连接其他 AI…",
++  "New chat (⌘K)": "新对话（⌘K）",
++  "New chat": "新对话",
++  "Ask about the page you're on. Claude can also do things in the browser for you.": "就当前页面提问。Claude 还可以在浏览器中替你完成操作。",
++  "Set up AI": "设置 AI",
++  "Try something": "试试这些",
++  "Thinking": "正在思考",
++  "Undone.": "已撤消。",
++  "Undo": "撤消",
++  "Edit": "编辑",
++  "Meridian can do this for you": "Meridian 可以替你完成设置",
++  "Applied.": "已应用。",
++  "New space": "新建空间",
++  "Apply": "应用",
++  "Send a report": "报告问题",
++  "Ask about this page…": "就此页面提问…",
++  "Ask anything…": "有问题尽管问…",
++  "Use this page": "使用此页面",
++  "Hides the clutter with a Boost. One click undoes it.": "用增强隐藏杂乱内容。点击一次即可撤消。",
++  "Softer colours and easier reading, as a Boost.": "用增强让颜色更柔和、阅读更轻松。",
++  "What can I make my own in Meridian?": "我可以在 Meridian 中自定义哪些内容？",
++  "Themes, spaces, Boosts and shortcuts worth trying.": "值得一试的主题、空间、增强和快捷键。",
++  "Suggest a setup from what I use": "根据我的使用情况推荐设置",
++  "Sends your space names and the sites you keep open.": "将发送你的空间名称和保持打开的网站。",
++  "Looking at the page": "正在查看页面",
++  "Only websites can have a Boost.": "只有网站可以使用增强。",
++  "Looking at the page…": "正在查看页面…",
++  "Boost": "增强",
++  "Boost name": "增强名称",
++  "Boost menu": "增强菜单",
++  "Back to the site’s look": "恢复网站原样",
++  "Rename": "重命名",
++  "Colour: the big dot tints the page, the small one its dark parts": "颜色：大圆点为整个页面着色，小圆点为深色部分着色",
++  "Dark or light": "深色或浅色",
++  "Brightness, contrast, saturation": "亮度、对比度、饱和度",
++  "No colour": "无颜色",
++  "Brightness": "亮度",
++  "Contrast": "对比度",
++  "Saturation": "饱和度",
++  "Font": "字体",
++  "Change text size": "更改文字大小",
++  "Show it again": "重新显示",
++  "Code": "代码",
++  "Back": "返回",
++  "Pick a colour from the screen": "从屏幕上取色",
++  "Apply (JavaScript from the next load)": "应用（JavaScript 将在下次加载时生效）",
++  "System": "系统默认",
++  "My Boost": "我的增强",
++  "Turn off": "关闭",
++  "Turn on": "开启",
++  "Size": "大小",
++  "Case": "大小写",
++  "Lower case": "小写",
++  "Upper case": "大写",
++  "Text as the site has it": "保持网站原样",
++  "Zapping… Esc to stop": "正在选择要隐藏的元素… 按 Esc 停止",
++  "Zap": "隐藏项",
++  "Waiting for you to sign in…": "正在等待你登录…",
++  "Terminal didn’t open.": "终端未能打开。",
++  "Not signed in yet. Press the button to try again.": "尚未登录。请按下按钮重试。",
++  "Click again to delete": "再次点击即可删除",
++  "Delete boost": "删除增强",
++  "No eyedropper here.": "此处无法使用取色器。",
++  "Applied. JavaScript runs from the next load.": "已应用。JavaScript 将在下次加载时运行。",
++  "Chats": "对话",
++  "Delete chat": "删除对话",
++  "Chat with an AI": "与 AI 对话",
++  "Set up who answers first: Claude Code or Codex on your plan, a free local model in Ollama or LM Studio, or an API key.": "请先设置由谁来回答：你订阅的 Claude Code 或 Codex、Ollama 或 LM Studio 中的免费本地模型，或者 API 密钥。",
++  "What can I help with?": "有什么可以帮你的？",
++  "Thinking…": "正在思考…",
++  "Message…": "输入消息…",
++  "Use the current page": "使用当前页面",
++  "Summarize this page": "总结此页面",
++  "Draft an email": "起草电子邮件",
++  "Explain like I’m new to this": "像对新手一样解释",
++  "Brainstorm ideas": "集思广益",
++  "Search or Enter URL…": "搜索或输入网址…",
++  "Copied": "已复制",
++  "Copy": "复制",
++  "Press Tab": "按 Tab 键",
++  "Typed in the other keyboard layout? (⇥)": "是否用错了键盘布局？（⇥）",
++  "Other layout": "其他键盘布局",
++  "Switch to Tab": "切换到标签页",
++  "Ask Meridian": "询问 Meridian",
++  "Ask Claude Code…": "询问 Claude Code…",
++  "Ask Codex…": "询问 Codex…",
++  "Ask AI": "询问 AI",
++  "Ask This Page": "就此页面提问",
++  "Summarize": "总结",
++  "Return summarizes this page (or ask for a focus)…": "按 Return 键总结此页面（或输入要关注的重点）…",
++  "": "",
++  "Type what to find…": "输入要查找的内容…",
++  "Meridian closed unexpectedly. Send a report to the developers?": "Meridian 意外关闭。要向开发者发送报告吗？",
++  "The report holds Meridian’s version, the Chromium version, the system, and a snapshot of part of Meridian’s memory at the moment it crashed. The snapshot may by chance include bits of open pages, even their addresses. Meridian doesn’t attach your history, passwords, cookies or any other profile data. The report goes to Sentry, a crash reporting service, and only Meridian’s developer sees it.": "报告包含 Meridian 版本、Chromium 版本、系统信息，以及崩溃时 Meridian 部分内存的快照。快照可能碰巧包含已打开页面的片段，甚至其网址。Meridian 不会附加你的历史记录、密码、Cookie 或任何其他个人资料数据。报告将发送至崩溃报告服务 Sentry，且只有 Meridian 的开发者可以查看。",
++  "Don’t Send": "不发送",
++  "This call is sharing a tab": "此通话正在共享一个标签页",
++  "Sharing this tab": "正在共享此标签页",
++  "Share this tab instead": "改为共享此标签页",
++  "Unmute Tab": "取消标签页静音",
++  "Mute Tab": "将标签页静音",
++  "Developer": "开发者",
++  "I’ll add Workbench — a workspace for AI agents like Claude Code: terminal, code and your site in one tab. Everything else in the browser stays as handy as you’re used to.": "我会添加 Workbench——一个供 Claude Code 等 AI 智能体使用的工作区：终端、代码和你的网站都在一个标签页中。浏览器的其他部分依然像你习惯的那样好用。",
++  "Play as Developer": "以开发者身份开始",
++  "Designer": "设计师",
++  "I’ll add Studio — a designer’s workspace with AI: open any site, click an element and say in words what to change. Everything else in the browser stays as handy as you’re used to.": "我会添加 Studio——一个带 AI 的设计师工作区：打开任意网站，点击某个元素，用文字说出要改什么。浏览器的其他部分依然像你习惯的那样好用。",
++  "Play as Designer": "以设计师身份开始",
++  "Manager": "管理者",
++  "I’ll add a helper for tasks and reports: ask in words and AI drafts a task summary, a report or an email. It never sends anything without your confirmation. Everything else stays as handy as you’re used to.": "我会添加一个任务和报告助手：用文字提出需求，AI 就会起草任务摘要、报告或电子邮件。未经你确认，它绝不会发送任何内容。其他一切依然像你习惯的那样好用。",
++  "Play as Manager": "以管理者身份开始",
++  "Just browsing": "日常浏览",
++  "Nothing extra: a fast browser with spaces, like Arc. AI shows up only when you call it.": "没有多余功能：一款像 Arc 一样带有空间的快速浏览器。AI 只在你召唤时出现。",
++  "Just browse": "开始浏览",
++  "Studio": "Studio",
++  "Describe the task in words — AI shows its steps and the result appears beside it. Any change can be undone.": "用文字描述任务——AI 会展示它的步骤，结果显示在旁边。任何更改都可以撤消。",
++  "Designer kit": "设计师工具包",
++  "Eyedropper, fonts, spacing and contrast check on any site — one shortcut away.": "取色器、字体、间距和对比度检查，适用于任何网站——只需一个快捷键。",
++  "Workbench": "Workbench",
++  "The agent writes code in the terminal while your site stays open beside it — you see the result right away.": "智能体在终端中编写代码，你的网站就在旁边打开——立即就能看到结果。",
++  "Agents in the browser": "浏览器中的智能体",
++  "The agent opens pages, clicks and checks that everything works.": "智能体会打开页面、点击并检查一切是否正常。",
++  "Mission Control": "Mission Control",
++  "All running agents on one screen: who is working and who is waiting for you.": "所有运行中的智能体尽在一屏：谁在工作，谁在等你。",
++  "Reports": "报告",
++  "A summary of your tracker’s tasks in a minute, not an evening.": "一分钟就能汇总任务跟踪工具中的任务，不必花上一整晚。",
++  "In your control": "由你掌控",
++  "AI sends or publishes nothing until you press “Yes”.": "在你按下“是”之前，AI 不会发送或发布任何内容。",
++  "Quiet tabs": "安静的标签页",
++  "Old tabs move to the archive on their own — nothing gets lost.": "旧标签页会自动归档——不会丢失任何内容。",
++  "Tab search": "标签页搜索",
++  "⌘T finds any open tab in a second.": "⌘T 一秒找到任何打开的标签页。",
++  "Who are you today?": "今天你是谁？",
++  "The browser is equally handy for everyone. Tell us who you are, and we’ll add tools for your kind of work.": "这款浏览器对每个人都同样好用。告诉我们你是谁，我们会为你的工作添加合适的工具。",
++  "Nothing is lost — you can change this any time in Settings.": "不会丢失任何内容——你可以随时在设置中更改。",
++  "Looks like you": "看起来像你",
++  "Got it": "知道了",
++  "Click to see how it works": "点击查看使用方法",
++  "The guess comes from the apps on this computer. Nothing is sent anywhere.": "此推测基于这台电脑上的应用。不会向任何地方发送信息。",
++  "Search or open a site": "搜索或打开网站",
++  "Archive": "归档",
++  "What can Meridian do?": "Meridian 能做什么？",
++  "Try with Claude": "用 Claude 试试",
++  "One click: Claude opens with it ready. Press Enter, then Allow.": "只需点击一下：Claude 会打开并准备好请求。按 Enter 键，然后点击“允许”。",
++  "What Meridian can do": "Meridian 的功能",
++  "Show less": "收起",
++  "Set up for me": "帮我设置",
++  "Tip": "提示",
++  "For every day": "适合日常使用",
++  "Tabs that tidy themselves.": "标签页会自动整理。",
++  "Find any open tab by typing a few letters": "输入几个字母即可找到任何打开的标签页",
++  "Tabs you don’t pin are archived after a while": "未固定的标签页会在一段时间后归档",
++  "Pinned tabs always return to their home page": "固定标签页始终会回到其主页",
++  "Try ⌘T": "试试 ⌘T",
++  "For designers": "适合设计师",
++  "Two pages at a glance.": "两个页面一目了然。",
++  "Split view: two pages side by side": "分屏：两个页面并排显示",
++  "Peek": "预览",
++  "Links from pinned tabs open in a preview": "固定标签页中的链接会在预览中打开",
++  "Theme": "主题",
++  "Every space gets its own colour": "每个空间都有自己的颜色",
++  "Pick a colour": "选择颜色",
++  "For managers": "适合管理者",
++  "Work and life, kept apart.": "工作与生活，互不干扰。",
++  "Spaces for work and personal": "工作和个人分开的空间",
++  "Links": "链接",
++  "A little window for links from other apps": "用小窗口打开其他应用中的链接",
++  "Everything you closed, in the Archive": "关闭过的内容都在归档中",
++  "Make a space": "创建空间",
++  "For developers": "开发者专用",
++  "Agents beside your site.": "一边看网站，一边与智能体协作。",
++  "Workbench: files, editor and terminals": "Workbench：文件、编辑器和终端",
++  "Coding agents can read and drive the browser": "编程智能体可以读取并操控浏览器",
++  "Mission Control shows every running agent": "Mission Control 显示所有正在运行的智能体",
++  "Try ⇧⌘E": "试试 ⇧⌘E",
++  "Good night": "晚安",
++  "Good morning": "早上好",
++  "Good afternoon": "下午好",
++  "Good evening": "晚上好",
++  "Feed or GitHub search address": "订阅源或 GitHub 搜索地址",
++  "Close the folder": "收起文件夹",
++  "Open the folder": "展开文件夹",
++  "Back to the pinned page": "返回固定的页面",
++  "Filter": "过滤",
++  "Nothing found": "未找到结果",
++  "Pictures and videos you download show up here.": "你下载的图片和视频会显示在这里。",
++  "More": "更多",
++  "Files you download show up here.": "你下载的文件会显示在这里。",
++  "Meridian has no Easels": "Meridian 不支持画板",
++  "Easels from Arc came over as folders of links, in their spaces.": "从 Arc 导入的画板已作为链接文件夹保存在各自的空间中。",
++  "Go to this space": "前往此空间",
++  "Change Theme": "更改主题",
++  "No pinned tabs": "没有固定标签页",
++  "New Space": "新建空间",
++  "Edit Boost": "编辑增强",
++  "Every site": "所有网站",
++  "Your Boosts — sites your way — show up here.": "你的增强（按你的方式定制的网站）会显示在这里。",
++  "Reopen": "重新打开",
++  "Tabs you close show up here.": "你关闭的标签页会显示在这里。",
++  "Open the page": "打开页面",
++  "Copy link": "复制链接",
++  "Remove from list": "从列表中移除",
++  "Turn Off": "关闭",
++  "Turn On": "开启",
++  "Main": "主要",
++  "Search Media…": "搜索媒体…",
++  "Search Downloads…": "搜索下载内容…",
++  "Search Easels…": "搜索画板…",
++  "Search Spaces…": "搜索空间…",
++  "Search Boosts…": "搜索增强…",
++  "Search Archive…": "搜索归档…",
++  "Exit Library": "退出资料库",
++  "Media": "媒体",
++  "Downloads": "下载内容",
++  "Easels": "画板",
++  "Spaces": "空间",
++  "Boosts": "增强",
++  "Archived Tabs": "已归档的标签页",
++  "All": "全部",
++  "Documents": "文档",
++  "Images": "图片",
++  "Videos": "视频",
++  "Other": "其他",
++  "All spaces": "所有空间",
++  "Show in Finder": "在 Finder 中显示",
++  "Show in folder": "在文件夹中显示",
++  "The file isn’t there any more": "文件已不在原位置",
++  "Link copied": "链接已复制",
++  "en": "zh-CN",
++  "File": "文件",
++  "Password:": "密码：",
++  "Once Meridian has access, websites will be able to ask you for access.": "Meridian 获得权限后，网站就可以向你请求权限。",
++  "“Meridian” would like to access the camera.": "“Meridian”想要访问相机。",
++  "Don’t Allow": "不允许",
++  "“Meridian” would like to access the microphone.": "“Meridian”想要访问麦克风。",
++  "“Meridian” would like to use your current location.": "“Meridian”想要使用你的当前位置。",
++  "“Meridian” Notifications": "“Meridian”通知",
++  "Notifications may include alerts, sounds and icon badges.": "通知可能包括提醒、声音和图标标记。",
++  "“Meridian” will not be able to record the contents of your screen until it is quit.": "“Meridian”需要退出后才能录制你的屏幕内容。",
++  "Later": "稍后",
++  "Quit & Reopen": "退出并重新打开",
++  "Always Allow": "始终允许",
++  "To allow this, enter the “login” keychain password.": "若要允许，请输入“登录”钥匙串的密码。",
++  "Name on your card": "卡片上显示的名称",
++  "Change name": "更改名称",
++  "working": "工作中",
++  "waiting for you": "等待你的回应",
++  "tool calls": "工具调用",
++  "Close (Esc)": "关闭 (Esc)",
++  "Fold subagents": "收起子智能体",
++  "Show all subagents": "显示所有子智能体",
++  "Allow for this session adds:": "“本次会话允许”会添加：",
++  "Allow once": "仅允许一次",
++  "Agents in this project read this file from now on without asking (Settings › AI › Workbench lists it)": "此项目中的智能体今后读取此文件时将不再询问（可在“设置 › AI › Workbench”中查看）",
++  "Don’t ask again in this project": "在此项目中不再询问",
++  "Block": "阻止",
++  "Open the agent’s tab": "打开智能体的标签页",
++  "Bring its terminal (and the question) to the front": "将其终端（及问题）切换到前台",
++  "Show": "显示",
++  "No agents at work": "没有正在工作的智能体",
++  "Open Workbench": "打开 Workbench",
++  "Recent sessions": "最近的会话",
++  "Clear": "清除",
++  "Runs": "运行环境",
++  "Space": "空间",
++  "Project": "项目",
++  "Context": "上下文",
++  "Elapsed": "已用时间",
++  "What the context holds and where the tokens went": "上下文内容及 token 用量",
++  "Context Insights": "上下文分析",
++  "Dismiss": "关闭",
++  "Recent activity": "最近活动",
++  "Select an agent to see what it’s doing.": "选择一个智能体，查看它正在做什么。",
++  "Local": "本地",
++  "Sandbox": "沙盒",
++  "Assistant": "助手",
++  "On this Mac": "在此 Mac 上",
++  "On this computer": "在此电脑上",
++  "Docker sandbox": "Docker 沙盒",
++  "MCP client": "MCP 客户端",
++  "Built-in assistant": "内置助手",
++  "Starting": "正在启动",
++  "Running a tool": "正在运行工具",
++  "Waiting for you": "等待你的回应",
++  "Idle": "空闲",
++  "Done": "完成",
++  "Error": "错误",
++  "Compacting context": "正在压缩上下文",
++  "Asks to act": "请求执行操作",
++  "Waits for you to sign in": "等待你登录",
++  "Waits for you to pay": "等待你付款",
++  "The site asks you something": "网站需要你确认",
++  "memory": "内存",
++  "Compact": "压缩",
++  "Claude Code compacts the conversation (/compact): frees memory, keeps the gist": "Claude Code 会压缩对话 (/compact)：释放内存，保留要点",
++  "The others": "其他",
++  "Outside spaces": "空间之外",
++  "The client chose its own name; Meridian can’t verify it.": "此名称由客户端自行设置，Meridian 无法验证。",
++  "Turns": "对话轮数",
++  "Tool calls": "工具调用",
++  "Open terminal": "打开终端",
++  "Open chat": "打开聊天",
++  "Starting up…": "正在启动…",
++  "No tool calls yet.": "尚无工具调用。",
++  "Skip": "跳过",
++  "Set up Meridian for you?": "让 AI 为你设置 Meridian？",
++  "Yes, set it up": "好，开始设置",
++  "Not now": "以后再说",
++  "It will be able to control Meridian: open pages, click and type, also on sites where you are signed in.": "它将能够控制 Meridian：打开页面、点击和输入，包括在你已登录的网站上。",
++  "To suggest your setup it gets only your space names and the sites you use, never your pages, passwords or history.": "为了给出设置建议，它只会获取你的空间名称和常用网站，绝不会获取你的页面内容、密码或历史记录。",
++  "Sign in to Claude Code": "登录 Claude Code",
++  "Claude Code is on this computer but isn’t signed in yet, so Meridian’s AI (Ask, Improve with AI) can’t use it. Sign in once with your Claude account: a Terminal window opens and your browser asks you to log in.": "此电脑上已安装 Claude Code，但尚未登录，因此 Meridian 的 AI 功能（提问、用 AI 改进）无法使用它。请用你的 Claude 账号登录一次：系统会打开一个终端窗口，浏览器也会提示你登录。",
++  "Sign in to Claude": "登录 Claude",
++  "Where to move in from": "从哪个浏览器导入",
++  "Open System Settings": "打开系统设置",
++  "Choose profiles and data": "选择个人资料和数据",
++  "Profiles": "个人资料",
++  "Data": "数据",
++  "Select a profile": "选择一个个人资料",
++  "Updating…": "正在更新…",
++  "Stay signed in to your sites": "保持网站的登录状态",
++  "Sign-ins, saved passwords and cards, so you don’t have to log in everywhere again": "登录信息、已保存的密码和银行卡，这样你就不必在每个网站重新登录",
++  "Saved passwords and cards too": "同时导入已保存的密码和银行卡",
++  "Start fresh instead": "改为全新开始",
++  "No other browser on this computer": "此电脑上没有其他浏览器",
++  "There is nothing to bring over.": "没有可导入的内容。",
++  "Let’s make it yours": "让它更适合你",
++  "Look at the apps I use": "查看我使用的应用",
++  "Meridian suggests spaces and favorites that fit you. This happens on your computer: nothing is sent anywhere, and nothing changes until you say so.": "Meridian 会推荐适合你的空间和收藏。这一切都在你的电脑上完成：不会发送任何数据，在你同意之前也不会做任何更改。",
++  "Here’s your Meridian": "这是你的 Meridian",
++  "Claude needs a quick restart": "需要快速重启 Claude",
++  "Claude closes and opens again so it can use Meridian. If something there isn’t saved, Claude asks first.": "Claude 会关闭并重新打开，以便使用 Meridian。如果有未保存的内容，Claude 会先询问你。",
++  "The first time Claude works in Meridian, it asks for permission. Click": "Claude 首次在 Meridian 中工作时会请求权限。请点击",
++  "Its words may differ a little. Meridian may ask too before Claude changes something here: Allow that as well.": "实际措辞可能略有不同。在 Claude 更改这里的内容之前，Meridian 也可能会询问：同样请选择允许。",
++  "Restart Claude": "重启 Claude",
++  "Try it with Claude": "用 Claude 试试",
++  "Pick one. Meridian gets the page ready and opens Claude with your request typed in. Press Enter there, then Allow.": "选择一项。Meridian 会准备好页面，并打开已填好请求的 Claude。在那里按 Enter，然后选择“允许”(Allow)。",
++  "Open your links in Meridian?": "在 Meridian 中打开链接？",
++  "Links from Mail, Slack, Notion and other apps will open here instead of your old browser. You can change this any time.": "来自 Mail、Slack、Notion 等应用的链接将在这里打开，而不是在原来的浏览器中。你可以随时更改。",
++  "Yes, use Meridian": "好，使用 Meridian",
++  "You’re all set": "一切就绪",
++  "Press": "按",
++  " to open a new tab or find anything you had open.": " 可打开新标签页，或查找你打开过的任何内容。",
++  "Password destination": "密码保存位置",
++  "Choose CSV…": "选择 CSV…",
++  "Saved passwords are kept. Delete the plain-text CSV when you no longer need it.": "已保存的密码会保留。不再需要时，请删除未加密的 CSV 文件。",
++  "Delete the CSV file": "删除 CSV 文件",
++  "Open password manager": "打开密码管理器",
++  "Import passwords from a file": "从文件导入密码",
++  "Ask about a page": "就页面提问",
++  "Get an answer from what’s open": "根据打开的页面获取答案",
++  "Clean up a site": "清理网站",
++  "Remove what distracts you": "移除让你分心的内容",
++  "Two tabs side by side": "两个标签页并排显示",
++  "Read and work at once": "边阅读边工作",
++  "Free; Meridian sets it up for you": "免费；Meridian 会为你完成设置",
++  "Restart Claude, then ask it to do something in Meridian.": "重启 Claude，然后让它在 Meridian 中执行任务。",
++  "Close Claude and open it again, then ask it to do something in Meridian.": "关闭 Claude 后重新打开，然后让它在 Meridian 中执行任务。",
++  "Undo this setup": "撤销此设置",
++  "Your Mac will ask for permission": "你的 Mac 会请求权限",
++  ". Meridian needs this only now, so there’s no need for Always Allow.": "。Meridian 只在这一次需要此权限，因此无需选择“始终允许”。",
++  "Continue": "继续",
++  "Restart Claude?": "重启 Claude？",
++  "Claude will close and open again so it can use Meridian. If you have unsaved work there, Claude asks first, and nothing is forced. A first request will be waiting in Claude and on your clipboard. It only runs if you press Enter.": "Claude 会关闭并重新打开，以便使用 Meridian。如果有未保存的工作，Claude 会先询问你，不会强制关闭。第一个请求会预先填入 Claude 并复制到剪贴板，只有在你按下 Enter 后才会执行。",
++  "Restart": "重启",
++  "and": "和",
++  " of history": "的历史记录",
++  "Bookmarks": "书签",
++  "Open tabs": "打开的标签页",
++  "History": "历史记录",
++  "Extensions": "扩展程序",
++  "Site data, permissions, autofill and searches": "网站数据、权限、自动填充和搜索引擎",
++  "Tablo to Favorites": "将 Tablo 导入收藏",
++  "Profile unavailable. Choose another profile.": "个人资料不可用。请选择其他个人资料。",
++  "File › Import from Arc": "文件 › 从 Arc 导入",
++  "Your spaces, pinned tabs and favorites move over as they are. Arc stays untouched.": "你的空间、固定标签页和收藏会原样迁移过来。Arc 中的数据保持不变。",
++  "Each profile and named group gets a space. Import again to add missing links and tabs.": "每个个人资料和已命名的分组都会生成一个空间。再次导入可补充缺失的链接和标签页。",
++  "Bring selected": "导入所选内容",
++  "Bring everything": "全部导入",
++  "Suggest a setup": "推荐设置",
++  "Looks great": "看起来不错",
++  "Maybe later": "以后再说",
++  "Start browsing": "开始浏览",
++  "The suggested spaces are off: click one to add it.": "推荐的空间未启用：点击即可添加。",
++  "Click anything new to leave it out.": "点击任一新项目即可将其排除。",
++  "Click anything to leave it out.": "点击任一项目即可将其排除。",
++  "One moment…": "请稍候…",
++  "Connecting…": "正在连接…",
++  "Finish signing in in the Terminal window that just opened. This continues by itself when you’re done.": "请在刚打开的终端窗口中完成登录。完成后会自动继续。",
++  "Not signed in yet. Try again, or finish later from the list at the end.": "尚未登录。请重试，或稍后在最后的列表中完成登录。",
++  "Restarting Claude…": "正在重启 Claude…",
++  "Opening Claude…": "正在打开 Claude…",
++  "Updating Claude Code in Terminal…": "正在 Terminal 中更新 Claude Code…",
++  "Finish signing in in the Terminal window that just opened.": "请在刚打开的 Terminal 窗口中完成登录。",
++  "Back to how it was.": "已恢复原样。",
++  "The password file was deleted.": "密码文件已删除。",
++  "Could not delete the file. Please delete it yourself.": "无法删除该文件，请手动删除。",
++  "Importing passwords…": "正在导入密码…",
++  "File selection cancelled.": "已取消选择文件。",
++  "Profile unavailable.": "个人资料不可用。",
++  "Choose a password CSV.": "请选择密码 CSV 文件。",
++  "The file is too large or contains too many entries.": "文件过大或条目过多。",
++  "An import is already running.": "已有导入正在进行。",
++  "Could not read the file.": "无法读取该文件。",
++  "Moving in…": "正在导入…",
++  "Could not open the source. Check the profiles and retry.": "无法打开来源浏览器。请检查个人资料后重试。",
++  "No sign-ins were imported. Sign in again.": "未导入任何登录信息。请重新登录。",
++  "History could not be imported.": "无法导入历史记录。",
++  "Your history and the rest came too.": "历史记录和其他内容也已一并导入。",
++  "Yandex Browser locks its passwords with a key of its own. Export them to CSV, then choose the file for the matching profile.": "Yandex Browser 使用自己的密钥锁定密码。请将密码导出为 CSV，然后为对应的个人资料选择该文件。",
++  "Looking at your apps…": "正在查看你的应用…",
++  "Found ": "已找到：",
++  "Setting up…": "正在设置…",
++  "Save password?": "要保存密码吗？",
++  "Site": "网站",
++  "Username": "用户名",
++  "Password": "密码",
++  "Hide": "隐藏",
++  " — not in Google Passwords.": " — 不会保存到 Google 密码管理工具。",
++  "Meridian can’t sync with Google.": "Meridian 无法与 Google 同步。",
++  "Save": "保存",
++  "Also add to Google Passwords…": "同时添加到 Google 密码管理工具…",
++  "Add to Google Passwords": "添加到 Google 密码管理工具",
++  "Meridian can’t send passwords to Google by itself, but a file moves them over in a minute.": "Meridian 无法直接将密码发送到 Google，但借助一个文件，一分钟就能转移过去。",
++  "Export a file": "导出文件",
++  "Saved to Downloads:": "已保存到“下载”文件夹：",
++  "Just this password": "仅此密码",
++  "All passwords": "所有密码",
++  "Export CSV": "导出 CSV",
++  "Open Google Passwords": "打开 Google 密码管理工具",
++  "Its settings page opens in a new tab:": "其设置页面会在新标签页中打开：",
++  "Opened in a new tab": "已在新标签页中打开",
++  "Open in new tab": "在新标签页中打开",
++  "Import the file there": "在 Google 中导入文件",
++  "Press ": "先点击 ",
++  "Import": "导入",
++  ", then ": "，然后点击 ",
++  "Select file": "选择文件",
++  ", and choose Meridian Passwords.csv.": "，并选择 Meridian Passwords.csv。",
++  "Imported": "已导入",
++  "Done, they’re in Google": "完成，已添加到 Google",
++  "Then delete the file": "然后删除文件",
++  "A CSV is plain text: anyone who opens it can read your passwords.": "CSV 是纯文本文件：任何打开它的人都能看到你的密码。",
++  "File deleted": "文件已删除",
++  "Delete the file": "删除文件",
++  "Meridian keeps its own copy either way.": "无论如何，Meridian 都会保留自己的副本。",
++  "on this Mac": "此 Mac 上",
++  "on this computer": "此电脑上",
++  "Password saved in Meridian": "密码已保存到 Meridian",
++  "Password not saved": "密码未保存",
++  "The file wasn’t saved.": "文件未保存。",
++  "Exported ": "已导出 ",
++  "passwords.google.com opened in a new tab": "已在新标签页中打开 passwords.google.com",
++  "Meridian Passwords.csv deleted": "已删除 Meridian Passwords.csv",
++  "Rates unavailable": "无法获取汇率",
++  " · no connection to the central bank": " · 无法连接到中央银行",
++  "Google Translate": "Google 翻译",
++  "Something went wrong? This helps the developer see why. Below is everything the report contains. Read it, change anything, then copy it, save it, or open an issue on GitHub.": "遇到问题了？这份报告能帮助开发者找出原因。下方是报告包含的全部内容。请阅读并按需修改，然后复制、保存，或在 GitHub 上提交 issue。",
++  "What happened?": "发生了什么？",
++  "For example: I asked about a page and OpenCode showed an error.": "例如：我询问了一个页面的内容，OpenCode 显示了错误。",
++  "What else is in the report": "报告中还包含哪些内容",
++  "Gathering versions and recent errors…": "正在收集版本信息和最近的错误…",
++  "Included:": "包含：",
++  "your words, the Meridian and system versions, your Settings › AI choices, the names and versions of the AIs and coding agents Meridian found, and Meridian’s recent errors.": "你填写的内容、Meridian 和系统版本、你在“设置 › AI”中的选择、Meridian 找到的 AI 和编程智能体的名称及版本，以及 Meridian 最近的错误。",
++  "Never included:": "绝不包含：",
++  "your tabs or their addresses, page contents, history, cookies, passwords, API keys or tokens, file contents, or your name and email. Your home folder shows as ~.": "你的标签页及其地址、网页内容、历史记录、Cookie、密码、API 密钥或令牌、文件内容，以及你的姓名和电子邮件地址。你的主文件夹显示为 ~。",
++  "Nothing is sent by itself.": "不会自动发送任何内容。",
++  "Open an issue on GitHub": "在 GitHub 上提交 issue",
++  "Save as file…": "另存为文件…",
++  "Copy report": "复制报告",
++  "Copied. Paste it into a chat or an email to the developer.": "已复制。请将其粘贴到发给开发者的聊天或电子邮件中。",
++  "Saved. Send the file to the developer in any chat.": "已保存。请通过任意聊天工具将文件发送给开发者。",
++  "The full report is on your clipboard: paste it into the issue, below the short note.": "完整报告已复制到剪贴板：请将其粘贴到 issue 中简短说明的下方。",
++  "Passwords": "密码",
++  "Spaces, pinned tabs, folders, favorites and sign-ins.": "空间、固定标签页、文件夹、收藏和登录信息。",
++  "Chrome, Edge, Yandex, Brave, Firefox, Safari and others: bookmarks, history and sign-ins.": "Chrome、Edge、Yandex、Brave、Firefox、Safari 等：书签、历史记录和登录信息。",
++  "Import…": "导入…",
++  "They come from the Chrome Web Store into their space's profile; add any that didn't here.": "扩展程序会从 Chrome 应用商店安装到各空间的个人资料中；未成功导入的可在此处添加。",
++  "Show Again": "再次显示",
++  "Each space has its own colour, gradient and icon.": "每个空间都有自己的颜色、渐变和图标。",
++  "Edit Space Theme…": "编辑空间主题…",
++  "Everyday and AI for work hide the developer tools. Nothing is removed — switch any time.": "“日常”和“AI 办公”模式会隐藏开发者工具。不会删除任何内容，可随时切换。",
++  "Links from other apps open in Meridian, routed by Air Traffic Control (Links).": "其他应用中的链接会在 Meridian 中打开，并按“链接”中的链接规则分配去向。",
++  "Unpinned tabs you haven’t looked at move to the archive. Pinned tabs and favorites stay.": "一段时间未查看的未固定标签页会移至归档。固定标签页和收藏会保留。",
++  "Tabs you haven’t used free their memory and load again when you open them. The open tab, the last few you used, and tabs playing, sharing or with something typed stay awake.": "未使用的标签页会释放内存，再次打开时重新加载。当前标签页、最近使用的几个标签页，以及正在播放、共享或已输入内容的标签页不会休眠。",
++  "Restart to Update": "重启以更新",
++  "Release Page": "发布页面",
++  "Check for Updates": "检查更新",
++  "Send the developer a report. You see everything in it first, and nothing is sent by itself.": "向开发者发送报告。你会先看到其中的全部内容，且不会自动发送。",
++  "Send a report…": "发送报告…",
++  "Send links you open in other apps (Slack, Mail, Notion…) to the right place automatically.": "自动将你在其他应用（Slack、Mail、Notion…）中打开的链接发送到合适的位置。",
++  "Meridian isn’t your default browser yet, so links from other apps open elsewhere.": "Meridian 还不是你的默认浏览器，因此其他应用中的链接会在别处打开。",
++  "Make Default": "设为默认浏览器",
++  "Move up": "上移",
++  "Remove rule": "移除规则",
++  "No rules yet. Add one to send, say,": "还没有规则。例如，可以添加一条规则，将 ",
++  " to your Work space.": " 发送到你的“工作”空间。",
++  "Add Rule": "添加规则",
++  "Rules are checked top to bottom. “github.com” covers its subdomains; use * for wildcards, or add a path like notion.so/acme/*.": "规则按从上到下的顺序匹配。“github.com”包含其子域名；可使用 * 作为通配符，或添加路径，例如 notion.so/acme/*。",
++  "The Little window is for a quick look; “Open in Meridian” moves the page into your sidebar.": "小窗口用于快速浏览；点击“在 Meridian 中打开”可将页面移至侧边栏。",
++  "Little Window": "小窗口",
++  "Current Space": "当前空间",
++  "Paste a link to see where it would go": "粘贴链接，查看它会在哪里打开",
++  "Different subscriptions in different spaces?": "不同空间使用不同的订阅？",
++  "Don’t suggest this again": "不再提示",
++  "Claude": "Claude",
++  "Let this account use Meridian’s browser tools": "允许此账号使用 Meridian 的浏览器工具",
++  "Browser tools: Connect": "浏览器工具：连接",
++  "Remove from Meridian — the folder stays": "从 Meridian 中移除（文件夹会保留）",
++  "A name, such as Work Claude": "名称，例如“工作 Claude”",
++  "Create and sign in": "创建并登录",
++  "No AI on this computer yet. Add an API key below, or install one from More AI tools.": "此电脑上还没有 AI。请在下方添加 API 密钥，或从“更多 AI 工具”中安装一个。",
++  "Install…": "安装…",
++  "How to": "使用方法",
++  "The only one that can also act in the browser for you.": "唯一还能代你在浏览器中执行操作的选项。",
++  "Paste an API key…": "粘贴 API 密钥…",
++  "Any OpenAI-compatible API: a company gateway, Together, vLLM, a server at home. The key can be empty.": "任何兼容 OpenAI 的 API：公司网关、Together、vLLM、家里的服务器。密钥可以留空。",
++  "API key (optional)": "API 密钥（可选）",
++  "Anthropic, OpenAI, Google Gemini, OpenRouter, xAI, Mistral, DeepSeek or Groq: Meridian recognises the key, checks it with that company and only then saves it, encrypted. Pages never see it. You pay that company for what you use.": "Anthropic、OpenAI、Google Gemini、OpenRouter、xAI、Mistral、DeepSeek 或 Groq：Meridian 会识别密钥，先向该公司验证，然后才加密保存。网页永远无法看到它。你按用量向该公司付费。",
++  "Read only: look at tabs and pages. Ask first: they ask once about each site. Full: they act on their own.": "只读：查看标签页和网页。先询问：每个网站询问一次。完全访问：自行执行操作。",
++  "Revoke": "撤销",
++  "Tabs in the other spaces stay out of their sight: not listed, not opened, not touched.": "其他空间中的标签页对智能体不可见：不会被列出、打开或操作。",
++  "No space checked: agents see no tabs at all.": "未勾选任何空间：智能体看不到任何标签页。",
++  "Lets agents run scripts on the sites they work on. Only with Ask first or Full.": "允许智能体在其操作的网站上运行脚本。仅在“先询问”或“完全访问”模式下可用。",
++  "Files agents upload from this computer to a site (a video to YouTube). Ask: each one, except on the sites below.": "智能体从此电脑上传到网站的文件（例如上传到 YouTube 的视频）。询问：每个文件都询问，下方网站除外。",
++  "Never": "从不",
++  "Folders you recently worked in with Claude Code, Codex, VS Code, Cursor, Windsurf and JetBrains IDEs. Read on this computer only: folder names and times, never your chats.": "你最近在 Claude Code、Codex、VS Code、Cursor、Windsurf 和 JetBrains IDE 中处理过的文件夹。仅在此电脑上读取：只读取文件夹名称和时间，绝不读取你的聊天内容。",
++  "When I quit Meridian": "退出 Meridian 时",
++  "Meridian looks after your agents’ work: by default they finish it in the background, and the icon by the clock shows who is doing what.": "Meridian 会照看智能体的工作：默认情况下，它们会在后台完成任务，时钟旁的图标会显示谁在做什么。",
++  "Agents keep working": "智能体继续工作",
++  "Stop them": "停止智能体",
++  "Notify while Meridian is closed": "Meridian 关闭时仍发送通知",
++  "When an agent finishes or waits for your answer.": "当智能体完成任务或等待你回复时。",
++  "Icon by the clock": "时钟旁的图标",
++  "Show it while Meridian is closed and agents work.": "在 Meridian 关闭且智能体仍在工作时显示。",
++  "Files that may hold secrets, which you told Meridian not to ask about again in their project. Whatever an agent reads goes to the model. Remove one to be asked again.": "可能包含机密信息、且你已让 Meridian 在其项目中不再询问的文件。智能体读取的所有内容都会发送给模型。移除某个文件后会重新询问。",
++  "None. Agents ask before reading any of them.": "无。智能体在读取这类文件前都会询问。",
++  "To use Ask and Improve with AI, install Claude Code.": "要使用“提问”和“AI 优化”，请安装 Claude Code。",
++  "Install Claude Code": "安装 Claude Code",
++  "Connect": "连接",
++  "Disconnect": "断开连接",
++  "Pick who you are: designers and managers get Studio, developers the Workbench.": "选择你的身份：设计师和管理者使用 Studio，开发者使用 Workbench。",
++  "Delete profile": "删除个人资料",
++  "Used by a space": "已被空间使用",
++  "New Profile": "新建个人资料",
++  "Each profile keeps its own cookies, logins and site data, like separate browsers. Spaces choose their profile: right-click a space and pick Profile.": "每个个人资料都有独立的 Cookie、登录信息和网站数据，就像不同的浏览器。空间可以选择个人资料：右键点击空间，然后选择“个人资料”。",
++  "Export for Google Passwords": "导出到 Google 密码管理工具",
++  "Search passwords": "搜索密码",
++  "new": "新",
++  "EasyList and EasyPrivacy, on every site. To allow a site, open its controls with the sliders in the address bar.": "在所有网站上使用 EasyList 和 EasyPrivacy。如需允许某个网站，请点击地址栏中的滑块图标打开其控制选项。",
++  "Cookie notices are hidden with the EasyList Cookie List, updated every few days.": "使用每隔几天更新一次的 EasyList Cookie List 隐藏 Cookie 提示。",
++  "Names, colours, icons, pinned tabs and folders, as a file in Downloads. No cookies or passwords.": "名称、颜色、图标、固定标签页和文件夹，以文件形式保存到“下载”文件夹。不包含 Cookie 或密码。",
++  ". Other settings stay as they are, and a copy of the old file is kept next to it.": "。其他设置保持不变，旧文件的副本会保存在同一位置。",
++  "Meridian opens Terminal and runs this command there, so you can see it and answer its questions:": "Meridian 会打开 Terminal 并在其中运行此命令，你可以查看命令并回答其中的问题：",
++  "Work, Personal, Client…": "工作、个人、客户…",
++  "Delete the action model?": "要删除操作模型吗？",
++  "Delete": "删除",
++  "12 hours": "12 小时",
++  "1 day": "1 天",
++  "1 week": "1 周",
++  "30 days": "30 天",
++  "30 minutes": "30 分钟",
++  "1 hour": "1 小时",
++  "4 hours": "4 小时",
++  "Passwords you save in Meridian show up here.": "你在 Meridian 中保存的密码会显示在这里。",
++  "Checking for updates…": "正在检查更新…",
++  "Meridian is up to date.": "Meridian 已是最新版本。",
++  "Used by ": "已被以下空间使用：",
++  "Not used by a space": "未被任何空间使用",
++  "Not chosen yet": "尚未选择",
++  "New profile": "新建个人资料",
++  "Rename profile": "重命名个人资料",
++  "Cookies, logins, cache and site storage for this profile are deleted. Tabs stay.": "此个人资料的 Cookie、登录信息、缓存和网站存储将被删除。标签页会保留。",
++  "Clear Data": "清除数据",
++  "Its favorites and site data are removed.": "其收藏和网站数据将被移除。",
++  "New spaces": "新空间",
++  "Not used in a space yet": "尚未在任何空间中使用",
++  "You": "你",
++  "Automatic": "自动",
++  "Claude (API key)": "Claude（API 密钥）",
++  "Bringing them over…": "正在导入…",
++  "Bringing it over…": "正在导入…",
++  "Agents act here without asking": "智能体在此网站直接操作，无需询问",
++  "Checking the key…": "正在验证密钥…",
++  "Checking the server…": "正在检查服务器…",
++  "Removed.": "已移除。",
++  "Key removed.": "密钥已移除。",
++  "Free to download. Meridian sets it up for you.": "免费下载，Meridian 会为你完成设置。",
++  "Ask about this page": "询问此页面相关问题",
++  "What to look for": "需要关注的内容",
++  "Give this site a new look": "给这个网站换个新外观",
++  "Claude restyles the page live. One word puts it back.": "Claude 会实时重新设计页面。一句话即可恢复原样。",
++  "Find design trends on Pinterest": "在 Pinterest 上寻找设计趋势",
++  "Six references, pinned in a new Moodboard folder.": "6 个参考资料，已固定到新的 Moodboard 文件夹中。",
++  "Critique this page like a senior designer": "像资深设计师一样点评此页面",
++  "Five concrete suggestions, nothing changed.": "5 条具体建议，不做任何更改。",
++  "Tidy my tabs": "整理我的标签页",
++  "A plan first. Nothing moves until you say yes.": "先给出计划。你同意之前，什么都不会移动。",
++  "What else can Meridian do?": "Meridian 还能做什么？",
++  "A quick tour, and three things to try now.": "快速导览，外加三件马上就能试试的事。",
++  "What Meridian showed": "Meridian 展示过的内容",
++  "Show again": "再次显示",
++  "Nothing yet. Introductions, news and questions that Meridian shows by itself will be here.": "暂无内容。Meridian 主动显示的介绍、新闻和问题会显示在这里。",
++  "Not answered": "未回答",
++  "Put away": "已搁置",
++  "Skipped": "已跳过",
++  "Opened": "已打开",
++  "Finished": "已完成",
++  "Allowed": "已允许",
++  "Not allowed": "未允许",
++  "Sent": "已发送",
++  "Always send": "始终发送",
++  "Another AI chosen": "已选择其他 AI",
++  "AI turned off": "已关闭 AI",
++  "Cancelled": "已取消",
++  "Agents kept working": "智能体继续工作",
++  "Agents stopped": "智能体已停止",
++  "Report sent": "报告已发送",
++  "Report not sent": "报告未发送",
++  "The new Studio": "全新 Studio",
++  "Introduction: an answer, not a console": "介绍：给你答案，而不是控制台",
++  "Welcome tour": "欢迎导览",
++  "Explained before the system asked": "系统请求权限前的说明",
++  "Sending to an AI service": "发送到 AI 服务",
++  "Agents were working as you quit": "退出时智能体仍在工作",
++  "Meridian closed unexpectedly": "Meridian 意外关闭",
++  "Try the new Studio": "试试全新 Studio",
++  "An answer, not a console": "给你答案，而不是控制台",
++  "Show pinned tabs": "显示固定标签页",
++  "Hide pinned tabs": "隐藏固定标签页",
++  "Your AI groups and renames Today's tabs": "AI 会为“今日”中的标签页分组并重命名",
++  "Tidy": "整理",
++  "Archive Today's tabs": "归档“今日”中的标签页",
++  "New Tab": "新标签页",
++  "Meridian quits and opens again with your tabs": "Meridian 将退出并重新打开，标签页会保留",
++  "Go to the tab": "转到该标签页",
++  "Previous": "上一个",
++  "Play or Pause": "播放或暂停",
++  "Next": "下一个",
++  "Picture in Picture": "画中画",
++  "Library": "资料库",
++  "These are your spaces from Arc. Hover one for its name, click to switch.": "这些是从 Arc 导入的空间。将鼠标悬停可查看名称，点击即可切换。",
++  "New Space, Folder, Split or Tab": "新建空间、文件夹、分屏或标签页",
++  "Nothing downloaded yet": "尚未下载任何内容",
++  "Discard": "舍弃",
++  "Keep": "保留",
++  "Dangerous: Safe Browsing blocked it": "危险：已被安全浏览拦截",
++  "May change your settings or show ads": "可能会更改你的设置或显示广告",
++  "Rarely downloaded: it could be harmful": "不常被下载：可能有害",
++  "Checking it…": "正在检查…",
++  "This type of file can harm your computer": "此类文件可能会损害你的计算机",
++  "Came over an insecure connection": "通过不安全的连接下载",
++  "Failed": "失败",
++  "Manage AI Accounts…": "管理 AI 账号…",
++  "AI Accounts": "AI 账号",
++  "Agents Here": "此空间的智能体",
++  "Agents Are Off…": "智能体已关闭…",
++  "Look Only": "仅查看",
++  "Ask About Each Site": "每个网站都询问",
++  "Act on Their Own": "自主操作",
++  "Allowed Sites…": "允许的网站…",
++  "Stop sharing": "停止共享",
++  "Sharing a tab from this call": "正在从此通话共享标签页",
++  "It’s in the Meridian menu: What Meridian Showed": "可在 Meridian 菜单中的“Meridian 展示过的内容”里找到",
++  "New Folder": "新建文件夹",
++  "New Space…": "新建空间…",
++  "Chat": "聊天",
++  "Import from Arc…": "从 Arc 导入…",
++  "Welcome Tour": "欢迎导览",
++  "What Meridian Showed…": "Meridian 展示过的内容…",
++  "Back to Normal Look": "恢复正常外观",
++  "Settings": "设置",
++  "New Split": "新建分屏",
++  "Private": "无痕模式",
++  "Copy Link": "复制链接",
++  "Duplicate": "创建副本",
++  "Separate Split": "取消分屏",
++  "Open in Split View": "在分屏中打开",
++  "Add to Favorites": "添加到收藏",
++  "Pin Tab": "固定标签页",
++  "Rename…": "重命名…",
++  "Move to Space": "移至空间",
++  "Open in Space": "在其他空间中打开",
++  "Close Tab": "关闭标签页",
++  "Archive Below": "归档下方的标签页",
++  "Copy Links": "复制链接",
++  "Add to Folder": "添加到文件夹",
++  "Put to Sleep": "休眠",
++  "Live folder: it updates every 30 minutes": "实时文件夹：每 30 分钟更新一次",
++  "Live updates stopped: the items stay": "已停止实时更新：现有项目会保留",
++  "Not put to sleep: an agent is working in this tab": "未休眠：有智能体正在此标签页中工作",
++  "Not put to sleep: it is the open tab": "未休眠：这是当前打开的标签页",
++  "Not put to sleep: something typed on the page would be lost": "未休眠：页面上输入的内容会丢失",
++  "Not put to sleep: the site saves when it is closed (asleep, it could sign you out)": "未休眠：该网站会在关闭时保存（休眠可能导致你退出登录）",
++  "Not put to sleep: it is playing sound or video": "未休眠：正在播放声音或视频",
++  "Not put to sleep: it uses the camera, microphone or a screen share": "未休眠：正在使用摄像头、麦克风或屏幕共享",
++  "Not put to sleep: the Workbench runs agent sessions": "未休眠：Workbench 正在运行智能体会话",
++  "Already asleep": "已在休眠",
++  "Chromium could not put this tab to sleep": "Chromium 无法让此标签页休眠",
++  "Put to sleep: it reloads when you open it": "已休眠：打开时会重新加载",
++  "Spaces saved to Downloads": "空间已保存到“下载”文件夹",
++  "Rename Folder…": "重命名文件夹…",
++  "Change Live Address…": "更改实时地址…",
++  "Make Live…": "设为实时文件夹…",
++  "Stop Live Updates": "停止实时更新",
++  "Collapse": "收起",
++  "Expand": "展开",
++  "New Folder Inside": "在其中新建文件夹",
++  "Delete Folder…": "删除文件夹…",
++  "Keep Awake": "保持唤醒",
++  "Remove from Favorites": "从收藏中移除",
++  "Unpin Tab": "取消固定标签页",
++  "Edit Pinned Page": "编辑固定页面",
++  "Replace Pinned URL with Current": "将固定网址替换为当前网址",
++  "Edit…": "编辑…",
++  "Go Back to Pinned URL": "返回固定网址",
++  "Delete Favorite": "删除收藏",
++  "Delete from Sidebar": "从侧边栏中删除",
++  "Edit Theme…": "编辑主题…",
++  "Expand Pinned Tabs": "展开固定标签页",
++  "Collapse Pinned Tabs": "收起固定标签页",
++  "Colour": "颜色",
++  "Profile": "个人资料",
++  "Manage Profiles…": "管理个人资料…",
++  "Back Up Space…": "备份空间…",
++  "Move Left": "左移",
++  "Move Right": "右移",
++  "Delete Space…": "删除空间…",
++  "Restore Space from Backup…": "从备份恢复空间…",
++  "View Archive": "查看归档",
++  "Clear Today": "清空今日",
++  "Site controls": "网站控制",
++  "Pin": "固定",
++  "Split": "分屏",
++  "Manage": "管理",
++  "Get extensions": "获取扩展程序",
++  "Add…": "添加…",
++  "New Boost": "新建增强",
++  "Enabled": "已启用",
++  "Disabled": "已停用",
++  "Boost this site": "增强此网站",
++  "Colours, fonts, zap, AI": "颜色、字体、隐藏项、AI",
++  "Block ads and trackers": "拦截广告和跟踪器",
++  "Zoom": "缩放",
++  "Zoom out": "缩小",
++  "Reset to 100%": "重置为 100%",
++  "Zoom in": "放大",
++  "You’ll be signed out of this site": "你将退出此网站的登录",
++  "All site settings": "所有网站设置",
++  "Blocked": "已拦截",
++  " (default)": "（默认）",
++  "Click again to clear and reload": "再次点击即可清除并重新加载",
++  "Clear cookies and site data": "清除 Cookie 和网站数据",
++  "Secure": "安全",
++  "Not secure": "不安全",
++  "Dangerous": "危险",
++  "Meridian page": "Meridian 页面",
++  "Off in Settings": "已在设置中关闭",
++  "On": "开启",
++  "Off for this site": "已对此网站关闭",
++  "Exit Reader": "退出阅读模式",
++  "Reader": "阅读模式",
++  "Translating…": "正在翻译…",
++  "This file is not a Meridian space backup": "此文件不是 Meridian 空间备份",
++  "This backup is from a newer Meridian: update to restore it": "此备份来自更新版本的 Meridian：请更新后再恢复",
++  "All set, you can start.": "一切就绪，可以开始了。",
++  "It doesn’t start. Try again?": "无法启动。要重试吗？",
++  "The download didn’t finish. Check the internet and try again.": "下载未完成。请检查网络连接后重试。",
++  "Just once, usually about ten minutes. Keep using your Mac, and feel free to close Settings.": "只需一次，通常约十分钟。你可以继续使用 Mac，也可以关闭设置。",
++  "Try again": "重试",
++  "See the screen": "查看屏幕",
++  "“Screen & System Audio Recording”: to see where to click.": "“录屏与系统录音”：用于查看该点击哪里。",
++  "Click and type": "点击和输入",
++  "“Accessibility”: to use the mouse and the keyboard.": "“辅助功能”：用于使用鼠标和键盘。",
++  "Your Mac does what you say. Move the mouse or start typing, and it pauses.": "你的 Mac 会按你说的做。移动鼠标或开始输入，它就会暂停。",
++  "Open Settings": "打开设置",
++  "Shortcut": "快捷键",
++  "Show the bar": "显示输入栏",
++  "Set up": "设置",
++  "Who plans": "由谁规划",
++  "Decides the steps. Needs Claude Code on this Mac (Settings → AI).": "决定操作步骤。需要在此 Mac 上安装 Claude Code（设置 → AI）。",
++  "Advanced": "高级",
++  "Action model": "操作模型",
++  "Dexter-1 0.8B by Steelman Labs, Apache License 2.0. Runs on this Mac, offline.": "Steelman Labs 的 Dexter-1 0.8B，Apache License 2.0。在此 Mac 上离线运行。",
++  "Delete…": "删除…",
++  "“Sort my screenshots into folders”": "“把我的截图按文件夹整理好”",
++  "New in Meridian": "Meridian 新功能",
++  "Say what to do. Your Mac does it.": "说出要做的事，你的 Mac 就会完成。",
++  "Try it": "试试看",
++  "Two permissions, and that’s it": "只需两项权限",
++  "macOS asks about each in turn. In the lists in System Settings, turn on “Meridian Space Dive”.": "macOS 会依次询问每一项。请在“系统设置”的列表中打开“Meridian Space Dive”。",
++  "Turn on the switch by “Meridian Space Dive”. Meridian notices by itself.": "打开“Meridian Space Dive”旁边的开关。Meridian 会自动检测到。",
++  "Press the shortcut anywhere: in the browser, in Finder, in any app. Press it again, and the bar hides.": "在任何地方按下快捷键：浏览器、Finder 或任何应用中均可。再按一次，输入栏就会隐藏。",
++  "Great!": "太好了！",
++  "Press it for me": "帮我按下",
++  "Almost there": "快完成了",
++  "Great": "好的",
++  "Edit space theme": "编辑空间主题",
++  "Gradient": "渐变",
++  "Second colour": "第二种颜色",
++  "Grain": "颗粒",
++  "Icon": "图标",
++  "No icon": "无图标",
++  "Tidy Today": "整理今日",
++  "Couldn’t tidy": "无法整理",
++  "Already tidy": "已经很整齐了",
++  "Your AI found nothing worth grouping or renaming.": "AI 没有找到需要分组或重命名的标签页。",
++  "New folders go to Pinned in this space; tabs you don’t group stay in Today. Untick anything you don’t want.": "新文件夹会放入此空间的“固定”中；未分组的标签页留在“今日”。取消勾选你不想要的更改。",
++  "Shorter titles": "缩短标题",
++  "Nothing changes until you apply it.": "应用之前不会有任何更改。",
++  "Pick one. Meridian gets the page ready and opens Claude with your request typed in: press Enter, then Allow.": "选择一项。Meridian 会准备好页面，并打开已输入你请求的 Claude：按 Enter，然后点击“允许”。",
++  "Your request will be waiting: press ": "你的请求已输入好：按 ",
++  ". The first time, Claude asks to use Meridian. Click ": " 键。首次使用时，Claude 会请求使用 Meridian，请点击 ",
++  ".": "。",
++  "Restarting…": "正在重启…",
++  "Over to Claude": "已交给 Claude",
++  "Claude didn’t open": "Claude 未能打开",
++  "Fixes and improvements.": "问题修复和功能改进。",
++  "Full changelog": "完整更新日志",
++  "Restart now": "立即重启",
++  "for your location": "获取你的位置信息的权限",
++  "to send notifications": "发送通知的权限",
++  "for the camera": "使用摄像头的权限",
++  "for the microphone": "使用麦克风的权限",
++  "for the camera and microphone": "使用摄像头和麦克风的权限",
++  "for the clipboard": "访问剪贴板的权限",
++  "for a permission": "某项权限",
++  "Files, editor and terminals": "文件、编辑器和终端",
++  "Agents at work": "正在工作的智能体",
++  "Talk to Claude": "与 Claude 对话",
++  "Ask About This Page": "就此页面提问",
++  "Claude reads the page": "Claude 会阅读页面并回答",
++  "Try with Claude…": "用 Claude 试试…",
++  "Restyle a site, a Pinterest moodboard and more": "重新设计网站样式、制作 Pinterest 灵感板等",
++  "Edit Space Theme": "编辑空间主题",
++  "Closed tabs": "已关闭的标签页",
++  "Hide or Show Sidebar": "隐藏或显示侧边栏",
++  "Import from Arc": "从 Arc 导入",
++  "Import from Another Browser": "从其他浏览器导入",
++  "Tell the developer what went wrong": "告诉开发者出了什么问题",
++  "Split View": "分屏",
++  "This tab and the next side by side": "将此标签页与下一个并排显示",
++  "A quick window without the sidebar": "不带侧边栏的快速窗口",
++  "Boost This Site": "增强此网站",
++  "Restyle it, hide what you don’t want": "更改样式，隐藏不想看到的内容",
++  "Pin or Unpin Tab": "固定或取消固定标签页",
++  "What Meridian Showed": "Meridian 展示过的内容",
++  "Invitations, news and questions, again": "再次查看邀请、消息和问题",
++  "Just the article, clean": "只看正文，干净整洁",
++  "Media, downloads, spaces, Boosts, archived tabs": "媒体、下载内容、空间、增强、已归档的标签页",
++  "Disk Image": "磁盘映像",
++  "Zip Archive": "ZIP 压缩文件",
++  "Installer Package": "安装包",
++  "Application": "应用程序",
++  "HTML Document": "HTML 文档",
++  "Ready": "就绪",
++  "Not installed": "未安装",
++  "Update needed": "需要更新",
++  "Not running": "未运行",
++  "Server off": "服务器已关闭",
++  "Start server": "启动服务器",
++  "Not signed in": "未登录",
++  "Installed": "已安装",
++  "Signed in": "已登录",
++  "Needs sign-in": "需要登录",
++  "No key": "无密钥",
++  "Sign in": "登录",
++  "Sign in…": "登录…",
++  "Check": "检查",
++  "Update": "更新",
++  "Not connected": "未连接",
++  "Needs restart of Claude Desktop": "需要重启 Claude Desktop",
++  "Connected for some accounts": "部分账号已连接",
++  "Connected": "已连接",
++  "General": "常规",
++  "Click your name to change it.": "点击你的名字即可更改。",
++  "Get started": "开始使用",
++  "Import from another browser": "从其他浏览器导入",
++  "Passwords and cards from Arc": "Arc 中的密码和银行卡",
++  "History and the rest from Arc": "Arc 中的历史记录及其他数据",
++  "Extensions from Arc": "Arc 中的扩展程序",
++  "Appearance": "外观",
++  "Light": "浅色",
++  "Dark": "深色",
++  "Sidebar position": "侧边栏位置",
++  "Left": "左侧",
++  "Right": "右侧",
++  "Space colours": "空间颜色",
++  "Mode": "模式",
++  "Everyday": "日常",
++  "AI for work": "工作用 AI",
++  "Browsing": "浏览",
++  "Default browser": "默认浏览器",
++  "Search engine": "搜索引擎",
++  "Used by the command bar.": "供命令栏使用。",
++  "Change…": "更改…",
++  "Designer tools": "设计工具",
++  "Tabs": "标签页",
++  "Archive Today tabs after": "“今日”标签页自动归档时间",
++  "Put tabs to sleep after": "标签页自动休眠时间",
++  "Updates": "更新",
++  "Help": "帮助",
++  "Something not working?": "遇到问题了？",
++  "Passwords and passkeys": "密码和通行密钥",
++  "Privacy and security": "隐私和安全",
++  "Site settings": "网站设置",
++  "Clear browsing data": "清除浏览数据",
++  "All Chromium settings": "所有 Chromium 设置",
++  "Air Traffic Control": "链接规则",
++  "Rules": "规则",
++  "If link is on": "如果链接位于",
++  "Everything else": "其他所有链接",
++  "Other links open in": "其他链接打开位置",
++  "AI in Meridian": "Meridian 中的 AI",
++  "Use them": "使用它们",
++  "Ask answers with": "提问时使用",
++  "Your AI": "你的 AI",
++  "Answers Ask": "回答提问",
++  "Runs in Workbench terminals.": "在 Workbench 终端中运行。",
++  "Browser tools: connected": "浏览器工具：已连接",
++  "More AI tools": "更多 AI 工具",
++  "API keys": "API 密钥",
++  "Remove": "移除",
++  "Add": "添加",
++  "Your own server (OpenAI-compatible)": "自有服务器（兼容 OpenAI）",
++  "Your own server": "自有服务器",
++  "Notify me when an agent is waiting": "智能体等待回应时通知我",
++  "Online AI": "在线 AI",
++  "Before sending to an online AI": "发送到在线 AI 之前",
++  "Don't ask": "不询问",
++  "AI off": "关闭 AI",
++  "Ask again": "再次询问",
++  "Agents": "智能体",
++  "What agents may do": "智能体可以做什么",
++  "Off": "关闭",
++  "Read only": "只读",
++  "Ask first": "先询问",
++  "Full": "完全权限",
++  "Agents can use": "智能体可使用",
++  "Only these": "仅限以下项",
++  "Run JavaScript in pages": "在页面中运行 JavaScript",
++  "File uploads": "文件上传",
++  "Uploads here without asking.": "上传到此处时无需询问。",
++  "Show recent projects": "显示最近的项目",
++  "Files agents may read without asking": "智能体无需询问即可读取的文件",
++  "Details": "详细信息",
++  "Reconnect…": "重新连接…",
++  "Connect…": "连接…",
++  "Set Meridian up for you?": "要为你设置 Meridian 吗？",
++  "Choose…": "选择…",
++  "Who you are": "你的身份",
++  "Clear Data…": "清除数据…",
++  "Privacy": "隐私",
++  "Hide cookie banners": "隐藏 Cookie 横幅",
++  "Copy clean links": "复制不含跟踪参数的链接",
++  "Clear Archive…": "清空归档…",
++  "Back up all spaces": "备份所有空间",
++  "Restore…": "恢复…",
++  "Back Up": "备份",
++  "About": "关于",
++  "Open Terminal": "打开终端",
++  "Clear the archive?": "要清空归档吗？",
++  "Every archived tab is forgotten. Open tabs aren’t touched.": "所有已归档的标签页都将被清除。打开的标签页不受影响。",
++  "about": "关于",
++  "about meridian": "关于 Meridian",
++  "add": "添加",
++  "addresses and payment methods": "地址和付款方式",
++  "add…": "添加…",
++  "advanced": "高级",
++  "agent notifications": "智能体通知",
++  "agents": "智能体",
++  "agents can use": "智能体可使用",
++  "ai for work": "工作用 AI",
++  "ai in meridian": "Meridian 中的 AI",
++  "ai off": "关闭 AI",
++  "ai provider": "AI 提供商",
++  "air traffic control": "链接规则",
++  "all chromium settings": "所有 Chromium 设置",
++  "all spaces": "所有空间",
++  "answers ask": "回答提问",
++  "api keys": "API 密钥",
++  "appearance": "外观",
++  "archive": "归档",
++  "archive today tabs after": "“今日”标签页自动归档时间",
++  "ask": "提问",
++  "ask again": "再次询问",
++  "ask answers with": "提问时使用",
++  "ask first": "先询问",
++  "back up": "备份",
++  "back up all spaces": "备份所有空间",
++  "before sending to an online ai": "发送到在线 AI 之前",
++  "block ads and trackers": "拦截广告和跟踪器",
++  "browser tools: connected": "浏览器工具：已连接",
++  "browsing": "浏览",
++  "change…": "更改…",
++  "choose…": "选择…",
++  "chromium settings": "Chromium 设置",
++  "clear": "清空",
++  "clear archive…": "清空归档…",
++  "clear browsing data": "清除浏览数据",
++  "clear data…": "清除数据…",
++  "clear the archive": "清空归档",
++  "clear the archive?": "要清空归档吗？",
++  "click your name to change it.": "点击你的名字即可更改。",
++  "connect": "连接",
++  "connect an agent": "连接智能体",
++  "connect…": "连接…",
++  "copy clean links": "复制不含跟踪参数的链接",
++  "dark": "深色",
++  "data": "数据",
++  "default browser": "默认浏览器",
++  "designer tools": "设计工具",
++  "details": "详细信息",
++  "developer": "开发者",
++  "don't ask": "不询问",
++  "downloads folder": "下载文件夹",
++  "edit": "编辑",
++  "every archived tab is forgotten. open tabs aren’t touched.": "所有已归档的标签页都将被清除。打开的标签页不受影响。",
++  "everyday": "日常",
++  "everything else": "其他所有链接",
++  "extensions from arc": "Arc 中的扩展程序",
++  "file uploads": "文件上传",
++  "files agents may read without asking": "智能体无需询问即可读取的文件",
++  "full": "完全权限",
++  "general": "常规",
++  "get started": "开始使用",
++  "help": "帮助",
++  "hide cookie banners": "隐藏 Cookie 横幅",
++  "history and the rest from arc": "Arc 中的历史记录及其他数据",
++  "if link is on": "如果链接位于",
++  "import from another browser": "从其他浏览器导入",
++  "import from arc": "从 Arc 导入",
++  "import…": "导入…",
++  "languages": "语言",
++  "left": "左侧",
++  "light": "浅色",
++  "link rules": "链接规则",
++  "links": "链接",
++  "make default": "设为默认浏览器",
++  "mission control": "Mission Control",
++  "mode": "模式",
++  "more ai tools": "更多 AI 工具",
++  "new spaces": "新空间",
++  "notify me when an agent": "智能体等待回应时通知我",
++  "notify me when an agent is waiting": "智能体等待回应时通知我",
++  "off": "关闭",
++  "online ai": "在线 AI",
++  "only these": "仅限以下项",
++  "open terminal": "打开终端",
++  "other links open in": "其他链接打开位置",
++  "passwords": "密码",
++  "passwords and cards from arc": "Arc 中的密码和银行卡",
++  "passwords and passkeys": "密码和通行密钥",
++  "privacy": "隐私",
++  "privacy and security": "隐私和安全",
++  "profiles": "个人资料",
++  "put tabs to sleep after": "标签页自动休眠时间",
++  "read only": "只读",
++  "reconnect…": "重新连接…",
++  "remove": "移除",
++  "restore…": "恢复…",
++  "right": "右侧",
++  "rules": "规则",
++  "run javascript in pages": "在页面中运行 JavaScript",
++  "runs in workbench terminals.": "在 Workbench 终端中运行。",
++  "save": "保存",
++  "search engine": "搜索引擎",
++  "set meridian up for you?": "要为你设置 Meridian 吗？",
++  "settings": "设置",
++  "show recent projects": "显示最近的项目",
++  "sidebar position": "侧边栏位置",
++  "sign in": "登录",
++  "site settings": "网站设置",
++  "something not working?": "遇到问题了？",
++  "space colours": "空间颜色",
++  "spaces agents can use": "智能体可使用的空间",
++  "system": "系统",
++  "tabs": "标签页",
++  "theme": "主题",
++  "try it": "试一试",
++  "updates": "更新",
++  "uploads here without asking.": "上传到此处时无需询问。",
++  "use them": "使用它们",
++  "used by the command bar.": "供命令栏使用。",
++  "welcome tour": "新手导览",
++  "what agents may do": "智能体可以做什么",
++  "who you are": "你的身份",
++  "workbench": "Workbench",
++  "your ai": "你的 AI",
++  "your own server": "自有服务器",
++  "your own server (openai-compatible)": "自有服务器（兼容 OpenAI）",
++};
++
++export const ZH_PATTERNS: Array<[string, string]> = [
++  ["To keep you signed in to your sites, Meridian copies {}’s sign-ins, saved passwords and cards. Your Mac will ask whether Meridian may read them: type the password you unlock your Mac with and click", "为了保持你在各网站的登录状态，Meridian 会复制 {1} 的登录信息、已保存的密码和银行卡。你的 Mac 会询问是否允许 Meridian 读取它们：请输入解锁 Mac 时使用的密码，然后点击"],
++  ["To suggest spaces and favorites that fit you, {} gets your space names and the sites you use, never your pages, passwords or history, and nothing changes until you say so.", "为了推荐适合你的空间和收藏，{1} 只会获取你的空间名称和常用网站，绝不会获取你的页面内容、密码或历史记录；在你同意之前，不会做任何更改。"],
++  ["macOS keeps {}’s bookmarks and history private. Turn on Meridian in System Settings › Privacy & Security › Full Disk Access, then open Import from Another Browser… again.", "macOS 会保护 {1} 的书签和历史记录。请在“系统设置 › 隐私与安全性 › 完全磁盘访问权限”中开启 Meridian，然后再次打开“从其他浏览器导入…”。"],
++  ["{}, Ask in the command bar and the AI buttons. Automatic: your Claude key, else the first other key, else Claude Code or another agent on this computer.", "{1}、命令栏中的“提问”和 AI 按钮。自动：优先使用你的 Claude 密钥，其次是第一个其他密钥，再次是此电脑上的 Claude Code 或其他智能体。"],
++  ["Measure, check and capture any page: {} or the lens button by the address opens them; while they are open, hold {} for the lens (sizes and spacing).", "测量、检查和截取任意网页：按 {1} 或点击地址旁的放大镜按钮即可打开这些工具；打开后按住 {2} 可使用放大镜（查看尺寸和间距）。"],
++  ["And sign-ins where {} lets another browser read them: Chrome and others lock theirs to themselves, and then sites ask you to sign in once more", "若 {1} 允许其他浏览器读取，也会导入登录信息；Chrome 等浏览器会锁定自己的登录信息，届时网站会要求你重新登录"],
++  ["Nothing leaves your computer, and {} stays as it is. Pressed Deny? Your tabs and bookmarks still come over; bring the sign-ins later from {}.", "所有数据都不会离开你的电脑，{1} 也会保持原样。点了“拒绝”？你的标签页和书签仍会导入；之后可以通过 {2} 导入登录信息。"],
++  ["A notification (or a notice while Meridian is in front) when Claude Code needs your permission or input. Mission Control{} always shows it.", "Claude Code 需要你授权或输入时发送通知（Meridian 在前台时显示提示）。Mission Control{1} 中始终会显示。"],
++  ["{} will be able to control Meridian: open pages, click and type, also on sites where you are signed in. You can change this under Agents.", "{1} 将能够控制 Meridian：打开网页、点击和输入，包括在你已登录的网站上。你可以在“智能体”中更改此设置。"],
++  ["Start Claude Code or Codex in the Workbench, connect an MCP client, or ask Claude with {}. They show up here live, with their subagents.", "在 Workbench 中启动 Claude Code 或 Codex，连接 MCP 客户端，或按 {1} 向 Claude 提问。它们及其子智能体会实时显示在这里。"],
++  ["Sign-ins weren’t brought over: the “{} Safe Storage” key doesn’t open {}’s data (it may have changed). Open {} once, then try again from {}.", "未能导入登录信息：“{1} Safe Storage”密钥无法打开 {2} 的数据（密钥可能已更改）。请先打开一次 {3}，然后从 {4} 重试。"],
++  ["Ask about pages with {} and in the command bar, and let coding agents like Claude Code use this browser, within the access you choose.", "使用 {1} 或在命令栏中询问网页相关问题，并让 Claude Code 等编程智能体在你选择的权限范围内使用此浏览器。"],
++  ["Your {} bookmarks become pinned tabs in a space, the tabs you had open go to Today, and your history comes too. {} stays untouched.", "你的 {1} 书签将成为空间中的固定标签页，打开的标签页会进入“今日”，历史记录也会一并导入。{2} 中的数据保持不变。"],
++  ["Meridian {} is available. Install it from the release page (this copy runs from a disk image or a folder it can’t write to).", "Meridian {1} 已推出。请从发布页面安装（当前副本从磁盘映像或无写入权限的文件夹运行）。"],
++  ["{} clicks, types and moves between apps for you, fast, right before your eyes. Move the mouse, and you’re in control again.", "{1} 会替你在应用间点击、输入和切换，快速且就在你眼前。移动鼠标，即可重新掌控。"],
++  ["Each {} profile becomes a space: its bookmarks as pinned tabs, the tabs you had open in Today. {} stays untouched.", "每个 {1} 个人资料都会成为一个空间：书签成为固定标签页，打开的标签页进入“今日”。{2} 中的数据保持不变。"],
++  ["{} waits in this tab and works in its others. Control goes back by itself after a minute without your input.", "{1} 在此标签页中等待，并在其他标签页中继续工作。如果你一分钟内没有操作，控制权会自动交还。"],
++  ["The site is asking {}. The agent doesn’t answer sites’ questions for you: answer it, and the agent goes on.", "网站正在请求{1}。智能体不会替你回答网站的问题：请你自行回答，智能体随后会继续。"],
++  ["{} locks its sign-ins to itself, so no other browser can read them: sign in to your sites once more{}.{}", "{1} 会锁定自己的登录信息，其他浏览器无法读取：请重新登录你的网站{2}。{3}"],
++  ["Sign-ins weren’t brought over: {} is open. Quit {}, including background processes, then retry from {}.", "未能导入登录信息：{1} 正在运行。请完全退出 {2}（包括后台进程），然后从 {3} 重试。"],
++  ["Meridian wants to use your confidential information stored in “{} Safe Storage” in your keychain.", "Meridian 想要使用钥匙串中“{1} Safe Storage”里存储的机密信息。"],
++  ["Your {} bookmarks become pinned tabs in a space, and your history comes too. {} stays untouched.", "你的 {1} 书签将成为空间中的固定标签页，历史记录也会一并导入。{2} 中的数据保持不变。"],
++  ["Only bookmarks and history come from {}: its open tabs, passwords and sign-ins stay there.", "只会从 {1} 导入书签和历史记录，打开的标签页、密码和登录信息会保留在原处。"],
++  ["Could not read {} session files. Quit the browser and retry. The format may have changed.", "无法读取 {1} 个会话文件。请退出该浏览器后重试。文件格式可能已更改。"],
++  ["{} stayed behind: they’re chrome:, file: or javascript: links, not web pages.", "{1} 未导入：它们是 chrome:、file: 或 javascript: 链接，而不是网页。"],
++  ["{} in any app opens the bar, again hides it. Esc twice within a second stops.", "在任意应用中按 {1} 打开输入栏，再按一次隐藏。1 秒内按两次 Esc 可停止。"],
++  ["Copy Link and{} leave out tracking parameters such as utm_source and fbclid.", "“复制链接”和{1} 会去除 utm_source 和 fbclid 等跟踪参数。"],
++  ["Built on Chromium {}. MIT licensed, not affiliated with The Browser Company.", "基于 Chromium {1} 构建。采用 MIT 许可，与 The Browser Company 无关联。"],
++  ["{} stopped. Its tabs are still open: close them or give it the task again.", "{1} 已停止。它的标签页仍处于打开状态：请关闭它们，或重新给它分配任务。"],
++  ["This frees {}. {} won’t work\n              until Meridian prepares it again.", "这将释放 {1} 空间。在 Meridian 重新准备之前，{2} 将无法使用。"],
++  ["Sign-ins weren’t brought over: {} is open. Quit {} (⌘Q), then retry from {}.", "未能导入登录信息：{1} 正在运行。请退出 {2}（⌘Q），然后从 {3} 重试。"],
++  ["Meridian will run this command, which adds Meridian to {}'s MCP servers:", "Meridian 将运行以下命令，把 Meridian 添加到 {1} 的 MCP 服务器中："],
++  ["{} can’t use Meridian yet ({}). The list below has a button to try again.", "{1} 暂时无法使用 Meridian（{2}）。可在下方列表中点击按钮重试。"],
++  ["Skipped {} bookmarks. Some links were unsupported or over the limit.", "已跳过 {1} 个书签。部分链接不受支持或超出数量上限。"],
++  ["Only {}. They don’t sync to Google Passwords or your other devices.", "仅保存在{1}。不会同步到 Google 密码管理工具或你的其他设备。"],
++  ["Finish signing in to {} in the Terminal window that just opened.", "请在刚刚打开的终端窗口中完成 {1} 登录。"],
++  ["Meridian {} is ready. Restart to update; your tabs come back.", "Meridian {1} 已准备就绪。重启即可更新，标签页会恢复。"],
++  ["Passwords and sign-ins don’t come from {}: they stay there.", "密码和登录信息不会从 {1} 导入，它们会保留在原处。"],
++  ["{}: it decides whether Studio or the Workbench opens first.", "{1}：决定先打开 Studio 还是 Workbench。"],
++  ["You have {}. Meridian quits and opens again with your tabs.", "你当前的版本是 {1}。Meridian 将退出并重新打开，标签页会保留。"],
++  ["Press {} in any app and ask. For one: “Turn on Dark Mode”.", "在任意应用中按 {1} 并提出请求。例如：“打开深色模式”。"],
++  ["It will be able to click and type here in the space “{}”.", "它将可以在空间“{1}”中的此网站上点击和输入。"],
++  ["Sign-ins weren’t brought over. You can try again from {}.", "未能导入登录信息。你可以从 {1} 重试。"],
++  ["Closed and archived tabs. Open it from the Spaces menu{}.", "已关闭和已归档的标签页。可从“空间”菜单{1}中打开。"],
++  ["You clicked the page: you’re in control, {} is waiting.", "你点击了页面：现在由你控制，{1} 正在等待。"],
++  ["You’re still signed in to your sites ({} brought over).", "你仍保持网站的登录状态（已导入 {1}）。"],
++  ["Could not read bookmark files ({}) or Tablo files ({}).", "无法读取书签文件（{1} 个）或 Tablo 文件（{2} 个）。"],
++  ["Restart {}, then ask {} to do something in Meridian.", "重新启动 {1}，然后在 Meridian 中让它帮你做点事。"],
++  ["Meridian will add this to {}'s MCP servers in ", "Meridian 会将此配置添加到 {1} 的 MCP 服务器中，配置文件位于 "],
++  ["Once it’s ready, {} in any app opens the bar.", "准备就绪后，在任意应用中按 {1} 即可打开输入栏。"],
++  ["Removed “{}” from the list; the file stays", "已从列表中移除“{1}”，文件仍保留"],
++  ["{} more at work in other spaces · Show all", "其他空间中还有 {1} 个正在工作 · 全部显示"],
++  ["Tabs restored {}, already open {}, skipped {}.", "已恢复标签页 {1} 个，已打开 {2} 个，已跳过 {3} 个。"],
++  ["You blocked it. {} goes on and will know.", "你已阻止。{1} 会收到通知并继续。"],
++  ["Also connects {} once you install them.", "安装后还会连接 {1}。"],
++  ["Meridian’s own helper, right here ({}).", "Meridian 自带的助手，就在这里（{1}）。"],
++  ["Signed in. Improve with {} works now.", "已登录。现在可以使用 {1} 优化了。"],
++  ["the Meridian menu › Import from {}", "Meridian 菜单 › 从 {1} 导入"],
++  ["Passwords imported: {}. Skipped: {}.", "已导入密码：{1}。已跳过：{2}。"],
++  ["Press {} now (or the button below)", "现在按 {1}（或点击下方按钮）"],
++  ["Running {} task{} in the background", "正在后台运行 {1} 个任务"],
++  ["{} acts here until its chat ends", "{1} 可在此操作，直到其聊天结束"],
++  ["{}’s sign-ins couldn’t be read.", "无法读取 {1} 的登录信息。"],
++  ["Ask again before agents read {}", "智能体读取 {1} 前重新询问"],
++  ["{} has tabs now, so it stays.", "{1} 现在有标签页，因此会保留。"],
++  ["We found {} on your computer", "在你的电脑上找到了 {1}"],
++  ["You allowed it. {} goes on.", "你已允许。{1} 将继续。"],
++  ["History pages imported: {}.", "已导入历史记录页面：{1}。"],
++  ["You have {} accounts. Use {}?", "你有 {1} 个账号。要使用 {2} 吗？"],
++  ["Downloading Meridian {}… {}%", "正在下载 Meridian {1}… {2}%"],
++  ["{} isn’t on this computer", "此电脑上没有 {1}"],
++  ["Make {} distraction-free", "隐藏 {1} 上的干扰内容"],
++  ["Bring everything from {}", "从 {1} 导入全部内容"],
++  ["Clear all data for “{}”?", "要清除“{1}”的所有数据吗？"],
++  ["✳ {} is waiting for you", "✳ {1} 正在等你"],
++  ["Sign in to {} to use AI", "登录 {1} 以使用 AI"],
++  ["Restart to update to {}", "重启以更新到 {1}"],
++  ["{} is getting ready · {}%", "{1} 正在准备 · {2}%"],
++  ["{} with its runtime in {}", "{1}（含运行时），位于 {2}"],
++  ["Give {} a calmer look", "让 {1} 看起来更柔和"],
++  ["{} wasn’t connected: {}", "{1} 未能连接：{2}"],
++  ["{} couldn’t get ready", "{1} 未能准备就绪"],
++  ["Links to {} open in {}", "{1} 的链接将在 {2} 中打开"],
++  ["Autofill entries: {}", "自动填充条目：{1}"],
++  ["Saved in Meridian {}", "已保存在{1}的 Meridian 中"],
++  ["{} is always at hand", "{1} 随时待命"],
++  ["New folder · {} tabs", "新文件夹 · {1} 个标签页"],
++  ["Meridian {} is ready", "Meridian {1} 已准备就绪"],
++  ["Search engines: {}", "搜索引擎：{1}"],
++  ["Always sends to {}", "始终发送到 {1}"],
++  ["Asks to act on {}", "请求在 {1} 上执行操作"],
++  ["The page is in {}", "此网页的语言为{1}"],
++  ["Search {} for “{}”", "在 {1} 中搜索“{2}”"],
++  [" · compacted {}×", " · 已压缩 {1} 次"],
++  ["What’s new in {}", "{1} 的新功能"],
++  ["{}: final check…", "{1}：最后检查中…"],
++  ["Sorting {} tabs…", "正在整理 {1} 个标签页…"],
++  ["{} more waiting", "还有 {1} 个在等待"],
++  ["Hand back to {}", "交还给 {1}"],
++  ["Close {}’s tabs", "关闭 {1} 的标签页"],
++  ["Let {} act on {}?", "允许 {1} 在 {2} 上操作？"],
++  ["Improve with {}", "使用 {1} 优化"],
++  ["Site stores: {}", "网站存储：{1}"],
++  ["Permissions: {}", "权限：{1}"],
++  ["Ask again on {}", "在 {1} 上重新询问"],
++  ["Import from {}…", "从 {1} 导入…"],
++  ["Archive {} Tabs", "归档 {1} 个标签页"],
++  ["Translate to {}", "翻译成{1}"],
++  ["Pointing at {}", "正在将指针移到“{1}”上"],
++  ["Typing into {}", "正在“{1}”中输入"],
++  [" · {} subagent{}", " · {1} 个子智能体"],
++  ["Your {} {} as {}. ", "你现有的 {1} 保持不变。"],
++  ["{} in Meridian", "Meridian 中的密码：{1}"],
++  ["Sign in to {}?", "要登录 {1} 吗？"],
++  ["{} second{} ago", "{1} 秒前"],
++  ["{} minute{} ago", "{1} 分钟前"],
++  ["{} of {} tokens", "{1} / {2} token"],
++  ["Restored {} {}.", "已恢复 {1} 个空间。"],
++  ["Close {} Tabs", "关闭 {1} 个标签页"],
++  [" · {} failed", " · {1} 次失败"],
++  ["Now in {} ({})", "{1} 当前时间（{2}）"],
++  ["Delete “{}”?", "要删除“{1}”吗？"],
++  ["Opened by {}", "由 {1} 打开"],
++  ["Clicking {}", "正在点击“{1}”"],
++  ["{} finished", "{1} 已完成"],
++  ["{} wants to", "{1} 想要"],
++  ["{} hour{} ago", "{1} 小时前"],
++  ["{} subagent{}", "{1} 个子智能体"],
++  ["{} password{}", "{1} 个密码"],
++  ["Connect {}?", "要连接 {1} 吗？"],
++  ["Install {}?", "要安装 {1} 吗？"],
++  ["{} asked to", "{1} 请求权限"],
++  ["Paused · {}", "已暂停 · {1}"],
++  ["Pin {} Tabs", "固定 {1} 个标签页"],
++  ["{} is ready", "{1} 已准备就绪"],
++  ["Opening {}", "正在打开 {1}"],
++  ["Running {}", "正在运行 {1}"],
++  ["{} working", "{1} 个工作中"],
++  ["{} waiting", "{1} 个等待中"],
++  ["{} stopped", "{1} 个已停止"],
++  ["Asking {}…", "正在询问 {1}…"],
++  ["Used in {}", "已在以下空间中使用：{1}"],
++  ["Back to {}", "返回 {1}"],
++  ["Search {}", "搜索 {1}"],
++  ["{} failed", "{1} 个失败"],
++  [", in “{}”", "，在“{1}”中"],
++  ["Live: {}", "实时更新：{1}"],
++  ["{} from {}", "{1} · 来自 {2}"],
++  ["{} agent{}", "{1} 个智能体"],
++  ["{} calls", "{1} 次调用"],
++  ["Open {}", "打开 {1}"],
++  ["Ask {}…", "询问 {1}…"],
++  ["{} {}{} ago", "{1}{2}前"],
++  ["{} turn{}", "{1} 轮对话"],
++  ["{} call{}", "{1} 次调用"],
++  ["{} done", "{1} 个已完成"],
++  ["From {}", "从 {1} 导入"],
++  ["Step {}", "第 {1} 步"],
++  ["Show {}", "显示 {1}"],
++  ["{} of 5", "{1} / 5"],
++  ["{} Tabs", "{1} 个标签页"],
++  [" on {}", " · {1}"],
++  ["Use {}", "使用 {1}"],
++  ["Get {}", "获取 {1}"],
++  ["{} in {}", "{2} 时间 {1}"],
++  ["Add {}", "添加 {1}"],
++  ["{} of {}", "{1} / {2}"],
++  ["{} GB", "{1} GB"],
++];
+-- 
+2.52.0.windows.1
+

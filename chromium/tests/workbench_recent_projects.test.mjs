@@ -95,13 +95,31 @@ test('Workbench offers recent projects from Claude Code, Codex, VS Code and JetB
     assert.ok(!(await wb.eval('document.body.innerText')).includes('private words'));
 
     // Resume on the Codex project: it opens, and `codex resume` runs (Codex's own picker).
+    // What the page asks of the pty: the size it starts at, and any resize after.
+    assert.equal(await wb.eval(`(() => { const w = window.workbench, c = w.ptyCreate, r = w.ptyResize; window.__pty = { creates: [], resizes: [] };
+      w.ptyCreate = function (o) { return c.apply(this, arguments).then((info) => { window.__pty.creates.push({ id: info.id, cols: o.cols, rows: o.rows }); return info; }); };
+      w.ptyResize = function (id, cols, rows) { window.__pty.resizes.push({ id, cols, rows }); return r.apply(this, arguments); };
+      return w.ptyCreate !== c && w.ptyResize !== r; })()`), true, 'the page’s pty calls can be watched');
     await wb.eval(`[...document.querySelectorAll('#recents .recent')].find((r) => r.dataset.path === ${JSON.stringify(f.beta)}).querySelector('.resume').click()`);
     await wb.waitFor(`S.project?.root === ${JSON.stringify(f.beta)}`, 10000);
     await acceptConsent(wb);
-    // (From the file it writes: on Windows the terminal can lose a long first line when it is resized.)
+    // It ran with `resume` (the arguments it wrote), and its first line is on screen whole: Windows'
+    // console breaks long lines itself (no isWrapped), so the lines are read joined.
     const argv = () => { try { return fs.readFileSync(path.join(bin, 'argv.log'), 'utf8'); } catch { return ''; } };
     for (let i = 0; i < 150 && !argv().includes('ARGV codex resume'); i++) await new Promise((r) => setTimeout(r, 100));
     assert.match(argv(), /ARGV codex resume/);
+    const joined = `(() => { const t = S.activeTerm; if (!t) return ''; const b = t.xterm.buffer.active; return Array.from({ length: b.length }, (_, i) => b.getLine(i)?.translateToString(true) || '').join(''); })()`;
+    await wb.waitFor(`${joined}.includes('ARGV codex resume')`, 15000);
+    // Why it could be lost: the program started at another width than the terminal's and was resized
+    // at once (Windows' console then draws its screen again without what scrolled off it). It starts at
+    // the terminal's width now, and no resize changes the width after. (The rows can still differ: the
+    // chat starts while the terminal's place is still opening.)
+    await new Promise((r) => setTimeout(r, 500));
+    const pty = await wb.eval(`(() => { const t = S.activeTerm; return { ...window.__pty, cols: t.xterm.cols, rows: t.xterm.rows, id: t.id }; })()`);
+    const made = pty.creates.find((c) => c.id === pty.id);
+    assert.ok(made, `the chat's pty was made here: ${JSON.stringify(pty)}`);
+    assert.equal(made.cols, pty.cols, `started at the terminal’s width: ${JSON.stringify(pty)}`);
+    assert.deepEqual(pty.resizes.filter((r) => r.id === pty.id && r.cols !== made.cols), [], 'its width not changed after');
 
     // The project menu lists the others (not the open one); a plain click opens one.
     await wb.eval(`document.getElementById('project-btn').click()`);

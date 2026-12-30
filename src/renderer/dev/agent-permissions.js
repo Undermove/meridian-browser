@@ -47,7 +47,7 @@ function apermRow(p, st, needed) {
   r.dataset.k = p.k;
   const pill = p.k === 'auto' ? ['no', 'Asks per app'] : can ? ['ok', 'Agents can'] : needed === p.k ? ['warn', 'Needed now'] : p.k === 'files' ? ['no', 'Asks per folder'] : ['no', 'Off'];
   r.append(h('span', 'aperm-ic', can ? '✓' : '·'), h('b', '', wbLabel(p.name)), h('span', `pill ${pill[0]}`, wbLabel(pill[1])));
-  const own = p.k === 'auto' || p.k === 'files' ? '' : WB_KO ? ` Meridian 권한은 ${st?.meridian?.[p.k] ? '허용' : '꺼짐'} 상태입니다.` : ` Meridian: ${st?.meridian?.[p.k] ? 'allowed' : 'off'}.`;
+  const own = p.k === 'auto' || p.k === 'files' ? '' : WB_KO ? ` Meridian 권한은 ${st?.meridian?.[p.k] ? '허용' : '꺼짐'} 상태입니다.` : wbZh(` Meridian: ${st?.meridian?.[p.k] ? 'allowed' : 'off'}.`);
   r.append(h('span', 'why', wbLabel(p.why) + own));
   if (!can) {
     const b = btn(wbLabel('Allow for agents'), `aperm-allow${needed === p.k ? ' accent' : ''}`, () => apermAllow(p.k));
@@ -60,7 +60,7 @@ async function apermAllow(k) {
   const name = AGENT_PERMS.find((p) => p.k === k)?.name || k;
   let ok = false;
   try { ok = await wb.agentAllow(k); } catch {}
-  toast(WB_KO ? (ok ? `시스템 설정의 ‘${wbLabel(name)}’에서 Meridian Agents를 켜세요.` : '시스템 설정을 열 수 없습니다.') : ok ? `System Settings opened · switch on Meridian Agents under ${name}` : 'Couldn’t open System Settings');
+  toast(WB_KO ? (ok ? `시스템 설정의 ‘${wbLabel(name)}’에서 Meridian Agents를 켜세요.` : '시스템 설정을 열 수 없습니다.') : ok ? wbZh(`System Settings opened · switch on Meridian Agents under ${name}`) : wbZh('Couldn’t open System Settings'));
 }
 
 // The sheet: one agent hit one refusal.
@@ -72,13 +72,13 @@ function apermSheet(t, k) {
     const list = m.querySelector('.aperm-list');
     list.replaceChildren(...AGENT_PERMS.map((x) => apermRow(x, st, k)));
   };
-  modal(`<div class="aperm-sheet"><h3>${WB_KO ? `에이전트에 ‘${esc(wbLabel(p.name))}’ 권한이 필요합니다` : `An agent needs ${esc(p.name)}`}</h3>
-    <p class="muted">${WB_KO ? `macOS에서 ‘${esc(termName(t))}’의 요청을 거부했습니다. 워크벤치 에이전트는 별도 프로그램으로 실행되므로 Meridian에 허용한 권한도 따로 허용해야 합니다.` : `“${esc(termName(t))}” tried and macOS said no. Agents in the Workbench run as their own program, so what you allowed Meridian doesn’t reach them; they need their own switch.`}</p>
+  modal(`<div class="aperm-sheet"><h3>${WB_KO ? `에이전트에 ‘${esc(wbLabel(p.name))}’ 권한이 필요합니다` : wbZh(`An agent needs ${esc(p.name)}`)}</h3>
+    <p class="muted">${WB_KO ? `macOS에서 ‘${esc(termName(t))}’의 요청을 거부했습니다. 워크벤치 에이전트는 별도 프로그램으로 실행되므로 Meridian에 허용한 권한도 따로 허용해야 합니다.` : wbZh(`“${esc(termName(t))}” tried and macOS said no. Agents in the Workbench run as their own program, so what you allowed Meridian doesn’t reach them; they need their own switch.`)}</p>
     <div class="aperm-list"></div>
-    <div class="aperm-steps"><b>${WB_KO ? `‘에이전트에 허용’을 누른 후 진행 방법` : `What “Allow for agents” does`}</b><ol>
-      <li>${WB_KO ? `시스템 설정 › 개인정보 보호 및 보안 › ${esc(wbLabel(p.name))} 항목이 열립니다.` : `Opens System Settings › Privacy &amp; Security › ${esc(p.name)}.`}</li>
-      <li>${WB_KO ? `${k === 'files' ? 'macOS에서 폴더마다 접근 권한을 요청하면 허용을 누르세요. 이미 거부했다면 파일 및 폴더에서 <b>Meridian Agents</b>를 켜세요.' : `${k === 'fda' ? 'Finder에 표시된 앱을 목록으로 드래그하세요. ' : ''}목록에서 <b>Meridian Agents</b>를 켜세요.`} Claude Code와 Codex를 포함한 모든 에이전트에 적용되며 업데이트 후에도 유지됩니다.` : `${k === 'files' ? 'macOS asks “Allow Meridian Agents to access…” for each folder: click Allow. Already said no? Switch on <b>Meridian Agents</b> under Files and Folders.' : `Shows <b>Meridian Agents</b> in the list${k === 'fda' ? ' (Finder shows it too: drag it into the list)' : ''}; switch it on.`} One switch covers Claude Code, Codex and the rest, and it survives their updates.`}</li>
-      <li>${WB_KO ? `새 채팅부터 권한이 적용됩니다. 완료를 누르면 현재 채팅도 중단한 지점에서 다시 시작합니다.` : `macOS gives it to chats as they start: new chats have it, and this one starts again where it left off when you click Done.`}</li>
+    <div class="aperm-steps"><b>${WB_KO ? `‘에이전트에 허용’을 누른 후 진행 방법` : wbZh(`What “Allow for agents” does`)}</b><ol>
+      <li>${WB_KO ? `시스템 설정 › 개인정보 보호 및 보안 › ${esc(wbLabel(p.name))} 항목이 열립니다.` : wbZh(`Opens System Settings › Privacy &amp; Security › ${esc(p.name)}.`)}</li>
+      <li>${WB_KO ? `${k === 'files' ? 'macOS에서 폴더마다 접근 권한을 요청하면 허용을 누르세요. 이미 거부했다면 파일 및 폴더에서 <b>Meridian Agents</b>를 켜세요.' : `${k === 'fda' ? 'Finder에 표시된 앱을 목록으로 드래그하세요. ' : ''}목록에서 <b>Meridian Agents</b>를 켜세요.`} Claude Code와 Codex를 포함한 모든 에이전트에 적용되며 업데이트 후에도 유지됩니다.` : wbZh(`${k === 'files' ? 'macOS asks “Allow Meridian Agents to access…” for each folder: click Allow. Already said no? Switch on <b>Meridian Agents</b> under Files and Folders.' : `Shows <b>Meridian Agents</b> in the list${k === 'fda' ? ' (Finder shows it too: drag it into the list)' : ''}; switch it on.`} One switch covers Claude Code, Codex and the rest, and it survives their updates.`)}</li>
+      <li>${WB_KO ? `새 채팅부터 권한이 적용됩니다. 완료를 누르면 현재 채팅도 중단한 지점에서 다시 시작합니다.` : wbZh(`macOS gives it to chats as they start: new chats have it, and this one starts again where it left off when you click Done.`)}</li>
     </ol></div>
     <div class="modal-actions"><button class="btn" data-a="later">${wbLabel("Not now")}</button><button class="btn accent" data-a="retry">${wbLabel('Done, restart and retry')}</button></div></div>`, (m, close) => {
     APERM.sheet = m;
@@ -110,7 +110,7 @@ async function apermRetry(t, name) {
   if (t.sessionId && typeof restartSession === 'function') next = await restartSession(t);
   const to = next || t;
   if (!to.exited && !to.closed) typeRequest(to, text);
-  toast(WB_KO ? (next ? `‘${wbLabel(name)}’ 권한으로 채팅을 다시 시작하고 재시도를 요청했습니다.` : `‘${wbLabel(name)}’ 권한을 허용했다고 알리고 재시도를 요청했습니다.`) : next ? `Restarted the chat with ${name} on; told it to try again` : `Told the agent: ${name} is on, try again`);
+  toast(WB_KO ? (next ? `‘${wbLabel(name)}’ 권한으로 채팅을 다시 시작하고 재시도를 요청했습니다.` : `‘${wbLabel(name)}’ 권한을 허용했다고 알리고 재시도를 요청했습니다.`) : next ? wbZh(`Restarted the chat with ${name} on; told it to try again`) : wbZh(`Told the agent: ${name} is on, try again`));
 }
 
 // Terminal output: the last bit of each terminal's, looked at for a refusal.

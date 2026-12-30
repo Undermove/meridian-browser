@@ -659,7 +659,7 @@ function editSecret(existing = null, preset = {}) {
     <label class="field"><span>${wbLabel('Name')}</span><input id="sec-name" spellcheck="false" placeholder="OPENAI_API_KEY"></label>
     <label class="field"><span>${wbLabel('Value')}${existing ? ` <em class="muted">${wbLabel('(leave empty to keep the current value)')}</em>` : ''}</span><input id="sec-value" type="password" spellcheck="false" autocomplete="off"></label>
     <label class="field"><span>${wbLabel('Available in')}</span><select id="sec-scope"><option value="project">${wbLabel('This project only')}</option><option value="global">${wbLabel('All projects')}</option></select></label>
-    <label class="field"><span>${wbLabel('Note — where it’s used')}</span><input id="sec-note" spellcheck="false" placeholder="${WB_KO ? '예: 배포 스크립트, 샌드박스의 Claude' : 'e.g. deploy script, Claude in sandbox'}"></label>
+    <label class="field"><span>${wbLabel('Note — where it’s used')}</span><input id="sec-note" spellcheck="false" placeholder="${WB_KO ? '예: 배포 스크립트, 샌드박스의 Claude' : wbZh('e.g. deploy script, Claude in sandbox')}"></label>
     <label class="check"><input type="checkbox" id="sec-sandbox">${wbLabel('Pass to sandboxed agents in this project by default')} <span class="muted small">${wbLabel('(project secrets only)')}</span></label>
     <p class="muted small">${wbLabel('Encrypted with your system’s secure storage. It reaches terminals and agents that Meridian starts on this computer as the environment variable of this name — never as text in files or chat. Sandboxes only get the secrets you pick when you start one.')}</p>
     <div class="modal-actions"><button class="btn" data-a="cancel">${wbLabel('Cancel')}</button><button class="btn accent" data-a="ok">${existing ? wbLabel('Save') : wbLabel('Add to vault')}</button></div>`, (m, close) => {
@@ -702,7 +702,7 @@ function renderSecretsPanel(el) {
   for (const it of v.items || []) {
     const row = h('div', 'sec-row');
     const top = h('div', 'sec-top');
-    top.append(h('span', 'sec-name', it.name), h('span', `badge ${it.scope}`, it.scope === 'project' ? (WB_KO ? '프로젝트' : 'project') : (WB_KO ? '모든 프로젝트' : 'all projects')));
+    top.append(h('span', 'sec-name', it.name), h('span', `badge ${it.scope}`, it.scope === 'project' ? (WB_KO ? '프로젝트' : wbZh('project')) : (WB_KO ? '모든 프로젝트' : wbZh('all projects'))));
     const actions = h('div', 'sec-actions');
     const val = h('div', 'sec-value', '••••••••••••');
     let timer = null;
@@ -716,7 +716,7 @@ function renderSecretsPanel(el) {
       } catch (err) { toast(cleanErr(err)); }
     }, wbLabel('Show the value for 20 seconds'));
     actions.append(reveal, btn(wbLabel('Edit'), '', () => editSecret(it)), btn(wbLabel('Delete'), '', async () => {
-      if (!(await confirmBox(WB_KO ? `‘${it.name}’ 항목을 삭제할까요?` : `Delete ${it.name}?`, wbLabel('Terminals started from now on won’t get it. This can’t be undone.'), wbLabel('Delete'), true))) return;
+      if (!(await confirmBox(WB_KO ? `‘${it.name}’ 항목을 삭제할까요?` : wbZh(`Delete ${it.name}?`), wbLabel('Terminals started from now on won’t get it. This can’t be undone.'), wbLabel('Delete'), true))) return;
       try { await wb.vaultDelete(it.id); refreshVault(); } catch (err) { toast(cleanErr(err)); }
     }));
     row.append(top, val);
@@ -796,7 +796,7 @@ function pasteSecretDialog(t, text, found) {
   const ref = (n) => (win && t.kind === 'shell' ? `$env:${n}` : `$${n}`);
   const names = found.map((f) => MeridianSecrets.cleanName(f.name));
   modal(`<h3>${wbLabel('This looks like a secret')}</h3>
-    <p>${WB_KO ? `${esc(t.title)}에 붙여넣으면 터미널 기록에 남고 ${t.kind !== 'shell' && !t.kind.endsWith('shell') ? '에이전트의 모델에도 전송됩니다.' : '셸 기록에도 저장될 수 있습니다.'} 보관소에 저장한 후 참조를 붙여넣을까요?` : `Pasting it into ${esc(t.title)} puts it in the scrollback${t.kind !== 'shell' && !t.kind.endsWith('shell') ? ' and sends it to the agent’s model' : ' and maybe your shell history'}. Store it in the vault and paste a reference instead?`}</p>
+    <p>${WB_KO ? `${esc(t.title)}에 붙여넣으면 터미널 기록에 남고 ${t.kind !== 'shell' && !t.kind.endsWith('shell') ? '에이전트의 모델에도 전송됩니다.' : '셸 기록에도 저장될 수 있습니다.'} 보관소에 저장한 후 참조를 붙여넣을까요?` : wbZh(`Pasting it into ${esc(t.title)} puts it in the scrollback${t.kind !== 'shell' && !t.kind.endsWith('shell') ? ' and sends it to the agent’s model' : ' and maybe your shell history'}. Store it in the vault and paste a reference instead?`)}</p>
     <div id="paste-items"></div>
     ${S.project ? `<label class="field inline"><span>${wbLabel('Available in')}</span><select id="paste-scope"><option value="project">${wbLabel('This project only')}</option><option value="global">${wbLabel('All projects')}</option></select></label>` : ''}
     ${unavailable ? `<p class="warn-box">${esc(unavailable)}</p>` : ''}
@@ -913,7 +913,7 @@ async function sandboxMenu(anchor) {
   const names = new Set((PRO.vault.items || []).map((i) => i.name));
   const net = S.info?.sandboxNetwork !== false;
   popover(anchor, `<h3>${wbLabel("Sandbox")}</h3>
-    <p>${WB_KO ? `읽기와 쓰기가 가능한 <b>현재 프로젝트</b>만 /workspace에 연결됩니다. .git, .claude, .vscode 등 컴퓨터가 자동 실행하는 파일은 읽기 전용입니다. 홈 폴더와 Docker 소켓에 접근할 수 없고 루트 권한도 없습니다. CPU 2개와 메모리 4GB를 사용합니다. 실행할 때마다 전달할 보안 정보를 선택합니다.` : `Only <b>this project</b> is mounted (read-write, at /workspace) — except .git, .claude, .vscode and other files your computer runs automatically, which are read-only. No home folder, no Docker socket, non-root user, 2 CPUs / 4 GB. You pick which vault secrets go in each time.`}</p>
+    <p>${WB_KO ? `읽기와 쓰기가 가능한 <b>현재 프로젝트</b>만 /workspace에 연결됩니다. .git, .claude, .vscode 등 컴퓨터가 자동 실행하는 파일은 읽기 전용입니다. 홈 폴더와 Docker 소켓에 접근할 수 없고 루트 권한도 없습니다. CPU 2개와 메모리 4GB를 사용합니다. 실행할 때마다 전달할 보안 정보를 선택합니다.` : wbZh(`Only <b>this project</b> is mounted (read-write, at /workspace) — except .git, .claude, .vscode and other files your computer runs automatically, which are read-only. No home folder, no Docker socket, non-root user, 2 CPUs / 4 GB. You pick which vault secrets go in each time.`)}</p>
     <div class="sbx-list"></div>
     <label class="check"><input type="checkbox" id="sbx-net" ${net ? 'checked' : ''}> ${wbLabel('Network access')} <span class="muted small">${wbLabel('(on by default: agents need it to reach their API — it also lets them reach any site)')}</span></label>
     <p class="muted small sbx-image"></p>`, (pop, close) => {
@@ -923,8 +923,8 @@ async function sandboxMenu(anchor) {
       row.appendChild(agentMark(k));
       row.appendChild(h('span', 'label', AGENT_UI[k].label));
       if (need && !names.has(need)) {
-        const warn = h('span', 'need small', (WB_KO ? `${need} 필요` : `needs ${need}`));
-        warn.title = (WB_KO ? `컨테이너에서 CLI로 로그인하려면 시크릿 보관소에 ${need} 항목을 추가하세요.` : `Add ${need} to the vault (Secrets panel) so the CLI can sign in inside the container.`);
+        const warn = h('span', 'need small', (WB_KO ? `${need} 필요` : wbZh(`needs ${need}`)));
+        warn.title = (WB_KO ? `컨테이너에서 CLI로 로그인하려면 시크릿 보관소에 ${need} 항목을 추가하세요.` : wbZh(`Add ${need} to the vault (Secrets panel) so the CLI can sign in inside the container.`));
         row.appendChild(warn);
       }
       row.addEventListener('click', (e) => {
@@ -934,7 +934,7 @@ async function sandboxMenu(anchor) {
       });
       list.appendChild(row);
     }
-    $('.sbx-image', pop).textContent = st.imagePresent ? (WB_KO ? `${st.image} 이미지가 준비되었습니다.` : `Image ${st.image} is ready.`) : (WB_KO ? `처음 실행하면 ${st.image} 이미지를 빌드합니다. 몇 분 정도 걸리며 터미널에서 진행 상황을 볼 수 있습니다.` : `First start builds ${st.image} (a few minutes, shown in the terminal).`);
+    $('.sbx-image', pop).textContent = st.imagePresent ? (WB_KO ? `${st.image} 이미지가 준비되었습니다.` : wbZh(`Image ${st.image} is ready.`)) : (WB_KO ? `처음 실행하면 ${st.image} 이미지를 빌드합니다. 몇 분 정도 걸리며 터미널에서 진행 상황을 볼 수 있습니다.` : wbZh(`First start builds ${st.image} (a few minutes, shown in the terminal).`));
     $('#sbx-net', pop).addEventListener('change', (e) => setSandboxNetwork(e.target.checked));
   });
 }
@@ -954,10 +954,10 @@ function proPickSandboxSecrets(kind) {
   return new Promise((resolve) => {
     let settled = false;
     const done = (v) => { if (!settled) { settled = true; resolve(v); } };
-    modal(`<h3>${WB_KO ? `${esc(AGENT_UI[kind]?.label || '샌드박스')}에 전달할 보안 정보` : `Secrets for ${esc(AGENT_UI[kind]?.label || 'the sandbox')}`}</h3>
-      <p class="muted small">${WB_KO ? `선택한 보안 정보만 에이전트의 환경 변수로 전달되며 <code>docker inspect</code>에는 표시되지 않습니다. ${net ? "네트워크가 켜져 있어 에이전트가 보유한 모든 정보를 어떤 사이트로든 전송할 수 있습니다." : "네트워크가 꺼져 있습니다."}` : `Only the checked secrets are passed into this container (as environment variables of the agent, not visible in <code>docker inspect</code>). Network is <b>${net ? 'on' : 'off'}</b>${net ? ': the agent can send anything it has to any site' : ''}.`}</p>
+    modal(`<h3>${WB_KO ? `${esc(AGENT_UI[kind]?.label || '샌드박스')}에 전달할 보안 정보` : wbZh(`Secrets for ${esc(AGENT_UI[kind]?.label || 'the sandbox')}`)}</h3>
+      <p class="muted small">${WB_KO ? `선택한 보안 정보만 에이전트의 환경 변수로 전달되며 <code>docker inspect</code>에는 표시되지 않습니다. ${net ? "네트워크가 켜져 있어 에이전트가 보유한 모든 정보를 어떤 사이트로든 전송할 수 있습니다." : "네트워크가 꺼져 있습니다."}` : wbZh(`Only the checked secrets are passed into this container (as environment variables of the agent, not visible in <code>docker inspect</code>). Network is <b>${net ? 'on' : 'off'}</b>${net ? ': the agent can send anything it has to any site' : ''}.`)}</p>
       <div class="sbx-secrets"></div>
-      <div class="modal-actions"><button class="btn" data-a="cancel">${wbLabel('Cancel')}</button><button class="btn accent" data-a="ok">${WB_KO ? '샌드박스 시작' : 'Start sandbox'}</button></div>`, (m, close) => {
+      <div class="modal-actions"><button class="btn" data-a="cancel">${wbLabel('Cancel')}</button><button class="btn accent" data-a="ok">${WB_KO ? '샌드박스 시작' : wbZh('Start sandbox')}</button></div>`, (m, close) => {
       const list = $('.sbx-secrets', m);
       for (const i of [...byName.values()].sort((a, b) => a.name.localeCompare(b.name))) {
         const lab = h('label', 'check');
@@ -1201,7 +1201,7 @@ function renderCustomStatus() {
 const PLUGIN_HINTS = [
   wbLabel('Write yourself a plugin right here…'),
   wbLabel('e.g. a “Run tests” button'),
-  WB_KO ? `${IS_MAC ? '⌘⌥T' : 'Ctrl+Alt+T'}로 새 터미널 열기` : IS_MAC ? 'e.g. ⌘⌥T opens a new terminal' : 'e.g. Ctrl+Alt+T opens a new terminal', // platform-ok: behind IS_MAC
+  WB_KO ? `${IS_MAC ? '⌘⌥T' : 'Ctrl+Alt+T'}로 새 터미널 열기` : IS_MAC ? wbZh('e.g. ⌘⌥T opens a new terminal') : wbZh('e.g. Ctrl+Alt+T opens a new terminal'), // platform-ok: behind IS_MAC
   wbLabel('e.g. a checklist on the right'),
   wbLabel('e.g. a “Deploy” button: npm run deploy'),
   wbLabel('e.g. a colour palette that copies hex'),
@@ -1692,7 +1692,7 @@ function exampleRow(ex) {
   const row = h('div', 'pexample');
   row.dataset.file = ex.file;
   const add = h('button', 'add', wbLabel('Add'));
-  add.title = (WB_KO ? `예제 플러그인 ‘${ex.name}’ 추가` : `Add the example plugin “${ex.name}”`);
+  add.title = (WB_KO ? `예제 플러그인 ‘${ex.name}’ 추가` : wbZh(`Add the example plugin “${ex.name}”`));
   add.addEventListener('click', async () => {
     add.disabled = true;
     PRO.knownNames.set(ex.file, ex.name);
@@ -1700,7 +1700,7 @@ function exampleRow(ex) {
     try { await wb.customAddExample(ex.file); } catch (err) { add.disabled = false; toast(cleanErr(err), 5000); return; }
     PRO.arrived = ex.file;
     setTimeout(() => { if (PRO.arrived === ex.file) PRO.arrived = null; }, 1800);
-    toastAction((WB_KO ? `‘${ex.name}’ 추가 완료` : `Added “${ex.name}”`), wbLabel('Undo'), () => deletePlugin(ex.file, { quiet: true }));
+    toastAction((WB_KO ? `‘${ex.name}’ 추가 완료` : wbZh(`Added “${ex.name}”`)), wbLabel('Undo'), () => deletePlugin(ex.file, { quiet: true }));
   });
   row.append(h('span', 'ptag', wbLabel('Example')), h('span', 'pname', ex.name), add);
   return row;
@@ -1846,7 +1846,7 @@ function changeRow(c, st) {
   }
   const more = h('button', 'more');
   more.title = wbLabel('More');
-  more.setAttribute('aria-label', (WB_KO ? `${c.name} 더 보기` : `More for ${c.name}`));
+  more.setAttribute('aria-label', (WB_KO ? `${c.name} 더 보기` : wbZh(`More for ${c.name}`)));
   more.innerHTML = icon('more', 16);
   more.addEventListener('click', (e) => { e.stopPropagation(); if (more.classList.contains('open')) closePluginMenu(); else openPluginMenu(row, c, more); });
   row.appendChild(more);

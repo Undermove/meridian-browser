@@ -3,7 +3,7 @@
  * project: its commands and skills, its MCP servers, plugins.
  * And a second chat beside the first («Next to it», a tab of the panel): read, answered, written to.
  */
-/* global ST, STP, S, IS_MAC, wb, $, esc, icon, stTask, stTerms, stListed, stCurrent, stStatus, stTitle, stRepoName, reposOf, stRender, stDot, stText, stClean, stShownPrompt, stType, stOpenChat, stShow, stPanel, stAsideOpen, stReadOlder, stPastLoad, stPastSave, confirmBox, toast, stKey, stIsClaude, stRead, stpw, stPluginsOpen, stQueueSeq:writable */
+/* global ST, STP, S, IS_MAC, wb, $, esc, icon, stTask, stTerms, stListed, stCurrent, stStatus, stTitle, stRepoName, reposOf, stRender, stDot, stText, stClean, stShownPrompt, stType, stOpenChat, stShow, stPanel, stAsideOpen, stReadOlder, stPastLoad, stPastSave, confirmBox, toast, stKey, stIsClaude, stRead, stpw, stPluginsOpen, stQueueSeq:writable, STB, stBrowserPref, stBrowserPrefClick, stBrowserKeep */
 const STS_WORDS = {
   ru: {
     delAsk: (n) => `Удалить чат «${n}»?`, delText: 'Запись разговора уйдёт в Корзину, оттуда её можно вернуть.', del: 'Удалить', deleted: 'Чат удалён', title: 'Настройки Студии', back: 'К чатам', more: 'Ещё в панели', asideRow: 'Спросить, не отвлекая агента', sideRow: 'Показать другой чат рядом', menuSide: 'Показать рядом', send: 'Отправлять сообщение', enter: 'Enter', mod: IS_MAC ? '⌘ Enter' : 'Ctrl+Enter', sendHint: 'Другая клавиша начинает новую строку', busy: 'Сообщение, пока агент работает', queue: 'Ждёт, когда он закончит', now: 'Уходит сразу', steps: 'Шаги агента', fold: 'Свёрнуты после ответа', show: 'Всегда на виду', order: 'Порядок чатов', added: 'Как открывались', recent: 'Недавние сверху', sound: 'Звук, когда агент закончил или спрашивает', off: 'Выключен', soft: 'Тихий', loud: 'Громкий', awake: 'Не давать компьютеру засыпать, пока агенты работают', no: 'Нет', yes: 'Да',
@@ -87,13 +87,14 @@ async function stPrefsOpen() {
   el.setAttribute('aria-label', w.title);
   const rows = [['send', w.send, { enter: w.enter, mod: w.mod }, w.sendHint], ['busy', w.busy, { queue: w.queue, now: w.now }], ['steps', w.steps, { fold: w.fold, show: w.show }], ['order', w.order, { added: w.added, recent: w.recent }], ['sound', w.sound, { off: w.off, soft: w.soft, loud: w.loud }], ['awake', w.awake, { no: w.no, yes: w.yes }]];
   const draw = () => {
-    el.querySelector('.st-ps-rows').innerHTML = rows.map(([k, name, opts, hint]) => `<div class="st-ps-row"><div><b>${esc(name)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</div><div class="st-ps-seg" role="radiogroup" aria-label="${esc(name)}">${STS_CHOICES[k].map((v) => `<button type="button" role="radio" aria-checked="${STS[k] === v}" data-pref="${k}" data-v="${v}">${esc(opts[v])}</button>`).join('')}</div></div>`).join('');
+    el.querySelector('.st-ps-rows').innerHTML = rows.map(([k, name, opts, hint]) => `<div class="st-ps-row"><div><b>${esc(name)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</div><div class="st-ps-seg" role="radiogroup" aria-label="${esc(name)}">${STS_CHOICES[k].map((v) => `<button type="button" role="radio" aria-checked="${STS[k] === v}" data-pref="${k}" data-v="${v}">${esc(opts[v])}</button>`).join('')}</div></div>`).join('') + stBrowserPref();
   };
   el.innerHTML = `<div class="st-au-page"><button type="button" class="st-link-btn" data-pclosepage>${icon('arrowLeft', 13)} ${esc(w.back)}</button><h2>${esc(w.title)}</h2><div class="st-ps-rows"></div><div class="st-ps-project"></div></div>`;
   el.addEventListener('click', (e) => {
     if (e.target.closest('[data-pclosepage]')) return stPrefsClose();
     const b = e.target.closest('[data-pref]');
     if (b) { stsSet(b.dataset.pref, b.dataset.v); draw(); el.querySelector(`[data-pref="${b.dataset.pref}"][data-v="${b.dataset.v}"]`).focus(); return undefined; }
+    if (e.target.closest('[data-brset], [data-brclear]')) { stBrowserPrefClick(e, draw); return undefined; }
     if (e.target.closest('[data-plugins]')) { stPrefsClose(); stPluginsOpen(); }
     return undefined;
   });
@@ -101,6 +102,7 @@ async function stPrefsOpen() {
   STS.el = el;
   $('.st-body', ST.el).appendChild(el);
   draw();
+  if (STB.keep === null) stBrowserKeep().then(() => { if (STS.el === el) draw(); });
   el.querySelector('button').focus({ preventScroll: true });
   if (!S.project) return;
   const [cmds, mcp] = await Promise.all([Promise.resolve(wb.claudeCommands?.()).catch(() => []), Promise.resolve(wb.claudeMcp?.()).catch(() => null)]);

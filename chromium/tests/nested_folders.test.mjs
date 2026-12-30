@@ -28,9 +28,8 @@ test('folders nest in folders by menu and by drag, and remember being closed', a
       // A folder dragged into the inner one: three levels.
       await b.drag(itemRow('Side'), itemRow('New Folder'), { fy: 0.5 });
       await b.waitFor(`${itemEl('Side')}?.depth === 2`);
-      // (A folder toggles on press, so the drag closed it: open it again.)
-      await b.eval(`${T}.handler_.setFolderOpen(${itemEl('Side')}.item.id, true)`);
-      await b.waitFor(`${itemEl('Side')}.item.open`);
+      // A drag leaves the folder open: it opens and closes on a click, not on the press.
+      assert.ok(await b.eval(`${itemEl('Side')}.item.open`), 'the dragged folder is still open');
       // A tab pinned into the deepest one, then dragged out to the top.
       await b.eval(`${T}.handler_.pinTab([...${SB}.querySelectorAll('meridian-tab-row')][0].tab.id, { container: ${T}.state_.activeSpaceId, parentId: ${itemEl('Side')}.item.id, index: 0 }, '')`);
       await b.waitFor(`${itemEl('Doc')}?.depth === 3`);

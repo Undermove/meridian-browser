@@ -7,6 +7,7 @@
 (function (root) {
   'use strict';
 
+  const Output = typeof module !== 'undefined' && module.exports ? require('./studio-output.js') : root.StudioOutput;
   const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
   const PAGE_EXT = /\.(html?|pdf)$/i;
   const MAX_SHOTS = 8;
@@ -95,7 +96,7 @@
 
   // Adds the lines of `text` (whole lines) to the model `m`; returns true if anything changed.
   // `format`: whose record it is ("claude", the default, or an adapter's: "codex", "opencode"…).
-  function feed(m, text, { root: rootDir = '', format = 'claude' } = {}) {
+  function feed(m, text, { root: rootDir = '', format = 'claude', side = false } = {}) {
     let changed = false;
     const adapt = format && format !== 'claude' ? ADAPTERS[format] : null;
     if (format && format !== 'claude' && !adapt) return false;
@@ -105,17 +106,17 @@
       let raw;
       try { raw = JSON.parse(line); } catch { continue; }
       if (!raw || typeof raw !== 'object') continue;
-      for (const ev of adapt ? adapt(raw, m.adapt) : [raw]) if (feedEvent(m, ev, rootDir)) changed = true;
+      for (const ev of adapt ? adapt(raw, m.adapt) : [raw]) if (feedEvent(m, ev, rootDir, side)) changed = true;
     }
     return changed;
   }
 
   // One event (Claude Code's shape) into the model; true if anything changed.
-  function feedEvent(m, ev, rootDir) {
+  function feedEvent(m, ev, rootDir, side = false) {
     let changed = false;
     {
       if (!ev || typeof ev !== 'object') return false;
-      if (ev.isSidechain) return false; // a helper's own work: its parent's step says it
+      if (ev.isSidechain && !side) return false; // a helper's own work: read from its own record (`side`)
       if (ev.uuid) { if (m.seen.has(ev.uuid)) return false; m.seen.add(ev.uuid); }
       if (typeof ev.sessionId === 'string' && ev.sessionId) m.sessionId = ev.sessionId;
       if (ev.type === 'summary' && typeof ev.summary === 'string') { m.title = ev.summary; return true; }
@@ -171,8 +172,10 @@
               const c = step.input.command.match(/\b(?:curl|wget|open)\b[^|;&]*?(https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d{2,5})?\/?[^\s'"|;&]*)/);
               if (c && !/Connection refused|Failed to connect|couldn't connect/i.test(out)) step.place = c[1];
             }
-            step.state = b.is_error ? (/doesn't want to proceed|was rejected|denied|not allowed/i.test(out) ? 'denied' : 'error') : 'ok';
+            // (A command that ran and failed wasn't refused, whatever it printed: «Permission denied».)
+            step.state = b.is_error ? (!/^(?:Error: )?Exit code \d/.test(out) && /doesn't want to proceed|was rejected|denied|not allowed/i.test(out) ? 'denied' : 'error') : 'ok';
             step.endedAt = at;
+            if (step.state !== 'denied') Output.keep(m, step, Output.outputOf(step.tool, out, step.state === 'error', ev.toolUseResult));
             if (!b.is_error) {
               const shotTool = /screenshot|snapshot|capture/i.test(step.tool);
               for (const src of shotTool ? resultImages(b) : []) {
@@ -341,8 +344,9 @@
         return [step(st, id, at, String(p.call_id || p.id), name, args)];
       }
       if (p.type === 'function_call_output' || p.type === 'custom_tool_call_output') {
-        const out = typeof p.output === 'string' ? p.output : p.output?.content ?? p.output;
-        const failed = /^Process exited with code [1-9]|\bexited with code [1-9]|^error:/im.test(String(out || '').slice(0, 400));
+        const list = Array.isArray(p.output) ? p.output : Array.isArray(p.output?.content) ? p.output.content : null;
+        const out = list ? list.filter((c) => typeof c?.text === 'string').map((c) => c.text).join('') : typeof p.output === 'string' ? p.output : p.output?.content ?? p.output;
+        const failed = /^Process exited with code [1-9]|\bexited with code [1-9]|^Script failed|^error:/im.test(String(out || '').slice(0, 400)) || (/^\{"output":/.test(out) && /"exit_code":-?[1-9]/.test(out.slice(-200)));
         return [R(id, at, String(p.call_id), out, failed)];
       }
       return [];
@@ -545,6 +549,7 @@
     if (!m.planDoc && older.planDoc) m.planDoc = older.planDoc;
     if (!m.title && older.title) m.title = older.title;
     m.shots = [...older.shots, ...m.shots].slice(-MAX_SHOTS);
+    Output.join(m, older);
     return m;
   }
 

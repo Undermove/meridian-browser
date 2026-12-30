@@ -46,6 +46,10 @@ const GUARD = /\bisMac\b|\bwb\.platform\b|\bisWindows\b|\bIS_MAC\b|process\.plat
 const KEY_HELPERS = /\b(keyText|keyCaps|keys|shortcutText|accel)\s*\(/;
 const SKIP_FILE = /(^|\/)(mac_ask[^/]*|[^/]*_mac\.[a-z]+|[^/]*\.mm|keys\.ts|[^/]*_unittest\.cc|[^/]*_browsertest\.cc|[^/]*_win\.cc)$/;
 const WINDOW = 8;
+// A line of a dictionary keyed by the English text ("English": "中文" or ["English", "中文"]): it shows
+// only where the English does, and that place is checked. A Mac word only in the translation is found.
+const DICTIONARY = /(^|\/)(zh_words\.ts|workbench\.js)$/;
+const ENTRY = /^\s*\[?"((?:[^"\\]|\\.)*)"\s*[:,]\s*"/;
 
 // Sources BUILD.gn compiles only for the Mac (`if (is_mac) { sources += [ … ] }`).
 function macOnlySources() {
@@ -110,8 +114,10 @@ function lintTs(file, lines) {
   lines.forEach((line, i) => {
     const text = code(line);
     if (!text) return;
+    const entry = DICTIONARY.test(file.split(path.sep).join('/')) && ENTRY.exec(line);
     for (const [re, word] of WORDS) {
       if (!re.test(text)) continue;
+      if (entry && re.test(entry[1])) continue;
       const before = lines.slice(Math.max(0, i - WINDOW), i + 1).join('\n');
       if (GUARD.test(before)) continue;
       if ((word === '⌘' || word === '⌥') && KEY_HELPERS.test(lines.slice(Math.max(0, i - 2), i + 1).join('\n'))) continue;

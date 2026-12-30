@@ -293,6 +293,25 @@ test('Studio: chats by repository, the work folded, changes with a note on a lin
       assert.deepEqual(await wb.eval(`[...document.querySelectorAll('#studio .st-head > *, #studio .st-tasks, #studio .st-chat, #studio .st-stage, #studio .st-composer, #studio .st-ptabs, #st-switch-dock')].map((e) => [e.id || e.className, e.getBoundingClientRect()]).filter(([, r]) => r.width && (r.left < -0.5 || r.right > innerWidth + 0.5)).map(([n]) => n)`), [], `at ${w}px`);
       await shot(wb, `view-6-${w}`);
     }
+    // More panel tabs than room, a narrow chat: the buttons keep their shape and place, the shown tab is in sight.
+    for (const w of [1360, 990]) {
+      await wb.cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: 810, deviceScaleFactor: 1, mobile: false });
+      await wb.eval(`(stPanel('aside'), true)`);
+      await sleep(400);
+      assert.deepEqual(await wb.eval(`(() => {
+        const r = (e) => e.getBoundingClientRect(), bad = [];
+        const form = r(document.querySelector('#st-form'));
+        for (const e of document.querySelectorAll('#st-form .st-input-row button')) if (r(e).width && (r(e).right > form.right || r(e).height > 30.5)) bad.push('composer: ' + (e.id || e.className));
+        const send = r(document.querySelector('#st-send'));
+        if (Math.abs(send.width - send.height) > 0.5) bad.push('send ' + send.width + 'x' + send.height);
+        const tabs = r(document.querySelector('.st-ptabs'));
+        for (const e of document.querySelectorAll('.st-ptabs > .st-link')) if (r(e).width && r(e).right > tabs.right) bad.push('panel: ' + e.title);
+        const list = r(document.querySelector('.st-ptablist')), on = r(document.querySelector('.st-ptabs [data-ptab].on'));
+        if (on.left < list.left - 0.5 || on.right > list.right + 0.5) bad.push('the shown tab is cut');
+        return bad;
+      })()`), [], `the panel's tabs and the message box at ${w}px`);
+      await shot(wb, `view-7-${w}`);
+    }
   } catch (err) {
     if (wb) {
       await shot(wb, 'view-failed').catch(() => {});
