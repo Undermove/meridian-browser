@@ -915,4 +915,7 @@ body .mark.brand[data-kind="goose"] { color: #5b6cf0; }
 body .mark.brand[data-kind="droid"] { color: #e8a33d; }
 
 /* Off the Mac the system's scrollbars are wide, with arrows: thin ones in the page's colours. */
-:where(.plat-other) * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent; }
+/* (Not scrollbar-width: thin: Windows draws ▲ and ▼ at its ends.) */
+:where(.plat-other) ::-webkit-scrollbar { width: 9px; height: 9px; }
+:where(.plat-other) ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text-muted) 45%, transparent); border-radius: 5px; border: 2px solid transparent; background-clip: content-box; }
+:where(.plat-other) ::-webkit-scrollbar-track, :where(.plat-other) ::-webkit-scrollbar-corner { background: transparent; }
