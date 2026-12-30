@@ -1,0 +1,358 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Wed, 30 Dec 2026 20:12:56 +0400
+Subject: [PATCH] Meridian: Windows's full screen keeps the top bar above the
+ screen
+
+In browser full screen (F11) on Windows the page goes up to the top of
+the screen, keeping the same gap above it as below, as macOS's full screen
+does. The top bar waits above the screen. When the pointer rests at the top
+edge for 150 ms, the bar comes down over the page, the way the left edge
+brings back a hidden sidebar. It doesn't come down for a pointer just
+passing by, while a button is held, or while the page holds the pointer
+(pointer lock: IsPageHoldingPointer, asked once). It goes back up shortly
+after the pointer leaves, unless its menu is open. With reduced motion it
+doesn't slide. Its caption buttons come with it, and Maximize says Exit full
+screen and leaves full screen, as in Chrome. Video full screen, the tabs at
+the top and macOS are unchanged (#134).
+---
+ chrome/browser/meridian/sidebar.mojom         |  4 +
+ chrome/browser/meridian/sidebar_handler.cc    | 10 ++
+ chrome/browser/meridian/sidebar_handler.h     |  1 +
+ .../browser/resources/webui_browser/app.css   | 83 ++++++++++++++++
+ .../resources/webui_browser/app.html.ts       |  8 +-
+ chrome/browser/resources/webui_browser/app.ts | 94 +++++++++++++++++++
+ .../webui_browser/meridian/sidebar.ts         |  8 ++
+ 7 files changed, 206 insertions(+), 2 deletions(-)
+
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index d88f9c42e66bf..41047f38f7456 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -1149,6 +1149,10 @@ interface SidebarHandler {
+   // The pointer is on the window's close, minimize or zoom button, which
+   // the page can't see (macOS).
+   IsPointerOverWindowControls() => (bool over);
++  // The page holds the pointer (pointer lock, a game's), so the pointer's
++  // place is the page's, not the window's: Windows's full screen doesn't
++  // bring the top bar down for it.
++  IsPageHoldingPointer() => (bool holding);
+   FinishOnboarding();
+   IsDefaultBrowser() => (bool is_default);
+   // macOS asks the person to confirm.
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index ff03f1fc24f30..5b55b444fa0b1 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -156,6 +156,8 @@
+ #include "content/public/browser/browsing_data_remover.h"
+ #include "chrome/browser/ui/browser_tabrestore.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
++#include "chrome/browser/ui/exclusive_access/pointer_lock_controller.h"
+ #include "chrome/browser/ui/navigator/browser_navigator.h"
+ #include "chrome/browser/ui/navigator/browser_navigator_params.h"
+ #include "chrome/browser/ui/tabs/split_tab_metrics.h"
+@@ -5985,6 +5987,14 @@ void SidebarHandler::ResetItemToHome(const std::string& item_id) {
+       std::string());
+ }
+ 
++void SidebarHandler::IsPageHoldingPointer(
++    IsPageHoldingPointerCallback callback) {
++  ExclusiveAccessManager* manager =
++      browser_ ? ExclusiveAccessManager::From(browser_) : nullptr;
++  std::move(callback).Run(manager &&
++                          manager->pointer_lock_controller()->IsPointerLocked());
++}
++
+ #if !BUILDFLAG(IS_MAC)
+ void SidebarHandler::SetWindowControlsVisible(bool visible) {}
+ 
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 51bb333be50c2..bb40044382751 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -338,6 +338,7 @@ class SidebarHandler : public mojom::SidebarHandler,
+                   SaveReportCallback callback) override;
+   void IsPointerOverWindowControls(
+       IsPointerOverWindowControlsCallback callback) override;
++  void IsPageHoldingPointer(IsPageHoldingPointerCallback callback) override;
+   void HasAiKey(HasAiKeyCallback callback) override;
+   void SetAiKey(const std::string& key, SetAiKeyCallback callback) override;
+   void RemoveAiKey() override;
+diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
+index d1813e9b2e66a..bf62390a4089f 100644
+--- a/chrome/browser/resources/webui_browser/app.css
++++ b/chrome/browser/resources/webui_browser/app.css
+@@ -1134,6 +1134,89 @@ cr-icon-button[hidden] {
+   display: none;
+ }
+ 
++/* Windows, browser full screen (F11): the page from the top of the screen;
++ * the bar waits above it and comes down over the page when the pointer rests
++ * at the top edge (app.ts: topPeek_), the way the left edge brings a hidden
++ * sidebar. Its caption buttons come with it: Maximize leaves full screen.
++ * (Not with the tabs at the top: there the bar is part of their strip.) */
++#topHotzone {
++  display: none;
++}
++
++:host([os-win][top-bar][fullscreen-mode='browser']:not([tabs-top]))
++    #rootContainer {
++  padding-top: 0;
++}
++
++/* The page keeps the gap above it, as in macOS's full screen: the top edge
++ * stays this window's own, so the pointer resting there is heard here, not
++ * by the page. */
++:host([os-win][top-bar][fullscreen-mode='browser']:not([tabs-top])) #main {
++  padding-top: var(--meridian-gap);
++}
++
++:host([os-win][top-bar][fullscreen-mode='browser']:not([tabs-top]))
++    #topHotzone {
++  display: block;
++  position: absolute;
++  top: 0;
++  left: 8px;
++  right: 0;
++  height: 6px;
++  z-index: 20;
++  app-region: no-drag;
++  -webkit-app-region: no-drag;
++}
++
++:host([os-win][top-bar][fullscreen-mode='browser']:not([tabs-top]))
++    #winTopBar {
++  z-index: 31;
++  background: color-mix(in srgb, var(--meridian-surface) 82%, var(--meridian-space));
++  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22);
++  transform: translateY(calc(-100% - 8px));
++  visibility: hidden;
++  transition: transform 0.22s ease, visibility 0s linear 0.22s;
++  app-region: no-drag;
++  -webkit-app-region: no-drag;
++}
++
++:host([os-win][top-bar][fullscreen-mode='browser'][top-peek]:not([tabs-top]))
++    #winTopBar {
++  transform: none;
++  visibility: visible;
++  transition: transform 0.22s ease, visibility 0s;
++}
++
++/* Leaving it for the page is heard below it: the bar slides down under a
++ * pointer that rests at the edge, and nothing may close it meanwhile. */
++:host([os-win][top-bar][fullscreen-mode='browser'][top-peek]:not([tabs-top]))
++    #peekShield {
++  display: block;
++  top: var(--meridian-top-bar);
++}
++
++:host([os-win][top-bar][fullscreen-mode='browser'][top-peek][sidebar-peek]:not([tabs-top]))
++    #peekShield {
++  top: 0;
++}
++
++/* The pointer just reached the top edge: below it, the shield hears it go on
++ * (a pass), for those 150 ms only. */
++:host([os-win][top-bar][fullscreen-mode='browser'][top-arming]:not([tabs-top]))
++    #peekShield {
++  display: block;
++  top: 6px;
++}
++
++@media (prefers-reduced-motion: reduce) {
++  :host([os-win][top-bar][fullscreen-mode='browser']:not([tabs-top]))
++      #winTopBar,
++  :host([os-win][top-bar][fullscreen-mode='browser'][top-peek]:not([tabs-top]))
++      #winTopBar {
++    transition: none;
++  }
++}
++
+ /* As wide as the sidebar: the menu and Hide Sidebar at its left, Back,
+  * Forward and Reload at its right edge. */
+ #winTopLeft {
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index 2a7012ad2f0db..ebb17b9e8975b 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -17,7 +17,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
+        buttons on the right. Hide Sidebar, Back, Forward, Reload and the URL
+        pill are moved into it from the sidebar when the page starts (app.ts:
+        they are the same elements on every system). -->
+-  <div id="winTopBar">
++  <div id="winTopBar" @mouseenter="${this.onTopBarMouseenter_}"
++      @mouseleave="${this.onTopBarMouseleave_}">
+     <div id="winTopLeft">
+       <button id="meridianMenuButton" class="top-btn" title="Meridian menu"
+           @click="${this.onMeridianMenuClick_}">
+@@ -34,7 +35,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
+         <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10"
+             stroke="currentColor" stroke-width="1"/></svg>
+       </button>
+-      <button class="win-cap" title="Maximize"
++      <button class="win-cap"
++          title="${this.fullscreenMode_ === 'browser' ? 'Exit full screen' : 'Maximize'}"
+           @click="${this.onWinMaximizeClick_}">
+         <svg width="10" height="10" viewBox="0 0 10 10"><rect x="0.5" y="0.5"
+             width="9" height="9" fill="none" stroke="currentColor"
+@@ -49,6 +51,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
+     </div>
+   </div>
+   <div id="edgeHotzone" @mouseenter="${this.onEdgeHotzoneMouseenter_}"></div>
++  <div id="topHotzone" @mouseenter="${this.onTopHotzoneMouseenter_}"
++      @mouseleave="${this.onTopHotzoneMouseleave_}"></div>
+   <div id="peekShield" @mouseenter="${this.onPeekShieldMouseenter_}"></div>
+   <div id="sidebar" @mouseenter="${this.onSidebarMouseenter_}"
+       @mouseleave="${this.onSidebarMouseleave_}">
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index 0506c6c9a63ac..e94675bbf46f5 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -241,6 +241,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
+       agentOnPage_: {type: Boolean, reflect: true, attribute: 'agent-on-page'},
+       sharedOnPage_: {type: Boolean, reflect: true, attribute: 'shared-on-page'},
+       sidebarPeek_: {type: Boolean, reflect: true, attribute: 'sidebar-peek'},
++      topPeek_: {type: Boolean, reflect: true, attribute: 'top-peek'},
++      topArming_: {type: Boolean, reflect: true, attribute: 'top-arming'},
+       inactive_: {
+         type: Boolean,
+         reflect: true,
+@@ -297,6 +299,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   // ⌘S hides the sidebar; it slides back over the page from the window edge.
+   protected accessor sidebarHidden_: boolean = readSidebarHidden();
+   protected accessor sidebarPeek_: boolean = false;
++  // Windows, browser full screen (F11): the top bar is out of the way, above
++  // the screen; resting the pointer at the top edge brings it down over the
++  // page (app.css), as the left edge brings a hidden sidebar.
++  protected accessor topPeek_: boolean = false;
++  // The pointer has just reached the top edge: if it stays, the bar comes.
++  protected accessor topArming_: boolean = false;
+   // A Little window: a link from another app, without the sidebar.
+   protected accessor little_: boolean = false;
+   private littleAsked_ = false;
+@@ -1021,7 +1029,88 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   // The pointer over the page goes to the page's own process, so the sidebar
+   // never hears it leave; while it is out, this layer over the page does.
+   protected onPeekShieldMouseenter_() {
++    if (this.topArming_) {
++      // Only passing by the top edge.
++      this.onTopHotzoneMouseleave_();
++      return;
++    }
+     this.closePeekSoon_();
++    this.closeTopSoon_();
++  }
++
++  // Windows, F11: the top bar comes down only when the pointer rests at the
++  // top edge for a moment, so reaching for a site's own menu up there doesn't
++  // bring it; not with a button held (a selection or a drag reaching the
++  // edge). While the page holds the pointer (a game's pointer lock) or a
++  // button is held over it, the pointer's events go to the page alone and
++  // this edge hears nothing.
++  private topOpenTimer_ = 0;
++  private topCloseTimer_ = 0;
++
++  protected onTopHotzoneMouseenter_(e: MouseEvent) {
++    clearTimeout(this.topCloseTimer_);
++    this.topCloseTimer_ = 0;
++    if (this.topPeek_ || e.buttons) {
++      return;
++    }
++    clearTimeout(this.topOpenTimer_);
++    // Below the edge the page has the pointer and this window hears nothing
++    // of it; meanwhile the shield over the page does (app.css), so a pointer
++    // only passing by is heard going on.
++    this.topArming_ = true;
++    const timer = setTimeout(async () => {
++      // Asked once, when the pointer has stayed: a page holding the pointer
++      // (a game's pointer lock) has it, wherever it is.
++      const held = await this.$.tabstrip.pageHoldsPointer();
++      // Gone on meanwhile, or out of this full screen: it doesn't come.
++      if (this.topOpenTimer_ !== timer) {
++        return;
++      }
++      this.topOpenTimer_ = 0;
++      this.topArming_ = false;
++      if (!held && isWindows && this.fullscreenMode_ === 'browser') {
++        this.topPeek_ = true;
++      }
++    }, 150);
++    this.topOpenTimer_ = timer;
++  }
++
++  protected onTopHotzoneMouseleave_() {
++    // Passing by: it doesn't come down.
++    clearTimeout(this.topOpenTimer_);
++    this.topOpenTimer_ = 0;
++    this.topArming_ = false;
++  }
++
++  protected onTopBarMouseenter_() {
++    clearTimeout(this.topCloseTimer_);
++    this.topCloseTimer_ = 0;
++  }
++
++  protected onTopBarMouseleave_() {
++    this.closeTopSoon_();
++  }
++
++  // As the floating sidebar: it stays a moment after the pointer leaves, and
++  // while a menu from it is open.
++  private closeTopSoon_() {
++    clearTimeout(this.topCloseTimer_);
++    this.topCloseTimer_ = 0;
++    if (!this.topPeek_) {
++      return;
++    }
++    const timer = setTimeout(() => {
++      if (this.topCloseTimer_ !== timer) {
++        return;
++      }
++      if (this.$.tabstrip.menuOpen()) {
++        this.closeTopSoon_();
++        return;
++      }
++      this.topCloseTimer_ = 0;
++      this.topPeek_ = false;
++    }, 450);
++    this.topCloseTimer_ = timer;
+   }
+ 
+   // The floating sidebar stays a moment after the pointer leaves it, so
+@@ -1706,6 +1795,11 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     // hidden with ⌘S and sliding over the page from the left edge).
+     this.updateFullscreenMode_(isFullscreen, context);
+     this.sidebarPeek_ = false;
++    this.topPeek_ = false;
++    this.topArming_ = false;
++    clearTimeout(this.topOpenTimer_);
++    clearTimeout(this.topCloseTimer_);
++    this.topOpenTimer_ = this.topCloseTimer_ = 0;
+   }
+ 
+   private updateFullscreenMode_(
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index a8e4834b065c2..c4b8114b79b29 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -1696,6 +1696,14 @@ export class MeridianSidebarElement extends CrLitElement implements
+     this.tabStripService_.activateTab(tabId);
+   }
+ 
++  async pageHoldsPointer(): Promise<boolean> {
++    try {
++      return (await this.handler_.isPageHoldingPointer()).holding;
++    } catch {
++      return false;
++    }
++  }
++
+   async pointerOverWindowControls(): Promise<boolean> {
+     try {
+       return (await this.handler_.isPointerOverWindowControls()).over;
+-- 
+2.52.0.windows.1
+
