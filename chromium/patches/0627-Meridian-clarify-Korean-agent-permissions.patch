@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: geonha-gorgeous <169526101+geonha-gorgeous@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 00:52:26 +0900
+Subject: [PATCH] Meridian: clarify Korean agent access and handoff labels
+
+---
+ chrome/browser/resources/webui_browser/meridian/agent.ts         | 4 ++--
+ chrome/browser/resources/webui_browser/meridian/settings.html.ts | 2 +-
+ chrome/browser/resources/webui_browser/meridian/sidebar.ts       | 4 ++--
+ 3 files changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.ts b/chrome/browser/resources/webui_browser/meridian/agent.ts
+index acfde14..2a013ec 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.ts
++++ b/chrome/browser/resources/webui_browser/meridian/agent.ts
+@@ -383,8 +383,8 @@ export class MeridianAgentElement extends CrLitElement {
+   protected backText_(w: AgentWork): string {
+     if (w.reason === 'password') {
+-      return tr('Вход выполнен, продолжай', 'I’m signed in, go on', '로그인했습니다, 계속');
++      return tr('Вход выполнен, продолжай', 'I’m signed in, go on', '로그인 완료 및 계속');
+     }
+     if (w.reason === 'card') {
+-      return tr('Оплачено, продолжай', 'I’ve paid, go on', '결제했습니다, 계속');
++      return tr('Оплачено, продолжай', 'I’ve paid, go on', '결제 완료 및 계속');
+     }
+     return tr(`Вернуть ${w.client}`, `Hand back to ${w.client}`, `${w.client}에 제어권 돌려주기`);
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+index e33afa1..d1b1fa3 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+@@ -871,5 +871,5 @@ export function getHtml(this: MeridianSettingsElement) {
+                   <button class="btn" data-site="${g.site}" data-space="${g.spaceId}"
+                       @click="${this.onAgentSiteRevokeClick_}">${
+-                      ko('Revoke', '취소')}</button>
++                      ko('Revoke', '권한 취소')}</button>
+                 </div>`)}
+               <div class="row">
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 79daa04..db8a50f 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -751,7 +751,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+           [settings(ko('Agents Are Off…', '에이전트 꺼짐…'))] :
+           [
+-            level('read', ko('Look Only', '보기만')),
++            level('read', ko('Look Only', '읽기 전용')),
+             level('ask', ko('Ask About Each Site', '사이트마다 묻기')),
+-            level('full', ko('Act on Their Own', '스스로 작업')),
++            level('full', ko('Act on Their Own', '전체 권한')),
+             settings(ko('Allowed Sites…', '허용된 사이트…')),
+           ],
