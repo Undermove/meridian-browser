@@ -384,7 +384,7 @@ test('Chats list: what each finished session wants — a PR, an error, a result 
     await narrow(706);
     await wb.waitFor(`innerWidth === 706`);
     await shot(wb, 'chats-narrow.png');
-    const words = await wb.eval(`[...document.querySelectorAll('#chats-view .chat-row')].map((o) => { const r = o.querySelector('.chat-words').getBoundingClientRect(); return { width: r.width, inside: r.right <= o.getBoundingClientRect().right + 0.5 }; })`);
+    const words = await wb.eval(`[...document.querySelectorAll('#chats-view .chat-row')].map((o) => { const r = o.querySelector('.chat-words').getBoundingClientRect(); return { width: r.width, inside: [...o.querySelectorAll('.chat-sub > *')].every((e) => e.getBoundingClientRect().right <= o.getBoundingClientRect().right + 0.5) }; })`);
     assert.equal(words.length, 4);
     assert.ok(words.every((w) => w.width >= 40 && w.inside), JSON.stringify(words));
     await wb.cdp.send('Emulation.clearDeviceMetricsOverride');

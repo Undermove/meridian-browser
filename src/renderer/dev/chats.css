@@ -75,9 +75,10 @@ body[data-chats="on"] #tree-pane:not([data-left="chats"]) #chats-view { display:
 .chat-top, .chat-sub { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .chat-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; }
 .chat-when { flex: none; font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
-/* (In a narrow list the agent's name gives way first: its icon says it already, only the words say what it waits for.) */
-.chat-words:not(:empty) { min-width: 44px; }
-.chat-words { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--text-muted); }
+/* In a narrow row the agent's name gives way: its icon says it already, only the words say what the chat waits for. */
+.chat-sub { container-type: inline-size; }
+@container (max-width: 170px) { .chat-agent:has(+ .chat-words:not(:empty)) { display: none; } }
+.chat-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--text-muted); }
 .chat-row.needs .chat-name, .chat-row[data-kind="question"] .chat-name { font-weight: 650; }
 .chat-rename { flex: 1; min-width: 0; height: 20px; font: inherit; font-size: 13px; color: var(--text); background: var(--surface); border: 0; border-radius: var(--r-xs, 4px); box-shadow: 0 0 0 1px var(--space); padding: 0 4px; outline: none; }
 .chat-row:focus-visible { outline: 2px solid color-mix(in srgb, var(--space) 60%, transparent); outline-offset: -2px; }
