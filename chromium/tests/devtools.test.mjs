@@ -9,6 +9,8 @@ import { launch, SB } from './harness.mjs';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const T = 'app.$.tabstrip';
 const CMD = 1 << 20, OPT = 1 << 19;
+// ⌘ in a key sent to a page (CDP: Ctrl 2, Meta 4): Ctrl off the Mac.
+const CMD_KEY = process.platform === 'darwin' ? 4 : 2;
 const toggleDevtools = (b) => b.eval(`${T}.handler_.testKeyPress(34, 'i', ${CMD | OPT})`);  // ⌥⌘I
 const page = (title, colour) => 'data:text/html,' + encodeURIComponent(`<title>${title}</title><body style="background:${colour}">${title}`);
 
@@ -121,10 +123,10 @@ test('⌥⌘I docks DevTools on the right inside the window; their menu moves th
       await settled(() => d.size(), (s) => s.visible && s.w > 300 && s.h > 300, 'and DevTools show in their own window');
       await d.dock('Dock to right');
       await settled(() => layout(b), docked('right'), 'docked again on the right');
-      await d.key('D', 'KeyD', 68, 4 | 8);  // ⇧⌘D: undock
+      await d.key('D', 'KeyD', 68, CMD_KEY | 8);  // ⇧⌘D (Ctrl+Shift+D off the Mac): undock
       await settled(() => layout(b), whole, '⇧⌘D undocks');
       await settled(() => d.size(), (s) => s.visible && s.w > 300, 'into their window');
-      await d.key('D', 'KeyD', 68, 4 | 8);  // ⇧⌘D: back
+      await d.key('D', 'KeyD', 68, CMD_KEY | 8);  // ⇧⌘D: back
       await settled(() => layout(b), docked('right'), '⇧⌘D docks them back');
     } finally { d.close(); }
     await toggleDevtools(b);

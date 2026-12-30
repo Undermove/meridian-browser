@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launch, SB, NEEDS_SCREEN } from './harness.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -15,7 +15,7 @@ test('a playing video goes picture-in-picture when its tab is left, and back whe
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-autopip-'));
   fs.copyFileSync(path.join(here, 'fixtures', 'tone.webm'), path.join(dir, 'tone.webm'));
   fs.writeFileSync(path.join(dir, 'video.html'), '<!doctype html><title>Video</title><video id="v" src="tone.webm" autoplay loop width="320"></video>');
-  const videoUrl = `file://${dir}/video.html`;
+  const videoUrl = pathToFileURL(path.join(dir, 'video.html')).href;
   const b = await launch([videoUrl, 'data:text/html,<title>Quiet</title>'], { args: ['--autoplay-policy=no-user-gesture-required', '--meridian-test-keys'] });
   const row = (title) => `[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.title === ${JSON.stringify(title)})?.shadowRoot.querySelector('.row')`;
   const page = async () => {
@@ -33,10 +33,12 @@ test('a playing video goes picture-in-picture when its tab is left, and back whe
     assert.ok(await until(() => v('!document.getElementById("v").paused && document.getElementById("v").currentTime > 1')), 'the video plays');
     await b.click(row('Quiet'));
     assert.ok(await until(() => v('!!document.pictureInPictureElement')), 'picture-in-picture when the tab is left');
-    // On every space, the full screen ones (another app's) too, as in Arc.
-    let floating = [];
-    await until(async () => (floating = (await b.eval(`app.$.tabstrip.handler_.testFloatingWindows()`)).windows).length > 0);
-    assert.match(floating[0] || '', /allSpaces=1 fullScreenSpaces=1/, `on every space: ${floating}`);
+    // On every space, the full screen ones (another app's) too, as in Arc (macOS Spaces).
+    if (process.platform === 'darwin') {
+      let floating = [];
+      await until(async () => (floating = (await b.eval(`app.$.tabstrip.handler_.testFloatingWindows()`)).windows).length > 0);
+      assert.match(floating[0] || '', /allSpaces=1 fullScreenSpaces=1/, `on every space: ${floating}`);
+    }
     await b.click(row('Video'));
     assert.ok(await until(() => v('!document.pictureInPictureElement')), 'back in the page');
   } finally {
