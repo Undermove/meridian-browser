@@ -1,0 +1,395 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 30 Dec 2026 20:26:36 +0400
+Subject: [PATCH] Meridian: Gemini, Qwen Code and Droid report their status
+ through hooks
+
+Each gets, in the settings file it is given for the session, hooks that tell
+Mission Control what it does: working, waiting for the person, done, the files
+it changed and which session it is. The person's own settings aren't touched.
+Until a hook has reported (they may be off), nothing is claimed.
+---
+ .../meridian/mission/mission_control.cc       | 86 ++++++++++++++++++-
+ .../meridian/mission/mission_control.h        |  8 ++
+ .../browser/meridian/mission/mission_hook.cc  | 54 +++++++++++-
+ .../browser/meridian/mission/mission_hook.h   |  4 +
+ .../meridian/mission/mission_hook_unittest.cc | 24 ++++++
+ chrome/browser/meridian/workbench/agents.cc   | 12 ++-
+ chrome/browser/meridian/workbench/agents.h    |  3 +
+ .../meridian/workbench/workbench_handler.cc   |  3 +
+ 8 files changed, 185 insertions(+), 9 deletions(-)
+
+diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
+index 45906509eaf..bb39bc8aa13 100644
+--- a/chrome/browser/meridian/mission/mission_control.cc
++++ b/chrome/browser/meridian/mission/mission_control.cc
+@@ -435,7 +435,7 @@ MissionControl::Registration MissionControl::RegisterTerminal(
+                        std::string());
+     }
+   }
+-  if (kind == "claude" || kind == "codex") {
++  if (kind == "claude" || kind == "codex" || AgentHasHooks(kind)) {
+     // A session that outlived a crash of the browser keeps the token it has.
+     if (reuse_token.size() == 64 &&
+         std::ranges::all_of(reuse_token, base::IsHexDigit<char>)) {
+@@ -493,6 +493,64 @@ base::DictValue MissionControl::ClaudeHookSettings() const {
+                .Set("command", "\"" + exe + "\" --mission-hook --status-line"));
+ }
+ 
++// static
++bool MissionControl::AgentHasHooks(const std::string& kind) {
++  return kind == "gemini" || kind == "qwen" || kind == "droid";
++}
++
++std::optional<base::DictValue> MissionControl::AgentHookSettings(
++    const std::string& kind) const {
++  if (!AgentHasHooks(kind)) {
++    return std::nullopt;
++  }
++  const std::string exe =
++      base::CommandLine::ForCurrentProcess()->GetProgram().AsUTF8Unsafe();
++  const bool gemini = kind == "gemini";
++  std::vector<std::string> events;
++  if (gemini) {
++    events = {"SessionStart", "BeforeAgent",  "BeforeTool", "AfterTool",
++              "Notification", "AfterAgent",   "SessionEnd"};
++  } else {
++    events = {"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
++              "Notification", "Stop",             "SessionEnd"};
++    if (kind == "qwen") {
++      events.insert(events.end(), {"PostToolUseFailure", "PermissionRequest",
++                                   "StopFailure"});
++    }
++  }
++  base::DictValue hooks;
++  for (const std::string& event : events) {
++    base::DictValue hook =
++        base::DictValue()
++            .Set("type", "command")
++            .Set("command",
++                 "\"" + exe + "\" --mission-hook --agent=" + kind)
++            // (Gemini counts milliseconds, the others seconds.)
++            .Set("timeout", gemini ? 10000 : 10);
++    if (kind == "qwen") {
++      hook.Set("async", true);
++    }
++    base::DictValue entry;
++    if (event.find("Tool") != std::string::npos) {
++      entry.Set("matcher", gemini ? ".*" : "*");
++    }
++    entry.Set("hooks", base::ListValue().Append(std::move(hook)));
++    hooks.Set(event, base::ListValue().Append(std::move(entry)));
++  }
++  base::DictValue out = base::DictValue().Set("hooks", std::move(hooks));
++  if (gemini) {
++    // It hides variables that look like secrets from its hooks.
++    out.Set("security",
++            base::DictValue().Set(
++                "environmentVariableRedaction",
++                base::DictValue().Set("allowed",
++                                      base::ListValue()
++                                          .Append("MERIDIAN_MISSION_TOKEN")
++                                          .Append("MERIDIAN_MISSION_SOCKET"))));
++  }
++  return out;
++}
++
+ std::string MissionControl::CodexNotifyArg() const {
+   std::string exe = base::CommandLine::ForCurrentProcess()->GetProgram().AsUTF8Unsafe();
+   auto json = [](const std::string& s) {
+@@ -681,7 +739,8 @@ void MissionControl::TerminalInput(const std::string& node_id,
+     SetStatus(*node, "thinking", "Working");
+     Changed();
+   }
+-  if (node->status == "waiting" && node->source == "claude") {
++  if (node->status == "waiting" &&
++      (node->source == "claude" || node->reports)) {
+     SetStatus(*node, "thinking");
+     Changed();
+   }
+@@ -787,6 +846,24 @@ void MissionControl::OnHookEvent(const std::string& node_id,
+     }
+     return;
+   }
++  if (kind && AgentHasHooks(*kind) && *kind == root->source) {
++    if (!root->reports) {
++      root->reports = true;
++      root->status_text.clear();
++      Changed();
++    }
++    // Its session, from the turns of the conversation itself (a subagent's
++    // events may name another).
++    if (const std::string* sid = raw.FindString("session_id");
++        sid && IsSessionId(*sid) && agent_id.empty() &&
++        (event == "UserPromptSubmit" || event == "Stop")) {
++      const std::string* had = root->usage.dict.FindString("session_id");
++      if (!had || *had != *sid) {
++        root->usage.dict.Set("session_id", *sid);
++        Changed();
++      }
++    }
++  }
+   if (event == "Status") {
+     // Numbers only, plus the session's name (cleaned like any label).
+     base::DictValue usage;
+@@ -847,7 +924,8 @@ void MissionControl::OnHookEvent(const std::string& node_id,
+     }
+   }
+   std::string root_id = root->id;
+-  bool spawn = tool == "Agent" || tool == "Task";
++  bool spawn =
++      root->source == "claude" && (tool == "Agent" || tool == "Task");
+   if (event == "SessionStart") {
+     if (!model.empty()) {
+       root->sublabel = model;
+@@ -1855,7 +1933,7 @@ std::string MissionControl::ChatStateOf(const std::string& node_id) const {
+ 
+ std::string MissionControl::ChatState(const Node& root) const {
+   if (root.kind != "session" || !root.parent_id.empty() || root.ended_at ||
+-      root.dormant || (root.source != "claude" && !root.program_status)) {
++      root.dormant || (root.source != "claude" && !root.program_status && !root.reports)) {
+     return std::string();
+   }
+   bool needs = root.status == "waiting";
+diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
+index adaa7d730e2..0eeb78de0cf 100644
+--- a/chrome/browser/meridian/mission/mission_control.h
++++ b/chrome/browser/meridian/mission/mission_control.h
+@@ -118,6 +118,11 @@ class MissionControl : public KeyedService,
+       const std::string& node_id);
+   // The Claude Code --settings fragment that reports to Mission Control.
+   base::DictValue ClaudeHookSettings() const;
++  // The same for another agent whose settings file takes hooks (Gemini, Qwen
++  // Code, Droid); nullopt for the rest.
++  static bool AgentHasHooks(const std::string& kind);
++  std::optional<base::DictValue> AgentHookSettings(
++      const std::string& kind) const;
+   // Codex's `-c notify=[…]` value.
+   std::string CodexNotifyArg() const;
+   void AttachTerminal(const std::string& node_id, const std::string& term_id);
+@@ -340,6 +345,9 @@ class MissionControl : public KeyedService,
+     // Its status comes from the program itself (OSC 7501): any agent or
+     // tool, Claude Code's hooks or not.
+     bool program_status = false;
++    // An agent other than Claude Code whose hooks have reported: its status is
++    // known (until then only its screen says).
++    bool reports = false;
+     // Claude Code's status line numbers (context, usage limits, prompt
+     // cache, cost) and its transcript (for Context Insights).
+     struct Usage {
+diff --git a/chrome/browser/meridian/mission/mission_hook.cc b/chrome/browser/meridian/mission/mission_hook.cc
+index efc2b7ab744..40b93546178 100644
+--- a/chrome/browser/meridian/mission/mission_hook.cc
++++ b/chrome/browser/meridian/mission/mission_hook.cc
+@@ -5,12 +5,14 @@
+ #include "chrome/browser/meridian/mission/mission_hook.h"
+ 
+ 
++#include <array>
+ #include <cstdlib>
+ #include <cstring>
+ #include <iostream>
+ #include <iterator>
+ #include <optional>
+ #include <string>
++#include <utility>
+ #include <vector>
+ 
+ #include "base/containers/span.h"
+@@ -461,6 +463,8 @@ base::DictValue FromStatusLine(const base::DictValue& in) {
+   return out;
+ }
+ 
++constexpr char kAgentSwitch[] = "--agent=";
++
+ bool IsMissionHook(int argc, const char** argv) {
+   for (const char* arg : Args(argc, argv).subspan(1u)) {
+     if (std::string_view(arg) == kSwitch) {
+@@ -540,6 +544,49 @@ base::DictValue FromClaudeEvent(const base::DictValue& ev) {
+   return out;
+ }
+ 
++base::DictValue FromAgentEvent(const std::string& kind,
++                               const base::DictValue& raw) {
++  static constexpr auto kEvents =
++      std::to_array<std::pair<const char*, const char*>>({
++          {"BeforeAgent", "UserPromptSubmit"},
++          {"AfterAgent", "Stop"},
++          {"BeforeTool", "PreToolUse"},
++          {"AfterTool", "PostToolUse"},
++      });
++  static constexpr auto kTools =
++      std::to_array<std::pair<const char*, const char*>>({
++          {"write_file", "Write"},
++          {"Create", "Write"},
++          {"replace", "Edit"},
++          {"edit", "Edit"},
++          {"run_shell_command", "Bash"},
++          {"Execute", "Bash"},
++          {"read_file", "Read"},
++      });
++  base::DictValue ev = raw.Clone();
++  const auto rename = [&](const char* key, const auto& names) {
++    const std::string* had = ev.FindString(key);
++    for (const auto& [from, to] : names) {
++      if (had && *had == from) {
++        ev.Set(key, to);
++        return;
++      }
++    }
++  };
++  rename("hook_event_name", kEvents);
++  rename("tool_name", kTools);
++  if (const std::string* type = ev.FindString("notification_type");
++      type && *type == "ToolPermission") {
++    ev.Set("notification_type", "permission_prompt");
++  }
++  base::DictValue out = FromClaudeEvent(ev);
++  out.Set("kind", kind);
++  // Its own record and its modes aren't Claude Code's.
++  out.Remove("transcript_path");
++  out.Remove("permission_mode");
++  return out;
++}
++
+ base::DictValue FromCodexEvent(const std::string& json) {
+   std::optional<base::Value> v = base::JSONReader::Read(json, 0);
+   base::DictValue ev = v && v->is_dict() ? std::move(v->GetDict())
+@@ -569,7 +616,11 @@ int RunMissionHook(int argc, const char** argv) {
+     return 0;
+   }
+   bool status_line = false;
++  std::string agent;
+   for (const char* a : args) {
++    if (std::string_view arg(a); arg.starts_with(kAgentSwitch)) {
++      agent = std::string(arg.substr(std::string_view(kAgentSwitch).size()));
++    }
+     status_line |= std::string_view(a) == "--status-line";
+   }
+   std::string input;
+@@ -606,7 +657,8 @@ int RunMissionHook(int argc, const char** argv) {
+     return 0;
+   }
+   if (ev && ev->is_dict()) {
+-    Send(FromClaudeEvent(ev->GetDict()));
++    Send(agent.empty() ? FromClaudeEvent(ev->GetDict())
++                       : FromAgentEvent(agent, ev->GetDict()));
+   }
+   return 0;
+ }
+diff --git a/chrome/browser/meridian/mission/mission_hook.h b/chrome/browser/meridian/mission/mission_hook.h
+index 3e9534d4ef6..3a06851ddab 100644
+--- a/chrome/browser/meridian/mission/mission_hook.h
++++ b/chrome/browser/meridian/mission/mission_hook.h
+@@ -30,6 +30,10 @@ base::DictValue FromClaudeEvent(const base::DictValue& event);
+ // session's name and transcript) as a "Status" line, then prints the
+ // person's own status line (run with the same input) or a short one.
+ base::DictValue FromStatusLine(const base::DictValue& status);
++// The same for a hook event of another agent (`--agent=<kind>`: Gemini, Qwen
++// Code, Droid), with Claude Code's names for its events and tools.
++base::DictValue FromAgentEvent(const std::string& kind,
++                               const base::DictValue& event);
+ // The line for one Codex notify payload.
+ base::DictValue FromCodexEvent(const std::string& json);
+ 
+diff --git a/chrome/browser/meridian/mission/mission_hook_unittest.cc b/chrome/browser/meridian/mission/mission_hook_unittest.cc
+index ece8568a712..bcfd741d82f 100644
+--- a/chrome/browser/meridian/mission/mission_hook_unittest.cc
++++ b/chrome/browser/meridian/mission/mission_hook_unittest.cc
+@@ -5,6 +5,7 @@
+ #include "chrome/browser/meridian/mission/mission_hook.h"
+ 
+ #include "base/json/json_reader.h"
++#include "base/json/json_writer.h"
+ #include "build/build_config.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+@@ -102,6 +103,29 @@ TEST(MissionHookTest, StatusLineKeepsTheModelsId) {
+   EXPECT_EQ(*line.FindString("model_id"), "claude-opus-5-5");
+ }
+ 
++TEST(MissionHookTest, OtherAgentsEventsReadAsClaudeCodes) {
++  base::DictValue line = FromAgentEvent("gemini", Parse(R"({
++      "hook_event_name": "BeforeTool", "session_id": "g1", "cwd": "/x/site",
++      "transcript_path": "/x/y.json", "tool_name": "write_file",
++      "tool_input": {"file_path": "/x/site/a/b.js", "content": "secret"}})"));
++  EXPECT_EQ(*line.FindString("kind"), "gemini");
++  EXPECT_EQ(*line.FindString("event"), "PreToolUse");
++  EXPECT_EQ(*line.FindString("tool"), "Write");
++  EXPECT_EQ(*line.FindString("edited"), "a/b.js");
++  EXPECT_FALSE(line.contains("transcript_path"));
++  EXPECT_EQ(base::WriteJson(line)->find("secret"), std::string::npos);
++  line = FromAgentEvent("gemini", Parse(R"({"hook_event_name": "Notification",
++      "notification_type": "ToolPermission", "message": "Run it?"})"));
++  EXPECT_EQ(*line.FindString("notification_type"), "permission_prompt");
++  line = FromAgentEvent("gemini",
++                        Parse(R"({"hook_event_name": "AfterAgent"})"));
++  EXPECT_EQ(*line.FindString("event"), "Stop");
++  line = FromAgentEvent("droid", Parse(R"({"hook_event_name": "Stop",
++      "permission_mode": "auto-low", "session_id": "d1"})"));
++  EXPECT_EQ(*line.FindString("event"), "Stop");
++  EXPECT_FALSE(line.contains("permission_mode"));
++}
++
+ TEST(MissionHookTest, CodexTurns) {
+   base::DictValue line = FromCodexEvent(
+       R"({"type": "agent-turn-complete", "thread-id": "t9", "cwd": "/x/site"})");
+diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
+index eeab287d7ac..3a6d7a36524 100644
+--- a/chrome/browser/meridian/workbench/agents.cc
++++ b/chrome/browser/meridian/workbench/agents.cc
+@@ -553,9 +553,11 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+     spec.argv.push_back("--model");
+     spec.argv.push_back(bridge.model);
+   }
+-  if (kind == "droid" && (!bridge.model.empty() || !bridge.effort.empty()) &&
++  if (kind == "droid" &&
++      (!bridge.model.empty() || !bridge.effort.empty() || bridge.agent_hooks) &&
+       ai::CliHasOption(spec.argv[0], "--settings", search_path)) {
+-    base::DictValue settings;
++    base::DictValue settings =
++        bridge.agent_hooks ? bridge.agent_hooks->Clone() : base::DictValue();
+     if (IsAgentModelName(bridge.model)) {
+       settings.Set("model", bridge.model);
+     }
+@@ -748,8 +750,10 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+         servers.Set("figma",
+                     base::DictValue().Set("httpUrl", bridge.figma_url));
+       }
+-      std::optional<base::FilePath> file = private_file(
+-          kind, base::DictValue().Set("mcpServers", std::move(servers)));
++      base::DictValue settings =
++          bridge.agent_hooks ? bridge.agent_hooks->Clone() : base::DictValue();
++      settings.Set("mcpServers", std::move(servers));
++      std::optional<base::FilePath> file = private_file(kind, settings);
+       if (file) {
+         spec.env[kind == "gemini" ? "GEMINI_CLI_SYSTEM_DEFAULTS_PATH"
+                                   : "QWEN_CODE_SYSTEM_DEFAULTS_PATH"] =
+diff --git a/chrome/browser/meridian/workbench/agents.h b/chrome/browser/meridian/workbench/agents.h
+index f053961138f..7faee385200 100644
+--- a/chrome/browser/meridian/workbench/agents.h
++++ b/chrome/browser/meridian/workbench/agents.h
+@@ -47,6 +47,9 @@ struct McpBridge {
+   // `notify` override, when the session reports to it.
+   std::optional<base::DictValue> claude_settings;
+   std::string codex_notify;
++  // The same for Gemini, Qwen Code and Droid: a part of the settings file
++  // they are given for the session.
++  std::optional<base::DictValue> agent_hooks;
+   // Vault secrets in the session's environment (names only): the agent is
+   // told, so it reads them instead of hunting for the blanked .env values.
+   std::vector<std::string> secret_names;
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index f7652e54db2..14f4233e7e3 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -4735,6 +4735,9 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+     if (kind == "codex" && !registration.token.empty()) {
+       bridge.codex_notify = mission->CodexNotifyArg();
+     }
++    if (!registration.token.empty()) {
++      bridge.agent_hooks = mission->AgentHookSettings(kind);
++    }
+   }
+   // The space's AI account: the agent's own config-folder variable (a shell
+   // gets every agent's, for what's started in it).

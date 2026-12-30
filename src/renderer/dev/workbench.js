@@ -3342,6 +3342,16 @@ function noteClaudeSessions(usage) {
     const u = usage?.[t.id];
     const id = u?.session_id;
     if ((claude || t.kind === 'codex') && typeof id === 'string' && id && id !== t.sessionId) { t.sessionId = id; changed = true; if (claude) fresh.push(t); }
+    // Gemini, Qwen Code and Droid name it with each turn: surer than looking for its record.
+    if (SESSION_ASKED.includes(t.kind) && typeof id === 'string' && id) {
+      t.saidSession = true;
+      if (id !== t.sessionId) {
+        if (t.sessionId && typeof stSessionChanged === 'function') stSessionChanged(t);
+        t.sessionId = id;
+        syncTermMeta(t);
+        changed = true;
+      }
+    }
     // The permission mode it's in (bypass, auto, accept edits…), to resume it in the same one.
     const mode = u?.permission_mode;
     if (claude && typeof mode === 'string' && mode && mode !== t.permissionMode) { t.permissionMode = mode; changed = true; }
@@ -3627,7 +3637,7 @@ async function watchAgentSessions() {
     t.sessionAsking = true;
     try {
       const id = await wb.studioAgentSession(t.id);
-      if (typeof id === 'string' && /^[\w-]{1,80}$/.test(id) && id !== t.sessionId && !t.closed) {
+      if (typeof id === 'string' && /^[\w-]{1,80}$/.test(id) && id !== t.sessionId && !t.saidSession && !t.closed) {
         if (t.sessionId && typeof stSessionChanged === 'function') stSessionChanged(t);
         t.sessionId = id;
         syncTermMeta(t);

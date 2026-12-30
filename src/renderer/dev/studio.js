@@ -80,12 +80,15 @@ function stStatus(t) {
   const s = stStatusNow(t);
   return s === 'idle' && ST.tasks.get(t.id)?.marked ? 'done' : s;
 }
+// Claude Code always; Gemini, Qwen Code and Droid once an event of theirs has come (mission_control.cc:
+// their hooks may be off in the person's settings).
+const stReports = (t) => !!StudioAgents.AGENTS[t.kind]?.hooks || (typeof SessionStatus !== 'undefined' && !!SessionStatus?.get?.(t.id)?.state);
 function stStatusNow(t) {
   // A question on screen is the task waiting for the person, whatever else says otherwise: the row's
   // dot and the card always agree.
   if (!t.exited && ST.mission[t.id]?.asks?.length) return 'needs';
-  // An agent without Claude Code's hooks: what its screen shows (a turn running, a question).
-  if (!StudioAgents.AGENTS[t.kind]?.hooks) return stScreenStatus(t);
+  // An agent whose hooks haven't reported: what its screen shows (a turn running, a question).
+  if (!stReports(t)) return stScreenStatus(t);
   // Stopped with ■: Claude Code fires no Stop hook on an interrupt, so the hooks would say «working»
   // forever. Idle until a new hook event (stInterrupted).
   if (stInterrupted(t)) return 'idle';
