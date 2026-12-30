@@ -64,11 +64,53 @@ print('ready', flush=True)
 sys.stdin.readline()
 `;
 
+// Windows: the same stand-in in node (node:sqlite for OpenCode), behind npm's kind.cmd wrapper. Paths
+// inside JSON are written escaped, as the CLIs write them there.
+const FAKE_AGENT_JS = (home) => String.raw`const fs = require('fs'); const path = require('path'); const crypto = require('crypto');
+const kind = path.basename(process.argv[1], '.js');
+if (process.argv.includes('--help') || process.argv.includes('--version')) { console.log('1.0.0'); process.exit(0); }
+const HOME = ${JSON.stringify(home)}, FIX = ${JSON.stringify(FIXTURES)}, T0 = 1795600000;
+const cwd = process.cwd();
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+while (fs.existsSync(path.join(cwd, 'wait-' + kind)) && !fs.existsSync(path.join(cwd, 'go'))) pause(200);
+const delta = Date.now() / 1000 + 1 - T0;
+const esc = JSON.stringify(cwd).slice(1, -1);
+function text(name, sql) {
+  let s = fs.readFileSync(path.join(FIX, name), 'utf8');
+  s = s.replace(/20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, (m) => new Date(Date.parse(m) + delta * 1000).toISOString());
+  s = s.replace(/\b1795\d{9}\b/g, (m) => String(Number(m) + Math.floor(delta * 1000)));
+  s = s.replace(/\b1795\d{6}\b/g, (m) => String(Number(m) + Math.floor(delta)));
+  if (sql) s = s.split("'/work/shop'").join("'" + cwd + "'");
+  return s.split('/work/shop').join(esc);
+}
+function put(rel, s) { const p = path.join(HOME, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); }
+const sid = crypto.randomUUID();
+const d = new Date(), two = (n) => String(n).padStart(2, '0');
+if (kind === 'codex') put('.codex/sessions/' + d.getFullYear() + '/' + two(d.getMonth() + 1) + '/' + two(d.getDate()) + '/rollout-' + d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + 'T' + two(d.getHours()) + '-' + two(d.getMinutes()) + '-' + two(d.getSeconds()) + '-' + sid + '.jsonl', text('codex-rollout.jsonl'));
+else if (kind === 'qwen') put('.qwen/projects/' + cwd.replace(/[^A-Za-z0-9]/g, '-') + '/chats/' + sid + '.jsonl', text('qwen-chat.jsonl'));
+else if (kind === 'gemini') { put('.gemini/projects.json', JSON.stringify({ projects: { [cwd]: 'shop' } })); put('.gemini/tmp/shop/chats/session-' + sid.slice(0, 8) + '.jsonl', text('gemini-session.jsonl')); }
+else if (kind === 'copilot') put('.copilot/session-state/' + sid + '/events.jsonl', text('copilot-events.jsonl'));
+else if (kind === 'opencode') {
+  put('.cache/opencode/models.json', JSON.stringify({ mock: { models: { 'mock-model': { limit: { context: 128000 }, cost: { input: 3, output: 15, cache_read: 0.3, cache_write: 3.75 } } } } }));
+  fs.mkdirSync(path.join(HOME, '.local/share/opencode'), { recursive: true });
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(path.join(HOME, '.local/share/opencode/opencode.db'));
+  db.exec(text('opencode.sql', true));
+  db.close();
+}
+console.log('ready');
+process.stdin.once('data', () => process.exit(0));`;
+const putStandIn = (bin, k, home) => {
+  if (process.platform !== 'win32') return fs.writeFileSync(path.join(bin, k), FAKE_AGENT(home), { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, k + '.js'), FAKE_AGENT_JS(home));
+  fs.writeFileSync(path.join(bin, k + '.cmd'), `@"${process.execPath}" --no-warnings "%~dp0${k}.js" %*\r\n`);
+};
+
 async function setup() {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-ai-')));
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-agent-home-')));
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
-  for (const name of ['codex', 'opencode', 'qwen', 'gemini', 'copilot', 'amp']) fs.writeFileSync(path.join(bin, name), FAKE_AGENT(home), { mode: 0o755 });
+  for (const name of ['codex', 'opencode', 'qwen', 'gemini', 'copilot', 'amp']) putStandIn(bin, name, home);
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, `--meridian-agent-home=${home}`, '--meridian-no-notify'] });
   await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
   await b.eval('app.$.tabstrip.runCommand(16, 0)');
@@ -109,7 +151,7 @@ async function panelFor(wb, label, extra) {
 }
 const has = (text, list) => { for (const s of list) assert.ok(text.includes(s), `the panel says “${s}”:\n${text}`); };
 
-test('Codex, OpenCode, Qwen Code, Gemini and Copilot sessions show in Context Insights, each its own; Amp says it isn’t available', { skip: process.platform === 'win32' && 'the stand-in agents are Python scripts, and agent CLIs are macOS only for now' }, async () => {
+test('Codex, OpenCode, Qwen Code, Gemini and Copilot sessions show in Context Insights, each its own; Amp says it isn’t available', async () => {
   const { wb, done } = await setup();
   try {
     // Codex: its rollout file. A click on the topbar's usage chip opens the panel on the active tab.
@@ -161,7 +203,7 @@ test('Codex, OpenCode, Qwen Code, Gemini and Copilot sessions show in Context In
   } finally { await done(); }
 });
 
-test('an agent whose session hasn’t begun says so, then shows it once it has', { skip: process.platform === 'win32' && 'the stand-in agents are Python scripts, and agent CLIs are macOS only for now' }, async () => {
+test('an agent whose session hasn’t begun says so, then shows it once it has', async () => {
   const { wb, project, done } = await setup();
   try {
     fs.writeFileSync(path.join(project, 'wait-codex'), '');
