@@ -106,7 +106,9 @@ test('Allowed for this task: still allowed when the chat is back after a restart
     assert.equal(rule.destination, 'session', 'nothing is saved in the project');
     const sid = await wb.waitFor(`stCurrent()?.sessionId`, 10000);
     await sleep(2500);
-    await b.close();
+    // Quit as a person does: a killed browser (Windows ends it at once) may not have written its
+    // preferences yet, and what was allowed is kept there.
+    await b.quit();
     b = await go();
     await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000);
     if (!await b.page('chrome://workbench').catch(() => null)) await b.eval('app.$.tabstrip.runCommand(16, 0)');
