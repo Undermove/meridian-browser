@@ -1,0 +1,144 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Wed, 30 Dec 2026 13:19:27 +0400
+Subject: [PATCH] Meridian: a folder opens on a click, not on the press; an
+ arrow opens it; a double click only renames it
+
+Dragging a folder no longer opens or closes it: it toggles on the click,
+which a drag never makes. The first click of a double click is undone, so a
+double click only opens the name field. An arrow on the right of the row,
+shown on hover, opens and closes the folder too (issue #465).
+---
+ .../webui_browser/meridian/item.html.ts       |  5 ++++
+ .../resources/webui_browser/meridian/item.ts  | 13 ++++++++++
+ .../resources/webui_browser/meridian/rows.css | 21 ++++++++++++++++
+ .../webui_browser/meridian/sidebar.ts         | 25 ++++++++++++++++++-
+ 4 files changed, 63 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/item.html.ts b/chrome/browser/resources/webui_browser/meridian/item.html.ts
+index 9a3584613b350..82753deec0f62 100644
+--- a/chrome/browser/resources/webui_browser/meridian/item.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/item.html.ts
+@@ -17,6 +17,7 @@ ${this.item?.isFolder ? html`
+         data-item="${this.item.id}" data-parent="${this.parentId}"
+         @pointerenter="${this.onRowPointerenter_}"
+       @mousedown="${this.onRowMousedown_}"
++        @click="${this.onFolderClick_}"
+         @dblclick="${this.onRowDblclick_}"
+         @contextmenu="${this.onRowContextmenu_}">
+       <span class="folder-ic">
+@@ -34,6 +35,10 @@ ${this.item?.isFolder ? html`
+       ${this.item.liveUrl ? html`
+         <span class="live" title="${ko(`Live: ${this.item.liveUrl}`, `실시간 업데이트 주소 ${this.item.liveUrl}`)}">
+           ${icon('bolt', 12)}</span>` : ''}
++      <button class="row-btn fold"
++          title="${this.item.open ? ko('Close the folder', '폴더 닫기') : ko('Open the folder', '폴더 열기')}"
++          @click="${this.onFoldClick_}">
++        ${icon('chevronRight', 14)}</button>
+     </div>
+     <div class="children">
+       ${repeat(this.item.children, c => c.id, c => html`
+diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
+index d7b0b6104f691..fa26985b2b8f4 100644
+--- a/chrome/browser/resources/webui_browser/meridian/item.ts
++++ b/chrome/browser/resources/webui_browser/meridian/item.ts
+@@ -145,6 +145,19 @@ export class MeridianItemElement extends CrLitElement {
+     this.host?.onItemMouseDown(e, this.item!);
+   }
+ 
++  // A folder opens and closes on a click, not on the press: a press that
++  // turns into a drag leaves it as it was.
++  protected onFolderClick_(e: MouseEvent) {
++    this.host?.onFolderClick(e, this.item!);
++  }
++
++  // The arrow on the right opens and closes the folder, whatever the row
++  // does.
++  protected onFoldClick_(e: MouseEvent) {
++    e.stopPropagation();
++    this.host?.toggleFolder(this.item!);
++  }
++
+   // A Workbench whose sessions need you opens on the first of them.
+   protected onRowClick_(e: MouseEvent) {
+     const first = this.wbBadge_?.first || '';
+diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
+index 6ded153686cfc..9c51fdc9cfd52 100644
+--- a/chrome/browser/resources/webui_browser/meridian/rows.css
++++ b/chrome/browser/resources/webui_browser/meridian/rows.css
+@@ -219,6 +219,27 @@ button {
+   display: none;
+ }
+ 
++/* The arrow on the right of a folder opens and closes it. It shows on
++   hover, like a tab's close button, and points down while the folder is
++   open. */
++.row.folder .fold {
++  margin-inline-start: auto;
++  opacity: 0;
++}
++
++.row.folder:hover .fold,
++.row.folder .fold:focus-visible {
++  opacity: 1;
++}
++
++.row.folder .fold svg {
++  transition: transform 120ms ease;
++}
++
++.folder-wrap:not(.collapsed) > .row.folder .fold svg {
++  transform: rotate(90deg);
++}
++
+ .fav {
+   height: var(--meridian-fav-h, 52px);
+   border-radius: var(--meridian-row-radius, 10px);
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 79daa04b4cded..a8e4834b065c2 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -1508,7 +1508,6 @@ export class MeridianSidebarElement extends CrLitElement implements
+       return;
+     }
+     if (item.isFolder) {
+-      this.handler_.setFolderOpen(item.id, !item.open);
+       return;
+     }
+     this.notePickedInView_(e, {item: item.id});
+@@ -1970,8 +1969,32 @@ export class MeridianSidebarElement extends CrLitElement implements
+     }
+   }
+ 
++  // A folder opens and closes on a click. Only the first click of a double
++  // click counts, and the double click puts it back: a double click only
++  // renames.
++  onFolderClick(e: MouseEvent, item: Item) {
++    if (e.button !== 0 || e.detail > 1 || this.isButton_(e) ||
++        this.renaming_ === item.id) {
++      return;
++    }
++    this.folderClicked_ = {id: item.id, open: item.open, at: performance.now()};
++    this.handler_.setFolderOpen(item.id, !item.open);
++  }
++
++  toggleFolder(item: Item) {
++    this.handler_.setFolderOpen(item.id, !item.open);
++  }
++
++  private folderClicked_: {id: string, open: boolean, at: number}|null = null;
++
+   onItemDblclick(e: MouseEvent, item: Item) {
+     if (!this.isButton_(e)) {
++      const last = this.folderClicked_;
++      if (item.isFolder && last && last.id === item.id &&
++          performance.now() - last.at < 1000) {
++        this.handler_.setFolderOpen(item.id, last.open);
++      }
++      this.folderClicked_ = null;
+       this.renaming_ = item.id;
+       this.renameByDblclick_ = {id: item.id, at: performance.now()};
+     }
+-- 
+2.52.0.windows.1
+
