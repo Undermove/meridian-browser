@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 30 Dec 2026 09:03:48 +0400
+Subject: [PATCH] Meridian: no crash on the Move and Size window commands
+ (Windows)
+
+They looked for Chrome's BrowserView, which Meridian's window doesn't have. The
+window's own handle is all they need.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/ui/browser_commands.cc | 7 +++----
+ 1 file changed, 3 insertions(+), 4 deletions(-)
+
+diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
+index 230794c98a7..c7c4062b173 100644
+--- a/chrome/browser/ui/browser_commands.cc
++++ b/chrome/browser/ui/browser_commands.cc
+@@ -1401,9 +1401,9 @@ void CloseWindow(BrowserWindowInterface* browser) {
+ }
+ 
+ #if BUILDFLAG(IS_WIN)
++// Meridian: by the window itself: Meridian's has no BrowserView.
+ void OpenMoveWindow(BrowserWindowInterface* browser) {
+-  HWND hwnd = BrowserView::GetBrowserViewForBrowser(browser)
+-                  ->GetWidget()
++  HWND hwnd = browser->GetWindow()
+                   ->GetNativeWindow()
+                   ->GetHost()
+                   ->GetAcceleratedWidget();
+@@ -1411,8 +1411,7 @@ void OpenMoveWindow(BrowserWindowInterface* browser) {
+ }
+ 
+ void OpenSizeWindow(BrowserWindowInterface* browser) {
+-  HWND hwnd = BrowserView::GetBrowserViewForBrowser(browser)
+-                  ->GetWidget()
++  HWND hwnd = browser->GetWindow()
+                   ->GetNativeWindow()
+                   ->GetHost()
+                   ->GetAcceleratedWidget();
