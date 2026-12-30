@@ -168,7 +168,7 @@ function resumeBanner(t, host) {
   bar.dataset.term = t.id;
   const shown = esc(resumeShow(last));
   bar.innerHTML = `<p>${resumed ? `<b>${esc(resumed)} came back</b> after the restart: it told Meridian how to resume it. ` : ''}<b>${shown}</b> ${resumed ? 'didn’t say' : 'didn’t tell Meridian how to come back after the restart'}, so it isn’t running.</p>
-    <button class="btn small accent" data-a="rerun">${WB_KO ? `${shown} 다시 실행` : `Run ${shown} again`}</button><button class="btn small" data-a="noback">${wbLabel("Don’t bring programs back here")}</button>`;
+    <button class="btn small accent" data-a="rerun">${WB_KO ? `${shown} 다시 실행` : wbZh(`Run ${shown} again`)}</button><button class="btn small" data-a="noback">${wbLabel("Don’t bring programs back here")}</button>`;
   bar.onclick = (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (!a) return;

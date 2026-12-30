@@ -36,7 +36,7 @@ function jumpOpen() {
   const box = document.createElement('div');
   box.id = 'jump';
   box.setAttribute('role', 'dialog');
-  box.setAttribute('aria-label', WB_KO ? '채팅으로 이동' : 'Jump to chat');
+  box.setAttribute('aria-label', WB_KO ? '채팅으로 이동' : wbZh('Jump to chat'));
   const input = document.createElement('input');
   input.id = 'jump-q';
   input.placeholder = wbLabel('Find a chat or start one…');
@@ -175,8 +175,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const b = document.createElement('button');
     b.id = 'jump-btn';
     b.className = 'chip jump-chip';
-    b.title = WB_KO ? `채팅으로 이동 (${jumpKeyText('J')})` : `Jump to chat (${jumpKeyText('J')})`;
-    b.append(h('span', 'jump-label', WB_KO ? '채팅으로 이동' : 'Jump to chat'), h('kbd', '', jumpKeyText('J')));
+    b.title = WB_KO ? `채팅으로 이동 (${jumpKeyText('J')})` : wbZh(`Jump to chat (${jumpKeyText('J')})`);
+    b.append(h('span', 'jump-label', WB_KO ? '채팅으로 이동' : wbZh('Jump to chat')), h('kbd', '', jumpKeyText('J')));
     b.addEventListener('click', jumpOpen);
     head.querySelector('#chats-new')?.before(b);
   }

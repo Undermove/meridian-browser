@@ -17,7 +17,7 @@ if (typeof ICON_PATHS === 'object' && !ICON_PATHS.camera) {
 
 const ST = {
   on: false,
-  lang: WB_KO ? 'ko' : /^ru\b/i.test(document.documentElement.lang || navigator.language || '') ? 'ru' : 'en',
+  lang: WB_KO ? 'ko' : WB_ZH ? 'zh' : /^ru\b/i.test(document.documentElement.lang || navigator.language || '') ? 'ru' : 'en',
   persona: 'designer',
   view: 'studio',        // 'studio' | 'workbench'
   current: '',           // the task (terminal id) shown
@@ -205,8 +205,9 @@ async function studioBoot() {
   ST.on = true;
   ST.info = info;
   if (WB_KO || info.lang === 'ko') ST.lang = 'ko';
+  else if (WB_ZH || info.lang === 'zh') ST.lang = 'zh';
   else if (info.lang === 'ru' || info.lang === 'en') ST.lang = info.lang;
-  document.documentElement.lang = ST.lang;
+  document.documentElement.lang = ST.lang === 'zh' ? 'zh-CN' : ST.lang;
   if (['designer', 'manager', 'developer', 'everyday'].includes(info.persona)) ST.persona = info.persona;
   document.body.classList.add('studio-on');
   stBuild();

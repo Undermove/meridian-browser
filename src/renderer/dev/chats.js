@@ -165,7 +165,7 @@ function chatsRender() {
   if (S.project) list.append(reposAddButton());
   // Ended sessions: at the bottom, folded unless opened (or the one on screen is there).
   ended.hidden = !over.length;
-  summary.textContent = WB_KO ? `종료됨 · ${over.length}` : `Ended · ${over.length}`;
+  summary.textContent = WB_KO ? `종료됨 · ${over.length}` : wbZh(`Ended · ${over.length}`);
   if (over.includes(S.activeTerm)) ended.open = true;
   endedList.replaceChildren(...over.map(chatsRow));
 }
@@ -222,7 +222,7 @@ function chatsRow(t) {
     const key = document.createElement('span');
     key.className = 'chat-key';
     key.textContent = `${wb.platform === 'darwin' ? '⌘' : 'Ctrl+'}${n + 1}`;
-    key.title = WB_KO ? `${key.textContent} 키로 이 채팅으로 이동` : `Press ${key.textContent} to switch to this chat`;
+    key.title = WB_KO ? `${key.textContent} 키로 이 채팅으로 이동` : wbZh(`Press ${key.textContent} to switch to this chat`);
     top.appendChild(key);
   }
   const sub = document.createElement('div');
@@ -240,7 +240,7 @@ function chatsRow(t) {
   words.title = words.textContent;
   // A PR or a result: its words open it.
   const link = kind === 'pr' || kind === 'result' ? SessionStatus.info(t.id).link : null;
-  if (link) { words.classList.add('chat-link'); words.title = WB_KO ? `${link.href || link.path} 열기` : `Open ${link.href || link.path}`; }
+  if (link) { words.classList.add('chat-link'); words.title = WB_KO ? `${link.href || link.path} 열기` : wbZh(`Open ${link.href || link.path}`); }
   sub.appendChild(words);
   // What it changed and isn't committed (chat-changes.js): opens Changes with just those files.
   const files = typeof chatFilesLink === 'function' ? chatFilesLink(t) : null;
