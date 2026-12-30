@@ -171,6 +171,8 @@ test('Changes: another repository an agent worked in, its branch and pull reques
     // Its uncommitted change, with the real text in the diff, and no way to change it.
     const row = `document.querySelector('#scm-view .scm-row[data-path="base.txt"]')`;
     await wb.waitFor(`SCM.branch === 'feature' && !!${row}`, 10000);
+    // (Its pull request comes above the files and moves them down: wait for it before pointing at one.)
+    await wb.waitFor(`document.querySelector('#scm-this-pr .scm-name')?.textContent === 'Agent work'`, 10000);
     assert.equal(await wb.eval(`!!document.getElementById('scm-message') || !!document.querySelector('#scm-view .stage, #scm-view .discard, #scm-view .scm-push')`), false, 'viewing only');
     await mouse(wb, row);
     await wb.waitFor(`S.diffEditor?.getModel()?.modified.getValue() === 'edited by the agent\\n'`);
@@ -180,6 +182,22 @@ test('Changes: another repository an agent worked in, its branch and pull reques
     await mouse(wb, `document.querySelector('.scm-mode[data-mode="branch"]')`);
     await wb.waitFor(`SCM.mode === 'branch' && !!document.querySelector('#scm-view .scm-row[data-path="done.txt"]')`, 10000);
     await wb.waitFor(`document.querySelector('#scm-this-pr .scm-name')?.textContent === 'Agent work'`, 10000);
+
+    // Picked before any branch is known (Changes just opened), while a newer look at git overtakes the pick's
+    // own: the pull request still comes.
+    await wb.eval(`(async () => {
+      await scmPickRepo({ kind: 'project' });
+      SCM.branch = '';
+      const git = scmGit;
+      let slow = 0;
+      const picked = scmPickRepo({ kind: 'agent', path: ${JSON.stringify(other)} });
+      window.scmGit = async (args, ...rest) => { if (args[0] === 'status' && !slow++) await new Promise((r) => setTimeout(r, 1500)); return git(args, ...rest); };
+      scmRefresh();
+      await picked;
+      window.scmGit = git;
+      return true;
+    })()`);
+    await wb.waitFor(`SCM.branch === 'feature' && document.querySelector('#scm-this-pr .scm-name')?.textContent === 'Agent work'`, 10000);
 
     // Refused by the browser too, not just hidden.
     const write = await wb.eval(`window.workbench.git(['add', '-A'], { repo: ${JSON.stringify(other)} }).then(() => 'ran', (e) => e.message)`);
