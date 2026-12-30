@@ -75,10 +75,91 @@ while True:
         if text: message(text)
 `;
 
-test('Studio: Codex’s plan as a document, notes on it, a new version, the start; its helper’s work', { skip: process.platform === 'win32' && 'the stand-in agent is a Python script' }, async () => {
+// Windows: the same stand-in in node, behind npm's codex.cmd wrapper.
+function fakeJs(home) {
+  const fs = require('fs'), path = require('path'), crypto = require('crypto');
+  const args = process.argv.slice(2);
+  if (args.includes('--help') || args.includes('--version')) { console.log('codex-cli 0.180.0'); process.exit(0); }
+  const sid = crypto.randomUUID(), cwd = process.cwd();
+  const p2 = (x) => String(x).padStart(2, '0');
+  const d = new Date();
+  const [Y, M, D] = [String(d.getFullYear()), p2(d.getMonth() + 1), p2(d.getDate())];
+  const rec = path.join(home, '.codex', 'sessions', Y, M, D, `rollout-${Y}-${M}-${D}T${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}-${sid}.jsonl`);
+  fs.mkdirSync(path.dirname(rec), { recursive: true });
+  const utc = () => new Date().toISOString().slice(0, 19);
+  let n = 0;
+  const put = (type, payload) => {
+    n += 1;
+    fs.appendFileSync(rec, JSON.stringify({ timestamp: `${utc()}.${String(n % 1000).padStart(3, '0')}Z`, ordinal: n, type, payload }) + '\n');
+  };
+  const said = (role, text) => put('response_item', { type: 'message', role, content: [{ type: role === 'user' ? 'input_text' : 'output_text', text }] });
+  put('session_meta', { id: sid, cwd, timestamp: `${utc()}.000Z` });
+  process.stdin.setRawMode(true);
+  const out = (s) => process.stdout.write(s);
+  const state = (s) => out('\x1b]7501;state=' + s + ':app=codex\x1b\\');
+  const ROWS = ['Yes, implement this plan', 'Yes, clear context and implement', 'No, stay in Plan mode'];
+  let menu = -1, buf = '', version = 0;
+  const draw = () => {
+    out('\x1b[2J\x1b[H');
+    if (menu < 0) return out('\u203a Ask Codex to do anything\r\n');
+    out('  Implement this plan?\r\n\r\n');
+    ROWS.forEach((r, i) => out((i === menu ? '\u203a ' : '  ') + (i + 1) + '. ' + r + '\r\n'));
+    out('\r\n  enter select \u00b7 esc back\r\n');
+  };
+  const message = (text) => {
+    state('working'); said('user', text);
+    if (text === 'Use a helper') {
+      const kid = crypto.randomUUID(), at = `${utc()}.000Z`;
+      const line = (type, payload, ordinal) => fs.appendFileSync(rec.replace(sid, kid), JSON.stringify({ timestamp: at, ordinal, type, payload }) + '\n');
+      line('session_meta', { id: kid, cwd, parent_thread_id: sid, agent_path: '/root/count_files' }, 1);
+      line('response_item', { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'There are three files.' }] }, 2);
+      line('event_msg', { type: 'task_complete' }, 3);
+      put('response_item', { type: 'function_call', call_id: 'h1', name: 'spawn_agent', arguments: JSON.stringify({ task_name: 'count_files', message: 'Count the files' }) });
+      put('response_item', { type: 'function_call_output', call_id: 'h1', output: JSON.stringify({ task_name: 'count_files' }) });
+      said('assistant', 'The helper counted.');
+      state('idle'); draw(); return;
+    }
+    if (text === 'Implement the plan.') said('assistant', 'Built the cart.');
+    else {
+      version += 1;
+      said('assistant', `Here is what I would do.\n\n<proposed_plan>\n# Cart, version ${version}\n\n- Add a total\n- Test it\n</proposed_plan>`);
+      menu = 0;
+    }
+    state('idle'); draw();
+  };
+  state('idle'); draw();
+  process.stdin.on('data', (chunk) => {
+    const c = chunk.toString();
+    if (menu >= 0) {
+      if (c === '\x1b[A' || c === '\x1bOA') { menu = Math.max(0, menu - 1); draw(); }
+      else if (c === '\x1b[B' || c === '\x1bOB') { menu = Math.min(2, menu + 1); draw(); }
+      else if (['\r', '1', '2', '3'].includes(c)) {
+        const picked = c === '\r' ? menu : Number(c) - 1;
+        menu = -1;
+        if (picked === 0) message('Implement the plan.');
+        else draw();
+      }
+      return;
+    }
+    buf += c.replaceAll('\x1b[200~', '').replaceAll('\x1b[201~', '');
+    if (buf.endsWith('\r')) {
+      const text = buf.trim();
+      buf = '';
+      if (text) message(text);
+    }
+  });
+}
+
+const putStandIn = (bin, home) => {
+  if (process.platform !== 'win32') return fs.writeFileSync(path.join(bin, 'codex'), FAKE.replace("os.environ['HOME']", JSON.stringify(home)), { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'codex.js'), `(${fakeJs})(${JSON.stringify(home)});\n`);
+  fs.writeFileSync(path.join(bin, 'codex.cmd'), `@"${process.execPath}" --no-warnings "%~dp0codex.js" %*\r\n`);
+};
+
+test('Studio: Codex’s plan as a document, notes on it, a new version, the start; its helper’s work', async () => {
   const tmp = (p) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), p)));
   const project = tmp('meridian-cp-'), home = tmp('meridian-e2e-agent-home-'), bin = tmp('meridian-e2e-bin-');
-  fs.writeFileSync(path.join(bin, 'codex'), FAKE.replace("os.environ['HOME']", JSON.stringify(home)), { mode: 0o755 });
+  putStandIn(bin, home);
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, `--meridian-agent-home=${home}`, '--meridian-no-notify'] });
   let wb;
   try {
