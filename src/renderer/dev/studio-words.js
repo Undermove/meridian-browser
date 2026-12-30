@@ -297,7 +297,84 @@
     }
     return local ?? en;
   }
+  // Simplified Chinese, the same way: anything left out falls back to English.
+  const chinese = {
+    studio: 'Studio', workbench: 'Workbench', tasks: '任务', newTask: '新任务',
+    placeholder: '说说要做什么…', send: '发送', stop: '停止', you: '你',
+
+    ago: n => n < 1 ? '刚刚' : n < 60 ? `${n} 分钟前` : n < 1440 ? `${Math.floor(n / 60)} 小时前` : n < 2880 ? '昨天' : `${Math.floor(n / 1440)} 天前`,
+    earlier: '显示更早的内容', allFiles: n => `全部显示（${n}）`,
+    homeFailed: '无法创建任务文件夹', retry: '重试',
+    ownFiles: '使用我的文件…',
+    ownTitle: '使用你的文件', ownHint: '选择存放文件的文件夹。Claude 会使用其中文件的副本，不会改动原件。', ownPick: '选择文件夹',
+    reveal: '在{finder}中显示', more: '更多',
+
+    dock: {
+      tools: '工具', toolsTitle: '设计工具 · 对比度、系统、放大镜、手机 · {SX}', ba: '前 / 后', baTitle: '对比原网站和修改后的样子',
+      inTab: '在标签页中打开', close: '关闭网站', contrast: '对比度', system: '系统', lens: '放大镜', phone: '手机', saveBrand: '保存为品牌',
+      toolFailed: '工具没有响应。请刷新网站后重试。',
+      closeTitle: '关闭 Studio 旁边的网站。可通过输入框上方的“工具”或 {DK} 重新打开。',
+      unfold: '工具 ▸', unfoldTitle: '重新打开网站和工具 · {DK}',
+      needSite: '请先在 Studio 旁边打开一个网站，例如输入“打开维基百科”。',
+      phoneOriginal: '手机上也显示原网站。',
+    },
+    who: {
+      title: '由哪个智能体来做', more: '更多…', own: '使用智能体自己设置的模型', signIn: '需要登录 · 将打开智能体的窗口',
+      newTaskHint: '开始新任务', newTask: n => `新任务 · ${n}`, install: '安装 · 将打开 Workbench',
+      note: 'Claude Code 以外的智能体使用各自设置的模型。开始任务的智能体会一直负责到底。',
+      screenNote: '这是智能体屏幕上显示的回答，不会在这台电脑上留下记录。',
+    },
+    cc: {
+      edit: '编辑', editTitle: '回到这条消息并修改', editQ: '回到这条消息？',
+      editWhat: '此后 Claude 的步骤、回答和文件改动都会被撤销。',
+      editGo: '回到这里并修改', editCancel: '取消', editBusy: '正在回退…',
+      edited: n => `已回到这条消息，撤销了 ${n} 个步骤和文件改动。修改后再发送。`,
+      editFailed: 'Claude Code 没能打开消息列表。请在它完成后重试。',
+      modes: { ask: '先询问', edits: '自动编辑', plan: '先做计划', auto: '自动' },
+      modeHints: { ask: '每次修改前都会询问', edits: '这个任务的文件直接修改，其他操作先征求同意。', plan: '先提出计划，你同意之前不做任何修改', auto: '自己判断什么需要询问' },
+      screenAskTitle: 'Claude 在等你回答', screenAllow: '允许', screenDeny: '拒绝', screenTerm: '查看终端',
+      answerFirst: '请先回答上面 Claude 的问题。你的消息会保留在输入框中。',
+      modeTitle: 'Claude 在这个任务中的工作方式', attachBtn: '添加文件', attached: (n, pic) => `${pic ? '图片' : '文件'} ${n}`,
+      attachNo: '有些文件没能添加：它们是文件夹、空文件或超过 50 MB。', unattach: '移除',
+    },
+
+    busy: 'Claude 还在工作，完成后就会发送。',
+    pageAlongside: '在 Studio 旁边打开 · 随任务一起变化', splitterHint: '拖动可调整宽度，双击恢复默认。',
+
+    handChip: (n, h) => `你亲手改动了 ${n} 处 · ${h}`, aboutChip: (n, h) => `已选择 ${n} 个元素 · ${h}`,
+
+    pickTitle: '在页面上选择一个元素，然后针对它发送消息。', handNext: '会随下一条消息一起发给 Claude。',
+
+    allow: '允许', once: '仅此一次', no: '不允许', allowed: '已允许', denied: '已拒绝',
+    answerInWorkbench: '在 Workbench 中回答', openWorkbench: '打开 Workbench', inTab: '在标签页中打开', trustFailed: '没能回应文件夹访问请求',
+    allowOnce: '允许', allowTask: '在这个任务中始终允许', allowTaskAdds: '选择“在这个任务中始终允许”会添加以下规则：',
+    whyAsk: '为什么要询问？', qAsks: 'Claude 的问题', qOwn: '在 Workbench 中自己回答', qSend: '发送回答', qAnswered: '回答',
+    filesTitle: '这个任务的文件', created: '新建', changed: '已修改', shot: '截图', shots: '截图', shotBefore: '修改前', shotAfter: '修改后',
+    wipeHint: '修改前 ← 拖动 → 修改后', siteShow: '显示网站', siteHide: '隐藏网站',
+    siteRight: h => `已在右侧打开 ${h}`,
+    before: '修改前', after: '修改后', undo: '撤销', undoTitle: '恢复网站原来的样子',
+    place: { app: '应用正在运行', appFile: '应用已就绪', open: '打开', liveBeside: '在右侧运行', phone: '手机框', full: '全宽', figma: 'Claude 正在处理 Figma 文件', figmaOpen: '在 Figma 中打开', besideHint: '正在处理的 Figma 文件、网站或应用会显示在右侧。' },
+    viewer: { shot: 'Claude 拍的截图', notes: 'Claude 的笔记', picture: 'Claude 生成的图片', file: 'Claude 写的文件', notesLine: n => `Claude 的工作笔记 · ${n}`, reveal: '在{finder}中显示', copy: '复制', copied: '已复制', close: '关闭', showPage: '在旁边打开' },
+    live: { starting: '正在启动 Claude…', thinking: '正在思考回答', after: x => `${x}之后正在思考`, secs: n => n < 60 ? `${n} 秒` : `${Math.floor(n / 60)} 分 ${n % 60} 秒`, stuckTitle: 'Claude 还没有回答', stuckText: '消息可能没有送达，或者 Claude Code 正在终端里等待输入。', stuckRetry: '重新发送', stuckTerm: '查看终端' },
+    working: '工作中…', waiting: '需要你回应', done: '完成', idle: '完成', queued: '排队中', showPage: '在旁边打开',
+    outsideFolder: '这个文件在任务文件夹之外', splitter: '对话宽度', tasksSplitter: '任务列表宽度', step: (i, n) => `第 ${i} 步，共 ${n} 步`,
+    openFile: '在文件夹中显示', taskFallback: '无标题', notStarted: 'Claude 没能启动', details: '详细信息',
+
+    point: '选择并说明', pointTitle: '在页面上选择要修改的地方', pointNoSite: '请先在旁边打开一个网站', tasksShow: '任务列表',
+    rename: '重命名', deleteTask: '删除', undoDelete: '撤销', renameHint: '点击可重命名', pastTasks: '以前的对话', pastNone: '还没有以前的对话', pastOpen: '重新打开',
+    dot: { needs: '等你回答', work: 'Claude 正在工作', done: '已完成 · 未查看' }, deleted: n => `已删除“${n}”`,
+    anElement: '元素',
+    unpick: '取消选择', andMore: n => `另外 ${n} 个`, handTitle: '你亲手改动的地方',
+    brand: '品牌', palette: '调色板', fonts: '字体', remove: '移除',
+
+    figmaOpen: '打开 Figma',
+
+    cards: '卡片', chat: '对话', all: '全部', look: '查看',
+
+    trustTitle: '允许 Claude 在这个文件夹中工作吗？', trustDetail: n => `Claude 在查看和修改“${n}”文件夹中的文件之前会先征求你的同意。`,
+  };
   T.ko = withFallback(T.en, korean);
+  T.zh = withFallback(T.en, chinese);
 
   const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
   const base = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || String(p || '');
@@ -356,6 +433,59 @@
     }
   }
 
+  function chineseStep(tool, i, f, site) {
+    const pair = (icon, text) => [icon, '已' + text, '正在' + text];
+    const mcp = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/.exec(tool);
+    if (mcp) {
+      const server = mcp[1].toLowerCase(), name = mcp[2];
+      if (server.includes('figma')) return pair('palette', '查看 Figma 文件');
+      if (!server.includes('meridian')) return pair('puzzle', '使用 ' + server.replace(/^claude_ai_/, '').replace(/[_-]+/g, ' '));
+      const step = {
+        navigate: ['globe', `打开 ${site || '网站'}`], open_tab: ['globe', `打开 ${site || '网站'}`],
+        screenshot: ['camera', '截图'], read_page: ['file', '阅读页面'], get_interactive_elements: ['file', '查看页面元素'],
+        set_boost: ['palette', '修改网站样式'], get_boost: ['palette', '查看网站样式'], click: ['sparkles', '点击页面'],
+        type_text: ['pencil', '输入文字'], scroll: ['sparkles', '滚动页面'], list_tabs: ['layers', '查看打开的标签页'],
+        search_tabs: ['layers', '搜索标签页'], split_view: ['layers', '打开分屏'], translate_page: ['globe', '翻译页面'],
+        wait_for: ['history', '等待页面加载'],
+      }[name];
+      if (Array.isArray(step)) return pair(...step);
+      const action = {
+        activate_tab: '切换标签页', close_tab: '关闭标签页', hover: '悬停', press_key: `按 ${clip(i.key,16)} 键`.trim(),
+        history_nav: '返回上一页', highlight: '突出显示元素', clear_highlights: '取消突出显示', upload_file: '上传文件',
+        handle_dialog: '回应对话框', run_javascript: '运行脚本', search_history: '搜索历史记录',
+        organize_tab: '整理标签页', wait_for_user: '等待你的回应',
+      }[name];
+      return pair('globe', (site ? site + ' · ' : '') + (typeof action === 'string' ? action : '浏览器操作'));
+    }
+    switch (tool) {
+      case 'Read': case 'NotebookRead': return pair('file', `查看 ${f || '文件'}`);
+      case 'Write': return pair('pencil', `创建 ${f || '文件'}`);
+      case 'Edit': case 'MultiEdit': case 'NotebookEdit': return pair('pencil', `修改 ${f || '文件'}`);
+      case 'Artifact': return pair('globe', '发布页面');
+      case 'ArtifactComments': return pair('chat', '查看页面评论');
+      case 'ArtifactData': return pair('layers', '更新页面数据');
+      case 'Skill': return pair('sparkles', `使用 ${clip(i.skill,30) || '技能'}`);
+      case 'ToolSearch': return pair('search', '准备工具');
+      case 'BashOutput': case 'KillShell': case 'KillBash': case 'TaskOutput': case 'TaskStop': return pair('history', '查看进度');
+      case 'TaskCreate': case 'TaskUpdate': case 'TaskList': case 'TaskGet': return pair('layers', '更新任务计划');
+      case 'Glob': case 'Grep': case 'LS': return pair('search', '搜索文件');
+      case 'WebFetch': return pair('globe', `打开 ${site || '页面'}`);
+      case 'WebSearch': return pair('search', `在网上搜索 ${clip(i.query,40)}`.trim());
+      case 'TodoWrite': return pair('layers', '制定计划');
+      case 'Task': case 'Agent': return pair('sparkles', `请求帮手 · ${clip(i.description,40)}`);
+      case 'Bash': case 'PowerShell': case 'SlashCommand': {
+        const d = clip(i.description,56);
+        return d ? ['wand', d, d] : pair('wand', '运行命令');
+      }
+      case 'ExitPlanMode': return pair('layers', '提出计划');
+      case 'AskUserQuestion': {
+        const q = clip(questionsOf(i)[0]?.question,70);
+        return q ? ['chat', `提问 · ${q}`, `正在提问 · ${q}`] : ['chat', '提问', '正在提问'];
+      }
+      default: return ['sparkles', '已完成', '工作中'];
+    }
+  }
+
   // [icon, done text, doing text] for a step, in `lang`.
   function stepWords(tool, input, lang) {
     const ru = lang === 'ru';
@@ -363,6 +493,7 @@
     const f = base(i.file_path || i.notebook_path || i.path);
     const site = host(i.url);
     if (lang === 'ko') return koreanStep(tool, i, f, site);
+    if (lang === 'zh') return chineseStep(tool, i, f, site);
     const say = (icon, r, e, rNow, eNow) => [icon, ru ? r : e, ru ? (rNow || r) : (eNow || e)];
     const mcp = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/.exec(tool);
     if (mcp) {
@@ -473,6 +604,29 @@
     const folder = parts.length > 1 ? parts[parts.length - 2] : '';
     const file = clip(parts[parts.length - 1] || '', 60);
     const mcp = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/.exec(tool || '');
+    if (lang === 'zh') {
+      const request = (what, hint = '') => [`允许${what}吗？`, hint];
+      const location = folder ? ` · 文件夹 ${folder}` : '';
+      if (tool === 'Write') return request(`创建文件 ${file}`.trim(), '只会新建文件。' + location);
+      if (/^(Edit|MultiEdit|NotebookEdit)$/.test(tool)) return request(`修改文件 ${file}`.trim(), '可以撤销。' + location);
+      if (tool === 'Read') return request(`读取文件 ${file}`.trim(), '不会修改文件。' + location);
+      if (mcp && mcp[1].toLowerCase().includes('meridian')) {
+        const name = mcp[2];
+        if (name === 'set_boost') return request('修改网站样式', '增强只在你的浏览器中生效，可以撤销。');
+        if (name === 'navigate' || name === 'open_tab') return request(`打开 ${host(s) || '网站'}`, s);
+        if (name === 'click') return request('点击页面');
+        if (name === 'type_text') return request('在页面中输入文字');
+        return request(`浏览器操作 ${name.replace(/_/g, ' ')}`, host(s));
+      }
+      if (mcp && mcp[1].toLowerCase().includes('figma')) return request('读取 Figma 设计', '只读取，不会修改 Figma 文件。');
+      if (tool === 'Bash' || tool === 'PowerShell') return request('运行命令', clip(s,160));
+      if (tool === 'WebFetch') return request(`打开 ${host(s) || '页面'}`, s);
+      if (tool === 'WebSearch') return request(`搜索“${clip(s,40)}”`);
+      if (tool === 'ExitPlanMode') return ['执行 Claude 提出的计划吗？', ''];
+      if (mcp) return request(`使用 ${mcp[1].replace(/^claude_ai_/, '').replace(/[_-]+/g,' ')}`);
+      if (tool === 'Task' || tool === 'Agent') return request('请求帮手', clip(s,160));
+      return ['允许下一步吗？', clip(s,160)];
+    }
     if (lang === 'ko') {
       const request = (what, hint = '') => [`${what} 권한을 허용할까요?`, hint];
       const location = folder ? ` · 폴더 ${folder}` : '';
@@ -536,11 +690,11 @@
     const ru = lang === 'ru';
     const out = [];
     for (const [p, v] of Object.entries(props || {})) {
-      if (p === 'background-color' || p === 'color') out.push(`${ru ? 'цвет' : lang === 'ko' ? '색상' : 'colour'} ${v}`);
-      else if (p === 'font-size') out.push(`${ru ? 'текст' : lang === 'ko' ? '글자 크기' : 'text'} ${v}`);
-      else if (p === 'border-radius') out.push(`${ru ? 'скругление' : lang === 'ko' ? '모서리 반경' : 'corners'} ${v}`);
-      else if (/^padding-(left|right)$/.test(p)) { const t = `${ru ? 'отступы по бокам' : lang === 'ko' ? '좌우 여백' : 'side spacing'} ${v}`; if (!out.includes(t)) out.push(t); }
-      else if (/^padding-(top|bottom)$/.test(p)) { const t = `${ru ? 'отступы сверху и снизу' : lang === 'ko' ? '상하 여백' : 'top and bottom spacing'} ${v}`; if (!out.includes(t)) out.push(t); }
+      if (p === 'background-color' || p === 'color') out.push(`${ru ? 'цвет' : lang === 'ko' ? '색상' : lang === 'zh' ? '颜色' : 'colour'} ${v}`);
+      else if (p === 'font-size') out.push(`${ru ? 'текст' : lang === 'ko' ? '글자 크기' : lang === 'zh' ? '字号' : 'text'} ${v}`);
+      else if (p === 'border-radius') out.push(`${ru ? 'скругление' : lang === 'ko' ? '모서리 반경' : lang === 'zh' ? '圆角' : 'corners'} ${v}`);
+      else if (/^padding-(left|right)$/.test(p)) { const t = `${ru ? 'отступы по бокам' : lang === 'ko' ? '좌우 여백' : lang === 'zh' ? '左右间距' : 'side spacing'} ${v}`; if (!out.includes(t)) out.push(t); }
+      else if (/^padding-(top|bottom)$/.test(p)) { const t = `${ru ? 'отступы сверху и снизу' : lang === 'ko' ? '상하 여백' : lang === 'zh' ? '上下间距' : 'top and bottom spacing'} ${v}`; if (!out.includes(t)) out.push(t); }
       else out.push(`${p} ${v}`);
     }
     return out;
@@ -556,6 +710,20 @@
     const mcp = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/.exec(tool || '');
     const reason = clip(String(why || '').replace(/[.!…]+$/, ''), 140);
     const end = /[.!?…]$/.test(reason) ? '' : '.';
+    if (lang === 'zh') {
+      const card = (kind, icon, title, safe, whyAsk) => ({ kind, icon, title, safe, whyAsk, why: reason ? `原因：${reason}${end === '.' ? '。' : end}` : '' });
+      const target = file ? `文件“${file}”` : '一个文件';
+      if (tool === 'Write') return card('create', 'file', `Claude 想创建${target}`, '只会改动这个任务的文件夹，不涉及其他地方。', 'Studio 在每个新文件之前都会询问，这样电脑上不会出现你不知道的东西。');
+      if (/^(Edit|MultiEdit|NotebookEdit)$/.test(tool)) return card('edit', 'pencil', `Claude 想修改${target}`, '只改动任务文件夹中的副本，你的原件保持不变，一切都可以撤销。', '文件的改动你一定想提前看到。');
+      if (tool === 'Bash' || tool === 'PowerShell') return card('run', 'terminal', 'Claude 想在你的电脑上运行一条命令', '命令本身在“详细信息”中。如果看着陌生，请选“不允许”：Claude 会换个办法。', '命令可以改动电脑上的任何东西，所以 Studio 会把每条新命令给你看。');
+      const meridian = mcp && mcp[1].toLowerCase().includes('meridian');
+      if (tool === 'WebFetch' || (meridian && /^(navigate|open_tab)$/.test(mcp[2]))) return card('web', 'globe', `Claude 想打开 ${host(s) || '一个网站'}`, '只是查看页面：不会提交或购买任何东西。', '网站会知道自己被打开了，所以 Studio 会询问新的地址。');
+      if (meridian && mcp[2] === 'set_boost') return card('style', 'palette', 'Claude 想修改网站的样式', '只改变它在你浏览器中的样子，一个按钮就能恢复。', '网站看起来和别人看到的不一样时，你应该知道。');
+      if (meridian) return card('browser', 'globe', 'Claude 想在打开的页面上操作', '只在这个页面上点击或输入。', '点击可能会发送信息，所以要先确认。');
+      if (mcp && mcp[1].toLowerCase().includes('figma')) return card('figma', 'palette', 'Claude 想查看 Figma 文件', '只读取，不会修改 Figma 文件。', '读取设计之前先征求同意。');
+      if (tool === 'Read') return card('read', 'eye', `Claude 想读取${target}`, '只读取，不会修改文件。', '这个文件在任务文件夹之外，所以要先确认。');
+      return card('other', 'sparkles', askWords(tool, summary, lang)[0], '', '修改之前先确认。');
+    }
     if (lang === 'ko') {
       const card = (kind, icon, title, safe, whyAsk) => ({ kind, icon, title, safe, whyAsk, why: reason ? `요청 이유 · ${reason}${end}` : '' });
       const target = file ? `‘${file}’ 파일` : '파일';
@@ -637,8 +805,8 @@
     { id: 'github', re: /github|гитхаб/i, name: 'GitHub', url: 'https://github.com/' },
     { id: 'mdn', re: /\bmdn\b/i, name: 'MDN', url: 'https://developer.mozilla.org/' },
   ];
-  const siteName = (s, lang) => (typeof s.name === 'string' ? s.name : s.name[(lang === 'en' || lang === 'ko') ? 'en' : 'ru']);
-  const siteUrl = (s, lang) => (typeof s.url === 'string' ? s.url : s.url[(lang === 'en' || lang === 'ko') ? 'en' : 'ru']);
+  const siteName = (s, lang) => (typeof s.name === 'string' ? s.name : s.name[(lang === 'en' || lang === 'ko' || lang === 'zh') ? 'en' : 'ru']);
+  const siteUrl = (s, lang) => (typeof s.url === 'string' ? s.url : s.url[(lang === 'en' || lang === 'ko' || lang === 'zh') ? 'en' : 'ru']);
   const DOMAIN = /\b((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s«»"]*)?)/gi;
   // The sites named in a message, in the order they come: {id?, name, url}.
   function sitesIn(text, lang) {
@@ -731,7 +899,7 @@
   // Keys and the file manager as this computer calls them: tokens in the words above ({SX}, {OPT},
   // {finder}) become ⇧⌘X / ⌥ / Finder on a Mac, Ctrl+Shift+X / Alt / «папке» elsewhere. Once, at start.
   const keysFor = (isMac, lang) => (isMac ? { '{SX}': '⇧⌘X', '{OPT}': '⌥', '{DK}': '⌥⌘K', '{finder}': 'Finder' }
-    : { '{SX}': 'Ctrl+Shift+X', '{OPT}': 'Alt', '{DK}': 'Ctrl+Alt+K', '{finder}': lang === 'ko' ? '폴더' : lang === 'en' ? 'folder' : 'папке' });
+    : { '{SX}': 'Ctrl+Shift+X', '{OPT}': 'Alt', '{DK}': 'Ctrl+Alt+K', '{finder}': lang === 'ko' ? '폴더' : lang === 'zh' ? '文件夹' : lang === 'en' ? 'folder' : 'папке' });
   function forPlatform(isMac) {
     for (const lang of Object.keys(T)) {
       const map = keysFor(!!isMac, lang);

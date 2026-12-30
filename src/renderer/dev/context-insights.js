@@ -112,7 +112,7 @@ function renderLimitsChip() {
   chip.classList.toggle('on', PRO.activePanel === 'insights');
   if (!l) {
     chip.innerHTML = `${icon('clock', 13)}<span>${wbLabel('Usage')}</span>`;
-    chip.title = WB_KO ? '사용량 한도와 컨텍스트 분석 (한도는 Claude Code가 처음 답변한 뒤 표시됩니다)' : 'Usage limits and Context Insights (the limits show after a Claude Code session’s first answer)';
+    chip.title = WB_KO ? '사용량 한도와 컨텍스트 분석 (한도는 Claude Code가 처음 답변한 뒤 표시됩니다)' : wbZh('Usage limits and Context Insights (the limits show after a Claude Code session’s first answer)');
     return;
   }
   const bits = [];
