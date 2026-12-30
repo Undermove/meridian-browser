@@ -2679,7 +2679,7 @@ function stRenderMode(t) {
   // (Auto is in the list only when Claude Code is in it: the button never names what isn't there.)
   if (mode === 'auto') ST.autoSeen = true;
   const menu = ST.modeMenu ? `<div class="st-tmenu st-mode-menu" role="menu">${['ask', 'edits', 'plan', ...(ST.autoSeen ? ['auto'] : [])].map((x) => `<button role="menuitemradio" aria-checked="${x === mode}" data-mode="${x}">${x === mode ? icon('check', 13) : '<i class="st-mode-sp"></i>'}<span><b>${esc(w.cc.modes[x])}</b><small>${esc(w.cc.modeHints[x])}</small></span></button>`).join('')}</div>` : '';
-  const html = `<button type="button" class="st-mode-btn${mode !== 'ask' ? ' on' : ''}" data-mode-open title="${esc(w.cc.modeTitle)}" aria-haspopup="menu" aria-expanded="${!!ST.modeMenu}">${esc(w.cc.modes[mode] || w.cc.modes.ask)}${icon('chevronDown', 11)}</button>${menu}`;
+  const html = `<button type="button" class="st-mode-btn${mode !== 'ask' ? ' on' : ''}" data-mode-open title="${esc(w.cc.modeTitle)}" aria-haspopup="menu" aria-expanded="${!!ST.modeMenu}"><span class="st-mode-n">${esc(w.cc.modes[mode] || w.cc.modes.ask)}</span>${icon('chevronDown', 11)}</button>${menu}`;
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 }
 
@@ -2728,7 +2728,7 @@ function stRenderWho(t) {
     }
     menu = `<div class="st-tmenu st-mode-menu st-who-menu" role="menu" aria-label="${esc(w.who.title)}">${rows.join('')}</div>`;
   }
-  const html = `<button type="button" class="st-mode-btn st-who-btn" data-who-open title="${esc(w.who.title)}" aria-haspopup="menu" aria-expanded="${!!ST.whoMenu}">${stMarkHtml(kind)}${esc(name)}${icon('chevronDown', 11)}</button>${menu}`;
+  const html = `<button type="button" class="st-mode-btn st-who-btn" data-who-open title="${esc(w.who.title)}" aria-label="${esc(`${w.who.title}: ${name}`)}" aria-haspopup="menu" aria-expanded="${!!ST.whoMenu}">${stMarkHtml(kind)}<span class="st-mode-n">${esc(name)}</span>${icon('chevronDown', 11)}</button>${menu}`;
   // (A logo names its gradients anew each time it is made: that alone isn't a new menu. Drawn again,
   // an open menu would jump back to its top every tick.)
   const same = html.replace(/\bal\d+\b/g, 'al');

@@ -191,6 +191,7 @@
 .st-th.doc { background: #fff; padding: 6px; display: flex; flex-direction: column; gap: 3px; }
 .st-th.doc i { display: block; height: 3px; border-radius: 2px; background: #ddd; }
 .st-th.doc i:first-child { background: #bbb; }
+@media (prefers-color-scheme: dark) { .st-th.doc { background: var(--surface-3); } .st-th.doc i { background: #4d4d59; } .st-th.doc i:first-child { background: #74747f; } }
 .st-fmeta { display: flex; flex-direction: column; min-width: 0; }
 .st-fn { font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-fm { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -204,7 +205,12 @@
 .st-input:focus-within { border-color: color-mix(in srgb, var(--st-acc) 50%, var(--border)); box-shadow: 0 0 0 3px var(--st-acc-t); }
 @media (prefers-color-scheme: dark) { .st-input { background: var(--surface-2); } }
 .st-input textarea { width: 100%; border: 0; outline: 0; resize: none; background: none; color: var(--text); font: 13.5px/1.45 var(--font); min-height: 22px; max-height: 160px; display: block; }
+.st-input { container: st-input / inline-size; }
 .st-input-row { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+/* A narrow chat: the names give way, the buttons don't. */
+.st-input-row > * { flex: none; } .st-input-row > .grow { flex: 1 1 0; min-width: 0; } #studio .st-input-row > .st-mode { flex: 0 1 auto; min-width: 0; }
+#studio .st-mode-btn { min-width: 0; max-width: 100%; } .st-mode-btn > :not(.st-mode-n) { flex: none; } .st-mode-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container st-input (max-width: 400px) { .st-who-btn .st-mode-n, .st-mode-btn > .st-mode-n + .ic { display: none; } }
 .st-send { width: 30px; height: 30px; border-radius: 50%; background: var(--st-acc); color: #fff; display: inline-flex; align-items: center; justify-content: center; transition: transform 150ms var(--ease-out); }
 
 /* result */
@@ -669,6 +675,8 @@ body.st-resizing, body.st-resizing * { cursor: col-resize !important; user-selec
    model menu open it comes up above the dock, so the menu is never drawn under the dock's pill. */
 #studio .st-composer:has(.st-mode-menu) { z-index: 7; }
 .st-mode-sp { display: inline-block; width: 13px; flex: none; }
+/* (Nothing is chosen yet: no empty room for a mark.) */
+#studio .st-m-menu:not(:has([role="menuitemradio"][aria-checked="true"])) .st-mode-sp { display: none; }
 /* Who works: the agent's mark beside its name; Claude Code's models under it, indented. */
 .st-who-mark { display: inline-flex; width: 14px; height: 14px; flex: none; border-radius: 3px; overflow: hidden; }
 .st-who-mark:empty { display: none; }

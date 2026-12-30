@@ -283,9 +283,11 @@ function stPanelRender(t) {
   if (k && stStatus(t) !== 'work') stDiffLoad(t, k);
   const shells = stTermRender(t);
   if (!STP.tab) return;
+  let shown = null;
   for (const b of ST.el.querySelectorAll('.st-ptabs [data-ptab]')) {
     const on = b.dataset.ptab === STP.tab;
     b.classList.toggle('on', on);
+    if (on && b.getAttribute('aria-selected') !== 'true') shown = b;
     b.setAttribute('aria-selected', String(on));
     // (The plan's tab is there once the chat has a plan.)
     if (b.dataset.ptab === 'plan') b.hidden = !on && !k?.model.planDoc;
@@ -295,6 +297,8 @@ function stPanelRender(t) {
     if (b.dataset.ptab === 'helper') b.hidden = !on;
   }
   $('.st-ptabs [data-pmore]', ST.el).hidden = !stMoreTabs(t).length;
+  // (More tabs than room: they scroll, the shown one stays in sight.)
+  if (shown) requestAnimationFrame(stTabInSight);
   const site = STP.tab === 'site';
   const own = site || shells || STP.tab === 'files';
   $('#st-files').hidden = STP.tab !== 'files';
@@ -328,10 +332,12 @@ function stPanelRender(t) {
 
 function stPanelHtml() {
   const w = stpw();
-  return `<div class="st-ptabs" role="tablist">${STP_TABS.map((x) => `<button type="button" role="tab" data-ptab="${x}">${esc(w.tabs[x])}</button>`).join('')}<button type="button" class="st-link" data-pmore aria-haspopup="menu" title="${esc(stsw().more)}" aria-label="${esc(stsw().more)}">${icon('plus', 14)}</button><div class="grow"></div><button type="button" class="st-link" data-pwide title="${esc(w.wide)} (${IS_MAC ? '⇧⌘M' : 'Ctrl+Shift+M'})" aria-label="${esc(w.wide)}">${icon('expand', 13)}</button><button type="button" class="st-link" data-pclose title="${esc(w.close)}" aria-label="${esc(w.close)}">${icon('x', 14)}</button></div>
+  return `<div class="st-ptabs"><div class="st-ptablist" role="tablist">${STP_TABS.map((x) => `<button type="button" role="tab" data-ptab="${x}">${esc(w.tabs[x])}</button>`).join('')}</div><button type="button" class="st-link" data-pmore aria-haspopup="menu" title="${esc(stsw().more)}" aria-label="${esc(stsw().more)}">${icon('plus', 14)}</button><div class="grow"></div><button type="button" class="st-link" data-pwide title="${esc(w.wide)} (${IS_MAC ? '⇧⌘M' : 'Ctrl+Shift+M'})" aria-label="${esc(w.wide)}">${icon('expand', 13)}</button><button type="button" class="st-link" data-pclose title="${esc(w.close)}" aria-label="${esc(w.close)}">${icon('x', 14)}</button></div>
     ${stTermHtml()}<div class="st-pbody" id="st-pbody"></div>${stfHtml()}`;
 }
+const stTabInSight = () => $('.st-ptablist [data-ptab].on', ST.el)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 function stPanelBuild(el) {
+  new ResizeObserver(stTabInSight).observe($('.st-ptablist', el));
   stfBuild(el);
   stPlanBuild(el);
   stTermBuild(el);

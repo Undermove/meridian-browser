@@ -913,3 +913,6 @@ body .mark.brand[data-kind="codex"], body .mark.brand[data-kind="sandbox-codex"]
 body .mark.brand[data-kind="amp"] { color: #e5484d; }
 body .mark.brand[data-kind="goose"] { color: #5b6cf0; }
 body .mark.brand[data-kind="droid"] { color: #e8a33d; }
+
+/* Off the Mac the system's scrollbars are wide, with arrows: thin ones in the page's colours. */
+:where(.plat-other) * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent; }

@@ -197,8 +197,8 @@ function stmRender(t) {
     const levels = kind === 'claude' || kind === 'codex' ? `<div class="st-m-eff"><b>${esc(w.effort)}</b><div role="radiogroup" aria-label="${esc(w.effort)}">${STM_EFFORTS.map((x) => `<button type="button" role="radio" aria-checked="${x === effort}" data-effort="${x}">${esc(w.levels[x])}</button>`).join('')}</div><small>${esc(w.effortHint)}</small></div>` : '';
     menu = `<div class="st-tmenu st-mode-menu st-m-menu" role="menu" aria-label="${esc(w.title)}">${rows.join('')}${levels}</div>`;
   }
-  const html = can ? `<button type="button" class="st-mode-btn" data-llm-open title="${esc(w.title)}" aria-haspopup="menu" aria-expanded="${!!menu}">${esc(label)}${icon('chevronDown', 11)}</button>${menu}`
-    : `<span class="st-mode-btn st-m-said" title="${esc(w.own)}">${esc(label)}</span>`;
+  const html = can ? `<button type="button" class="st-mode-btn" data-llm-open title="${esc(w.title)}" aria-haspopup="menu" aria-expanded="${!!menu}"><span class="st-mode-n">${esc(label)}</span>${icon('chevronDown', 11)}</button>${menu}`
+    : `<span class="st-mode-btn st-m-said" title="${esc(w.own)}"><span class="st-mode-n">${esc(label)}</span></span>`;
   if (box.dataset.html === html) return;
   const typing = box.querySelector('.st-m-other input')?.value;
   box.innerHTML = html;

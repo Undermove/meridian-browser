@@ -2515,6 +2515,8 @@ function mountTerm(info) {
     let clean = String(title).replace(/^[^\p{L}\p{N}~/.]+/u, '').trim().slice(0, 80);
     // On Windows a program that sets no title has its own path as one (ConPTY): that's no name.
     if (/^([a-z]:\\|\\\\)[^\n]*\.exe$/i.test(clean)) clean = '';
+    // (While it runs a command, cmd.exe says "C:\…\cmd.exe - npm run dev": the command is the name.)
+    clean = clean.replace(/^(?:[a-z]:\\|\\\\)[^\n]*?\.exe\s+-\s+/i, '');
     if (clean === t.auto) return;
     t.auto = clean;
     renderTermTabs();
