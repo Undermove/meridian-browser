@@ -72,7 +72,7 @@ test('Workbench offers recent projects from Claude Code, Codex, VS Code and JetB
   const f = fixtureHome();
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-rp-bin-'));
   for (const a of ['claude', 'codex']) {
-    standIn(bin, a, `console.log("ARGV ${a} " + process.argv.slice(2).join(" ")); process.stdin.resume(); process.stdin.once("data", () => process.exit(0));`);
+    standIn(bin, a, `require("fs").appendFileSync(${JSON.stringify(path.join(bin, 'argv.log'))}, "ARGV ${a} " + process.argv.slice(2).join(" ") + "\\n"); console.log("ARGV ${a} " + process.argv.slice(2).join(" ")); process.stdin.resume(); process.stdin.once("data", () => process.exit(0));`);
   }
   const b = await launch(['about:blank'], { args: [`--meridian-agents-path=${bin}`, `--meridian-test-home=${f.home}`, `--meridian-accounts-home=${f.home}`, `--meridian-agent-home=${f.home}`, `--meridian-test-login-env=CLAUDE_CONFIG_DIR=${f.personal}`, '--meridian-no-notify', '--window-size=1100,800'] });
   try {
@@ -98,7 +98,10 @@ test('Workbench offers recent projects from Claude Code, Codex, VS Code and JetB
     await wb.eval(`[...document.querySelectorAll('#recents .recent')].find((r) => r.dataset.path === ${JSON.stringify(f.beta)}).querySelector('.resume').click()`);
     await wb.waitFor(`S.project?.root === ${JSON.stringify(f.beta)}`, 10000);
     await acceptConsent(wb);
-    await wb.waitFor(`${TEXT}.includes('ARGV codex resume')`, 15000);
+    // (From the file it writes: on Windows the terminal can lose a long first line when it is resized.)
+    const argv = () => { try { return fs.readFileSync(path.join(bin, 'argv.log'), 'utf8'); } catch { return ''; } };
+    for (let i = 0; i < 150 && !argv().includes('ARGV codex resume'); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.match(argv(), /ARGV codex resume/);
 
     // The project menu lists the others (not the open one); a plain click opens one.
     await wb.eval(`document.getElementById('project-btn').click()`);

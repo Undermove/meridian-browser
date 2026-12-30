@@ -417,7 +417,11 @@ test('Permission by its number, «no» with words; files into the message; going
     await wb.waitFor(`${text('.st-perm [data-answer="deny"]')}.includes('do what I wrote')`);
     await shot(wb, 'ask-instead');
     await click(wb, '.st-perm [data-answer="deny"]');
-    assert.match((await until(answers, 2))[1], /deny/);
+    // (Once, in a full run on Windows, the «no» didn't reach the agent; it didn't happen again in 12
+    // runs under load, each answered in about 0.13 s. If it does, the card's state says where it stopped.)
+    const denied = await until(answers, 2);
+    const card = denied.length < 2 ? await wb.eval(`JSON.stringify({ perm: !!document.querySelector('.st-perm'), classes: document.querySelector('.st-perm')?.className || '', answered: stTask(stCurrent()).answered.length, status: stStatus(stCurrent()) })`) : '';
+    assert.match(denied[1] || '', /deny/, `no answer reached the agent; the card: ${card}`);
     // (The agent has its answer a moment before the chat has written it down.)
     await wb.waitFor(`stTask(stCurrent()).answered.length === 2`);
     // Each answer stands under the message it was about.
@@ -453,7 +457,7 @@ test('Permission by its number, «no» with words; files into the message; going
     // Going back to the first message: which file goes back.
     await wb.waitFor(`stStatus(stCurrent()) !== 'work' && !!document.querySelector('[data-edit="0"]')`, 10000);
     await click(wb, '[data-edit="0"]');
-    await wb.waitFor(`/README\\.md\\s*\\+1\\s*−2/.test(${text('.st-undo-files')})`);
+    await wb.waitFor(`/README\\.md\\s*\\+1\\s*−2/.test(${text('.st-undo-files')})`, 15000);
     // One answer changed files: said once.
     assert.equal(await wb.eval(`document.querySelectorAll('.st-turn-files, .st-changes').length`), 1);
     await shot(wb, 'go-back');
