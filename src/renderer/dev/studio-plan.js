@@ -4,9 +4,10 @@
  * a short card; the plan itself opens beside it. A click on any part of it, or selected words, takes
  * a note; the notes go back as one answer and the plan comes again, changed. «Start» lets the agent
  * work, making its edits freely or asking about each. The browser answers through Claude Code's
- * PermissionRequest hook (guard_hook.cc): plan:edits, plan:ask, plan:notes:<text>.
+ * PermissionRequest hook (guard_hook.cc): plan:edits, plan:ask, plan:notes:<text>. Codex (its Plan
+ * mode) writes the plan in its answer and asks in a menu on its screen: answered there.
  */
-/* global ST, STP, STW, S, IS_MAC, wb, $, esc, icon, toast, stTask, stCurrent, stRender, stGrow, stText, stInline, stPanel, stReduced, stShow, StudioTranscript */
+/* global stScreenAsk, stScreenAnswer, stSleep, stType, ST, STP, STW, S, IS_MAC, wb, $, esc, icon, toast, stTask, stCurrent, stRender, stGrow, stText, stInline, stPanel, stReduced, stShow, StudioTranscript */
 const STPL_WORDS = {
   ru: {
     title: 'План готов', open: 'Открыть план', start: 'Начать', startAsk: 'Начать, но спрашивать о правках', startHint: 'Правки в файлах пойдут без вопросов', send: (n) => `Отправить замечания: ${n}`, none: 'Плана пока нет. Выбери под сообщением режим «Сначала план», и агент сначала покажет, что собирается сделать.',
@@ -28,7 +29,13 @@ const stplw = () => STPL_WORDS[ST.lang] || STPL_WORDS.en;
 // The part a note is being written on ({ i, quote }), and what is typed there.
 const STPL = { at: null, typed: '', busy: false };
 
-const stPlanAsk = (t) => (t && ST.mission[t.id]?.asks?.find((a) => a.tool === 'ExitPlanMode')) || null;
+const stPlanAsk = (t) => (t && ST.mission[t.id]?.asks?.find((a) => a.tool === 'ExitPlanMode')) || stPlanOnScreen(t);
+// Codex asks about its plan in its own menu («Implement this plan?»): answered there, by its rows.
+function stPlanOnScreen(t) {
+  const doc = t && t.kind === 'codex' && !t.exited && ST.tasks.get(t.id)?.model.planDoc;
+  if (!doc || !doc.onScreen || doc.state !== 'asked') return null;
+  return /^Implement this plan\?/.test(stScreenAsk(t)?.question || '') ? { id: `screen-${doc.id}`, tool: 'ExitPlanMode', onScreen: true } : null;
+}
 // (Notes belong to the plan they were made on: a new version starts without them.)
 function stPlanNotes(k) {
   const id = k.model.planDoc?.id || '';
@@ -44,11 +51,11 @@ function stPlanCardHtml(ask, k) {
   const typed = $('#st-input')?.value.trim();
   const lead = notes || typed
     ? `<button class="st-btn pri" data-plan="notes">${esc(w.send(notes + (typed ? 1 : 0)))}</button>`
-    : `<button class="st-btn pri" data-plan="edits" title="${esc(w.startHint)}" aria-keyshortcuts="${IS_MAC ? 'Meta' : 'Control'}+Enter">${esc(w.start)}<kbd>${IS_MAC ? '⌘↵' : 'Ctrl ↵'}</kbd></button>`;
+    : `<button class="st-btn pri" data-plan="edits"${ask.onScreen ? '' : ` title="${esc(w.startHint)}"`} aria-keyshortcuts="${IS_MAC ? 'Meta' : 'Control'}+Enter">${esc(w.start)}<kbd>${IS_MAC ? '⌘↵' : 'Ctrl ↵'}</kbd></button>`;
   return `<div class="st-ask st-plan-card" data-key="ask${esc(ask.id)}" data-title="${esc(w.title)}" role="group" aria-label="${esc(w.title)}">
     <div class="st-ask-q">${icon('layers', 15)}<span>${esc(w.title)}</span></div>
     ${name ? `<div class="st-ask-d">${esc(name)}</div>` : ''}
-    <div class="st-ask-btns">${lead}${doc ? `<button class="st-btn" data-plan="open">${esc(w.open)}</button>` : ''}<button class="st-btn ghost" data-plan="ask">${esc(w.startAsk)}</button></div></div>`;
+    <div class="st-ask-btns">${lead}${doc ? `<button class="st-btn" data-plan="open">${esc(w.open)}</button>` : ''}${ask.onScreen ? '' : `<button class="st-btn ghost" data-plan="ask">${esc(w.startAsk)}</button>`}</div></div>`;
 }
 
 // ---------------------------------------------------------------- the document
@@ -66,7 +73,7 @@ function stPlanHtml(t, k) {
   }).join('');
   const state = ask ? '' : doc.state === 'ok' ? w.ok : doc.state === 'notes' ? w.redo : w.old;
   const foot = ask
-    ? `${notes.length ? `<button type="button" class="st-btn pri" data-plan="notes">${esc(w.send(notes.length))}</button>` : ''}<button type="button" class="st-btn${notes.length ? '' : ' pri'}" data-plan="edits" title="${esc(w.startHint)}">${esc(w.start)}</button><button type="button" class="st-btn ghost" data-plan="ask">${esc(w.startAsk)}</button>`
+    ? `${notes.length ? `<button type="button" class="st-btn pri" data-plan="notes">${esc(w.send(notes.length))}</button>` : ''}<button type="button" class="st-btn${notes.length ? '' : ' pri'}" data-plan="edits"${ask.onScreen ? '' : ` title="${esc(w.startHint)}"`}>${esc(w.start)}</button>${ask.onScreen ? '' : `<button type="button" class="st-btn ghost" data-plan="ask">${esc(w.startAsk)}</button>`}`
     : `<span>${esc(state)}</span>${notes.length ? `<button type="button" class="st-btn pri" data-plan="put">${esc(w.put)}</button>` : ''}`;
   return `<div class="st-pl">${ask ? `<p class="st-p-hint">${esc(w.hint)}</p>` : ''}${parts}</div><div class="st-pl-foot">${foot}</div>`;
 }
@@ -93,7 +100,15 @@ async function stPlanAnswer(how) {
   STPL.busy = true;
   try {
     const place = await stAnswerPlace(t, k);
-    if (!(await wb.studioAnswer(ask.id, how === 'notes' ? `plan:notes:${stPlanText(notes, typed).slice(0, 7000)}` : `plan:${how}`))) throw new Error('gone');
+    if (ask.onScreen) {
+      const doc = k.model.planDoc;
+      await stScreenAnswer(t, how === 'notes' ? 'deny' : 'allow');
+      // (The menu gone first: words typed into it would be lost.)
+      for (let i = 0; i < 20 && stPlanOnScreen(t); i++) await stSleep(100);
+      if (stPlanOnScreen(t)) throw new Error('still asks');
+      if (how === 'notes') stType(t, stPlanText(notes, typed));
+      doc.state = how === 'notes' ? 'notes' : 'ok';
+    } else if (!(await wb.studioAnswer(ask.id, how === 'notes' ? `plan:notes:${stPlanText(notes, typed).slice(0, 7000)}` : `plan:${how}`))) throw new Error('gone');
     if (how === 'notes') { k.planNotes = null; if (typed && input.value.trim() === typed) { input.value = ''; stGrow(); } }
     STPL.at = null;
     STPL.typed = '';

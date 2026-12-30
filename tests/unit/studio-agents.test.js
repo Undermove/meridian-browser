@@ -201,3 +201,20 @@ test('the lines an agent changed are read from its own record', () => {
   const opencode = edits('opencode', [{ id: 'o', role: 'assistant', at: Date.parse(at), part: { type: 'tool', callID: 'z', tool: 'edit', state: { status: 'completed', input: { filePath: '/w/a.js', oldString: 'x', newString: 'y' }, output: '' } } }]);
   assert.deepEqual(opencode[0].input, { file_path: '/w/a.js', old_string: 'x', new_string: 'y' });
 });
+
+test('a plan Codex proposes is a document, not tags in the chat; the next message answers it', () => {
+  const said = (n, role, text) => JSON.stringify({ timestamp: `2026-12-30T10:00:0${n}.000Z`, ordinal: n, type: 'response_item', payload: { type: 'message', role, content: [{ type: role === 'user' ? 'input_text' : 'output_text', text }] } }) + '\n';
+  const m = ST.newModel();
+  ST.feed(m, said(1, 'user', 'Plan a cart') + said(2, 'assistant', 'I looked around.\n\n<proposed_plan>\n# Cart\n\n- Add a total\n</proposed_plan>\n'), { root: '/p', format: 'codex' });
+  assert.equal(m.planDoc.text, '# Cart\n\n- Add a total');
+  assert.equal(m.planDoc.state, 'asked');
+  assert.equal(m.planDoc.onScreen, true);
+  assert.deepEqual(m.turns[0].items.map((i) => i.text || i.steps.map((s) => `${s.tool} ${s.state}`).join()), ['I looked around.', 'ExitPlanMode ok']);
+  ST.feed(m, said(3, 'user', 'Implement the plan.'), { root: '/p', format: 'codex' });
+  assert.equal(m.planDoc.state, 'ok');
+  ST.feed(m, said(4, 'assistant', '<proposed_plan>\nTwo\n</proposed_plan>') + said(5, 'user', 'Make it shorter'), { root: '/p', format: 'codex' });
+  assert.equal(m.planDoc.state, 'notes');
+  // Tags in the middle of a sentence are only words.
+  ST.feed(m, said(6, 'assistant', 'It writes <proposed_plan> there.'), { root: '/p', format: 'codex' });
+  assert.equal(m.planDoc.text, 'Two');
+});

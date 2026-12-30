@@ -157,6 +157,8 @@
         if (ev.isMeta || ev.isCompactSummary) return false;
         const prompt = promptText(msg);
         if (prompt) {
+          // (Codex's plan is answered by the next message: its own words for «yes», or the person's.)
+          if (m.planDoc?.onScreen && m.planDoc.state === 'asked') m.planDoc.state = /^Implement the plan\.$/.test(prompt.trim()) ? 'ok' : 'notes';
           m.turns.push({ prompt, at, items: [], uuid: ev.uuid || '' });
           return true;
         }
@@ -165,7 +167,7 @@
             if (b?.type !== 'tool_result') continue;
             const step = m.pending.get(b.tool_use_id);
             // (Sent back with notes is not a failed step: a plan was proposed all the same.)
-            if (m.planDoc?.id === b.tool_use_id) { m.planDoc.state = b.is_error ? 'notes' : 'ok'; if (step) { step.state = 'ok'; m.pending.delete(b.tool_use_id); } changed = true; continue; }
+            if (m.planDoc?.id === b.tool_use_id) { if (!m.planDoc.onScreen) m.planDoc.state = b.is_error ? 'notes' : 'ok'; if (step) { step.state = 'ok'; m.pending.delete(b.tool_use_id); } changed = true; continue; }
             if (!step) continue;
             m.pending.delete(b.tool_use_id);
             const out = resultText(b);
@@ -219,7 +221,7 @@
               const rel = inside(path, rootDir);
               if (path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path)) step.file = { key: rel || path, rel, abs: path, created: step.tool === 'Write' };
             }
-            if (step.tool === 'ExitPlanMode' && typeof input.plan === 'string' && input.plan.trim()) m.planDoc = { id: step.id, text: input.plan.trim(), state: 'asked', at };
+            if (step.tool === 'ExitPlanMode' && typeof input.plan === 'string' && input.plan.trim()) m.planDoc = { id: step.id, text: input.plan.trim(), state: 'asked', at, ...(b.onScreen ? { onScreen: true } : {}) };
             if (step.tool === 'TodoWrite' && Array.isArray(input.todos)) {
               m.plan = input.todos.filter((t) => t && typeof t.content === 'string')
                 .map((t) => ({ text: t.content, active: t.activeForm || t.content, status: t.status || 'pending' }));
@@ -374,6 +376,17 @@
   // The person's words, not what the agent puts in front of them (its environment, its AGENTS.md).
   const NOT_THE_PERSON = /^\s*(<environment_context>|<user_instructions>|<permissions instructions>|<developer|# AGENTS\.md instructions|<INSTRUCTIONS>)/;
 
+  // Codex's answer. A plan it proposes stands in it between tags: that part is the plan (asked about
+  // on its screen, once the turn ends), the rest its words.
+  function codexSaid(id, at, text) {
+    const plan = /^[ \t]*<proposed_plan>[ \t]*\n([\s\S]*?)\n[ \t]*<\/proposed_plan>[ \t]*$/m.exec(text);
+    if (!plan || !plan[1].trim()) return [A(id, at, [{ type: 'text', text }])];
+    const call = `${id}|plan`;
+    const out = [[text.slice(0, plan.index), id], null, [text.slice(plan.index + plan[0].length), `${id}|after`]];
+    return out.flatMap((x) => (x ? (x[0].trim() ? [A(x[1], at, [{ type: 'text', text: x[0] }])] : [])
+      : [A(call, at, [{ type: 'tool_use', id: call, name: 'ExitPlanMode', input: { plan: plan[1] }, onScreen: true }]), R(`${call}|done`, at, call, '', false)]));
+  }
+
   const ADAPTERS = {
     // Codex: rollout-*.jsonl, {type: session_meta | turn_context | response_item | event_msg, payload}.
     codex(e, st) {
@@ -386,7 +399,7 @@
       if (p.type === 'message' && Array.isArray(p.content)) {
         const text = p.content.filter((c) => c?.type === 'input_text' || c?.type === 'output_text' || c?.type === 'text').map((c) => c.text || '').join('\n');
         if (p.role === 'user') return text.trim() && !NOT_THE_PERSON.test(text) ? [U(id, at, text)] : [];
-        if (p.role === 'assistant') return text.trim() ? [A(id, at, [{ type: 'text', text }])] : [];
+        if (p.role === 'assistant') return text.trim() ? codexSaid(id, at, text) : [];
         return [];
       }
       if (p.type === 'function_call' || p.type === 'custom_tool_call' || p.type === 'local_shell_call') {
