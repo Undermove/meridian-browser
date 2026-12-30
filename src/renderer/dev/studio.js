@@ -758,11 +758,19 @@ function stPastNote() {
   }
   if (changed) stPastSave(all);
 }
+// The agent went on in another session (/clear): its chat is read anew.
+function stSessionChanged(t) {
+  const k = ST.tasks.get(t.id);
+  if (!k?.loaded) return;
+  k.model = StudioTranscript.newModel();
+  k.thumbs.clear();
+  Object.assign(k, { loaded: false, offset: 0, start: 0 });
+}
 async function stPastList() {
   const open = new Set(stTerms().map((t) => t.sessionId).filter(Boolean));
   const all = stPastLoad();
-  // (Picked up again with its own agent: Claude Code and Codex can resume a session by its id.)
-  const out = Object.entries(all).filter(([, e]) => !e.kind || e.kind === 'claude' || e.kind === 'codex').map(([id, e]) => ({ id, name: e.name || '', taskDir: e.taskDir || '', at: e.at || 0, kind: e.kind || 'claude' }));
+  // (Picked up again with its own agent, one that can resume a session by its id.)
+  const out = Object.entries(all).filter(([, e]) => !e.kind || RESUME_AGENTS.includes(e.kind)).map(([id, e]) => ({ id, name: e.name || '', taskDir: e.taskDir || '', at: e.at || 0, kind: e.kind || 'claude' }));
   // Claude Code's own sessions of this folder (ones from before Studio kept a list, too).
   try {
     const data = await wb.claudeAccountSessions();

@@ -14,7 +14,7 @@ function stnAt(value, caret) {
   return m ? { from: caret - m[1].length - 1, query: m[1] } : null;
 }
 // «/» and a command's name being typed, alone in the message.
-const stnSlash = (value, caret) => { const m = /^\/([\w:.-]*)$/.exec(value.slice(0, caret)); return m && !value.slice(caret).trim() ? { from: 0, query: m[1], slash: true } : null; };
+const stnSlash = (value, caret) => { const m = /^\/([\w:./-]*)$/.exec(value.slice(0, caret)); return m && !value.slice(caret).trim() ? { from: 0, query: m[1], slash: true } : null; };
 // Claude Code's own commands. `term`: it answers with a screen of its own to choose from, so the
 // terminal opens with it. (Not here: what Studio does itself — a new chat, going back, the model.)
 const STN_BUILT_IN = [
@@ -42,11 +42,13 @@ const STN_SOURCE = {
   ko: { repo: '저장소 명령', you: '내 명령', plugin: '플러그인 명령' },
 };
 // Name → its small words: Claude Code's own first, then the repository's, the person's, the plugins'.
-async function stnCommands() {
+// Claude Code's own and everyone's: the repository's, the person's, the plugins'. (Of another agent only
+// the ones in its folders: claude_commands.h FindAgentCommands.)
+async function stnCommands(kind = 'claude') {
   const w = STN_SOURCE[ST.lang] || STN_SOURCE.en;
   const inTerm = { ru: 'откроется терминал', en: 'opens the terminal', ko: '터미널이 열립니다' };
-  const out = new Map(STN_BUILT_IN.map(([name, about, term]) => [name, `${about[ST.lang] || about.en}${term ? ` · ${inTerm[ST.lang] || inTerm.en}` : ''}`]));
-  const found = typeof wb.claudeCommands === 'function' ? await Promise.resolve(wb.claudeCommands()).catch(() => []) : [];
+  const out = new Map((kind === 'claude' ? STN_BUILT_IN : []).map(([name, about, term]) => [name, `${about[ST.lang] || about.en}${term ? ` · ${inTerm[ST.lang] || inTerm.en}` : ''}`]));
+  const found = typeof wb.claudeCommands === 'function' ? await Promise.resolve(wb.claudeCommands(kind)).catch(() => []) : [];
   const order = ['repo', 'you', 'plugin'];
   for (const c of (Array.isArray(found) ? found : []).sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source))) out.set(c.name, c.about || w[c.source] || '');
   return out;
@@ -76,14 +78,15 @@ function stnNames(names) {
 }
 const stnShut = () => { STN.from = -1; STN.hits = []; STN.commands = null; const el = $('#st-mention'); if (el) el.hidden = true; };
 
+const STN_AGENTS = ['claude', 'gemini', 'qwen', 'opencode', 'droid', 'copilot'];
 async function stnLook() {
   const input = $('#st-input'), box = $('#st-mention');
   const t = stCurrent();
-  const claude = (t && !t.exited ? t.kind : stAgentForNew()) === 'claude';
-  const at = S.project && document.activeElement === input && input.selectionStart === input.selectionEnd ? (claude && stnSlash(input.value, input.selectionStart)) || stnAt(input.value, input.selectionStart) : null;
+  const kind = t && !t.exited ? t.kind : stAgentForNew();
+  const at = S.project && document.activeElement === input && input.selectionStart === input.selectionEnd ? (STN_AGENTS.includes(kind) && stnSlash(input.value, input.selectionStart)) || stnAt(input.value, input.selectionStart) : null;
   if (!at || STN.shut === `${at.from}`) { if (!at) STN.shut = ''; return stnShut(); }
   if (at.slash) {
-    if (STN.from !== 0 || !STN.commands) { STN.at = 0; STN.commands = await stnCommands(); }
+    if (STN.from !== 0 || !STN.commands || STN.kind !== kind) { STN.at = 0; STN.kind = kind; STN.commands = await stnCommands(kind); }
     if (at.query !== STN.query) STN.at = 0;
     Object.assign(STN, { from: 0, query: at.query, key: '/' });
     const names = [...STN.commands.keys()];

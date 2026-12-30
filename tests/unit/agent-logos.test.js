@@ -77,7 +77,7 @@ async function open(browser, info = INFO, scheme = 'light') {
 const LETTERS = `[...document.querySelectorAll('.mark, .launch .mark')].filter((m) => m.textContent.trim()).map((m) => m.textContent.trim())`;
 
 test('every agent id draws an <svg>: makers’ marks where allowed, the neutral tile otherwise', () => {
-  for (const id of ['claude', 'codex', 'gemini', 'copilot', 'opencode', 'cursor', 'qwen', 'amp', 'goose', 'droid', 'shell',
+  for (const id of ['claude', 'codex', 'gemini', 'copilot', 'opencode', 'cursor', 'qwen', 'amp', 'goose', 'droid', 'grok', 'shell',
     'claude-code', 'claude-desktop', 'vscode', 'visualstudio', 'windsurf', 'lmstudio', 'ollama', 'api', 'cloud', 'something-new']) {
     for (const size of [16, 20, 24]) {
       const svg = agentLogoSvg(id, size);

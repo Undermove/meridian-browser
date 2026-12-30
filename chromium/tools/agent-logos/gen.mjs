@@ -86,7 +86,7 @@ const ALIASES = {
   // Tiles: Anthropic (Claude, Claude Code, Claude Desktop) and OpenAI (Codex, ChatGPT) ask for
   // written permission; Goose (LF Projects), Ollama, Factory (Droid), Amp and Microsoft (VS Code,
   // Visual Studio) don't allow it or say nothing: LICENSES.md.
-  claude: 'tile:agent', 'claude-code': 'tile:agent', codex: 'tile:agent', amp: 'tile:agent', goose: 'tile:agent', droid: 'tile:agent', shell: 'tile:cli',
+  claude: 'tile:agent', 'claude-code': 'tile:agent', codex: 'tile:agent', amp: 'tile:agent', goose: 'tile:agent', droid: 'tile:agent', grok: 'tile:agent', shell: 'tile:cli',
   'sandbox-claude': 'tile:agent', 'sandbox-codex': 'tile:agent', 'sandbox-shell': 'tile:cli',
   'claude-desktop': 'tile:app', vscode: 'tile:app', visualstudio: 'tile:app', windsurf: 'tile:app',
   api: 'tile:model', anthropic: 'tile:model', openai: 'tile:model', openrouter: 'tile:model', xai: 'tile:model', mistral: 'tile:model',

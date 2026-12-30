@@ -56,6 +56,7 @@
     "amp": "tile:agent",
     "goose": "tile:agent",
     "droid": "tile:agent",
+    "grok": "tile:agent",
     "shell": "tile:cli",
     "sandbox-claude": "tile:agent",
     "sandbox-codex": "tile:agent",

@@ -50,11 +50,11 @@ function stChatText(k, name) {
 // in its own copy of the project: two would write in one copy.)
 // (Its id: from the status line, or from its record before that says it.)
 const stSession = (t) => t.sessionId || ST.tasks.get(t.id)?.model.sessionId || '';
-const stCanFork = (t) => t.kind === 'claude' && !!stSession(t) && !copyOf(t) && !!ST.tasks.get(t.id)?.model.turns.length;
+const stCanFork = (t) => FORKS.includes(t.kind) && !!stSession(t) && !copyOf(t) && !!ST.tasks.get(t.id)?.model.turns.length;
 async function stFork(t) {
   const name = stTitle(t);
   if (t.root && t.root !== S.project?.root && !(await reposOpen(t.root))) return;
-  const f = await launch('claude', { resumeId: stSession(t), fork: true, name: `${name} (2)`, ...(t.studio ? { studio: true, taskDir: t.taskDir || '' } : {}), ...(t.accountId ? { accountId: t.accountId } : {}) });
+  const f = await launch(t.kind, { resumeId: stSession(t), fork: true, name: `${name} (2)`, ...(t.studio ? { studio: true, taskDir: t.taskDir || '' } : {}), ...(t.accountId ? { accountId: t.accountId } : {}) });
   if (!f) return;
   stTask(f);
   stShow('studio');

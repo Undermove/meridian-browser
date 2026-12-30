@@ -1,0 +1,1431 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 30 Dec 2026 20:22:05 +0400
+Subject: [PATCH 641/641] Meridian: every agent's chat goes on after a restart,
+ in its own session
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Gemini, Copilot, OpenCode, Qwen Code, Grok Build and Droid chats are
+resumed by id with each agent's own flag, as Claude Code's and Codex's are;
+two chats of one agent never take each other's session, and a chat follows
+its agent to a new one (/clear). OpenCode, Codex, Grok and Droid fork by id.
+Grok Build is a new agent. Amp gets Meridian's tools (--mcp-config); Cursor
+and Droid get them in Studio's own task folders. Model and effort are passed
+to Grok, Amp and Droid, effort to Copilot. The «/» list has the commands and
+skills of Gemini, Qwen Code, OpenCode, Droid and Copilot from their folders.
+---
+ .../meridian/mission/mission_control.cc       |   2 +-
+ .../meridian/workbench/agent_insights.cc      | 169 ++++++++++++++++--
+ .../meridian/workbench/agent_insights.h       |  26 ++-
+ .../workbench/agent_insights_unittest.cc      |  49 +++++
+ chrome/browser/meridian/workbench/agents.cc   | 130 ++++++++++++--
+ chrome/browser/meridian/workbench/agents.h    |  19 ++
+ .../meridian/workbench/agents_unittest.cc     |  80 ++++++++-
+ .../meridian/workbench/claude_commands.cc     | 109 ++++++++++-
+ .../meridian/workbench/claude_commands.h      |   8 +
+ .../workbench/claude_commands_unittest.cc     |  27 +++
+ chrome/browser/meridian/workbench/studio.cc   | 133 +++++++++++---
+ .../meridian/workbench/workbench_handler.cc   | 111 +++++++-----
+ .../meridian/workbench/workbench_handler.h    |  29 +++
+ .../webui_browser/meridian/agent_logos.ts     |  19 +-
+ 14 files changed, 802 insertions(+), 109 deletions(-)
+
+diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
+index 6d5acfe0666..45906509eaf 100644
+--- a/chrome/browser/meridian/mission/mission_control.cc
++++ b/chrome/browser/meridian/mission/mission_control.cc
+@@ -399,7 +399,7 @@ MissionControl::Registration MissionControl::RegisterTerminal(
+       {"claude", "Claude Code"}, {"codex", "Codex"}, {"gemini", "Gemini"},
+       {"opencode", "OpenCode"}, {"copilot", "Copilot"}, {"cursor", "Cursor"},
+       {"qwen", "Qwen Code"}, {"amp", "Amp"}, {"goose", "Goose"},
+-      {"droid", "Droid"}});
++      {"droid", "Droid"}, {"grok", "Grok Build"}});
+   node.label = kind;
+   for (const auto& [id, name] : kNames) {
+     if (kind == id) {
+diff --git a/chrome/browser/meridian/workbench/agent_insights.cc b/chrome/browser/meridian/workbench/agent_insights.cc
+index c27c4387da7..be80c8efc99 100644
+--- a/chrome/browser/meridian/workbench/agent_insights.cc
++++ b/chrome/browser/meridian/workbench/agent_insights.cc
+@@ -4,12 +4,15 @@
+ 
+ #include "chrome/browser/meridian/workbench/agent_insights.h"
+ 
++#include <sys/stat.h>
++
+ #include <map>
+ 
+ #include <algorithm>
+ #include <memory>
+ #include <vector>
+ 
++#include "base/functional/function_ref.h"
+ #include "base/containers/span.h"
+ #include "base/environment.h"
+ #include "base/files/file.h"
+@@ -22,6 +25,7 @@
+ #include "base/strings/cstring_view.h"
+ #include "base/strings/string_view_util.h"
+ #include "base/strings/stringprintf.h"
++#include "build/build_config.h"
+ #include "crypto/hash.h"
+ #include "sql/database.h"
+ #include "sql/statement.h"
+@@ -190,6 +194,9 @@ std::vector<Candidate> Codex(const base::FilePath& home,
+       }
+       Candidate c;
+       c.path = p;
++      if (const std::string* id = meta->FindString("id")) {
++        c.session_id = *id;
++      }
+       c.start = Parse(meta->FindString("timestamp"));
+       if (c.start.is_null()) {
+         c.start = Parse(first->FindString("timestamp"));
+@@ -240,6 +247,9 @@ std::vector<Candidate> Qwen(const base::FilePath& home,
+       }
+       Candidate c;
+       c.path = p;
++      if (const std::string* id = first->FindString("sessionId")) {
++        c.session_id = *id;
++      }
+       c.start = Parse(first->FindString("timestamp"));
+       c.modified = ModifiedTime(p);
+       out.push_back(std::move(c));
+@@ -287,6 +297,9 @@ std::vector<Candidate> Gemini(const base::FilePath& home,
+       }
+       Candidate c;
+       c.path = p;
++      if (const std::string* id = first->FindString("sessionId")) {
++        c.session_id = *id;
++      }
+       c.start = Parse(first->FindString("startTime"));
+       c.modified = ModifiedTime(p);
+       out.push_back(std::move(c));
+@@ -321,6 +334,8 @@ std::vector<Candidate> Copilot(const base::FilePath& home,
+     }
+     Candidate c;
+     c.path = p;
++    // (Its folder is named by it.)
++    c.session_id = dir.BaseName().AsUTF8Unsafe();
+     c.start = Parse(data->FindString("startTime"));
+     c.modified = modified;
+     out.push_back(std::move(c));
+@@ -419,15 +434,18 @@ std::string InsightsUnavailableReason(std::string_view kind) {
+   return "This agent’s sessions aren’t readable by Meridian.";
+ }
+ 
+-std::optional<AgentSession> FindAgentSession(AgentFormat format,
+-                                             const base::FilePath& home,
+-                                             bool hermetic,
+-                                             const base::FilePath& root,
+-                                             base::Time since,
+-                                             base::Time until,
+-                                             const AccountEnv& account_env) {
++namespace {
++
++// Every session of the agent in `root` written to since `since`, and where
++// its models' limits are.
++std::vector<Candidate> AllSessions(AgentFormat format,
++                                   const base::FilePath& home,
++                                   bool hermetic,
++                                   const base::FilePath& root,
++                                   base::Time since,
++                                   const AccountEnv& account_env,
++                                   base::FilePath& models) {
+   std::vector<Candidate> all;
+-  base::FilePath models;
+   switch (format) {
+     case AgentFormat::kCodex:
+       all = Codex(home, hermetic, root, since, account_env);
+@@ -458,9 +476,140 @@ std::optional<AgentSession> FindAgentSession(AgentFormat format,
+       break;
+     }
+     case AgentFormat::kClaude:
+-      return std::nullopt;
++      break;
++  }
++  return all;
++}
++
++// The one of the agent's sessions that is the terminal's (agent_insights.h
++// FindAgentSession). `sessions`: those written to since a time.
++std::optional<Candidate> Choose(
++    base::FunctionRef<std::vector<Candidate>(base::Time)> sessions,
++    base::Time since,
++    base::Time until,
++    const std::string& resumed,
++    const std::set<std::string>& taken,
++    const std::string& current,
++    base::Time rival) {
++  std::vector<Candidate> all = sessions(since);
++  std::erase_if(all, [&](const Candidate& c) {
++    return !c.session_id.empty() && taken.contains(c.session_id);
++  });
++  if (!current.empty()) {
++    auto now = std::ranges::find(all, current, &Candidate::session_id);
++    if (now != all.end()) {
++      const Candidate* next = &*now;
++      for (const Candidate& c : all) {
++        if (c.start > next->start && c.start > now->modified &&
++            (rival.is_null() || c.start < rival - kSlack)) {
++          next = &c;
++        }
++      }
++      return *next;
++    }
++  }
++  if (resumed.empty()) {
++    return Pick(all, since, until);
++  }
++  // A new one begun in it since (/clear), else the one it picked up, which
++  // may not have been written to yet.
++  std::erase_if(all, [&](const Candidate& c) {
++    return since.is_null() || c.start.is_null() || c.start < since - kSlack ||
++           (!until.is_null() && c.start >= until - kSlack);
++  });
++  if (std::optional<Candidate> c = Pick(all, since, until)) {
++    return c;
++  }
++  for (Candidate& c : sessions(base::Time())) {
++    if (c.session_id == resumed) {
++      return std::move(c);
++    }
++  }
++  return std::nullopt;
++}
++
++// When a file was made. (base::File::Info has the inode's change time on
++// macOS and Linux.)
++base::Time CreationTime(const base::FilePath& path) {
++#if BUILDFLAG(IS_MAC)
++  struct stat st;
++  if (stat(path.value().c_str(), &st) != 0) {
++    return base::Time();
++  }
++  return base::Time::FromTimeSpec(st.st_birthtimespec);
++#else
++  base::File::Info info;
++  return base::GetFileInfo(path, &info) ? info.creation_time : base::Time();
++#endif
++}
++
++// ---- Droid: ~/.factory/sessions/<root, / as ->/<id>.jsonl. Only the names
++// are used: what is inside isn't documented. ----
++std::vector<Candidate> Droid(const base::FilePath& home,
++                             const base::FilePath& root,
++                             base::Time since) {
++  const base::FilePath sessions =
++      home.AppendASCII(".factory").AppendASCII("sessions");
++  std::set<base::FilePath> dirs;
++  for (const base::FilePath& r : {root, base::MakeAbsoluteFilePath(root)}) {
++    if (r.empty()) {
++      continue;
++    }
++    std::string slashes = r.AsUTF8Unsafe();
++    std::ranges::replace(slashes, '/', '-');
++    dirs.insert(sessions.AppendUTF8(slashes));
++    dirs.insert(sessions.AppendASCII(QwenProjectName(r)));
+   }
+-  std::optional<Candidate> c = Pick(all, since, until);
++  std::vector<Candidate> out;
++  for (const base::FilePath& dir : dirs) {
++    for (const base::FilePath& p :
++         RecentFiles(dir, FILE_PATH_LITERAL("*.jsonl"), since)) {
++      Candidate c;
++      c.path = p;
++      c.session_id = p.BaseName().RemoveFinalExtension().AsUTF8Unsafe();
++      c.start = CreationTime(p);
++      c.modified = ModifiedTime(p);
++      out.push_back(std::move(c));
++    }
++  }
++  return out;
++}
++
++}  // namespace
++
++std::string FindDroidSession(const base::FilePath& home,
++                             const base::FilePath& root,
++                             base::Time since,
++                             base::Time until,
++                             const std::string& resumed,
++                             const std::set<std::string>& taken,
++    const std::string& current,
++    base::Time rival) {
++  std::optional<Candidate> c =
++      Choose([&](base::Time from) { return Droid(home, root, from); }, since,
++             until, resumed, taken, current, rival);
++  return c ? c->session_id : std::string();
++}
++
++std::optional<AgentSession> FindAgentSession(
++    AgentFormat format,
++    const base::FilePath& home,
++    bool hermetic,
++    const base::FilePath& root,
++    base::Time since,
++    base::Time until,
++    const AccountEnv& account_env,
++    const std::string& resumed,
++    const std::set<std::string>& taken,
++    const std::string& current,
++    base::Time rival) {
++  base::FilePath models;
++  std::optional<Candidate> c = Choose(
++      [&](base::Time from) {
++        return AllSessions(format, home, hermetic, root, from, account_env,
++                           models);
++      },
++      since, until, resumed, taken, current, rival);
+   if (!c) {
+     return std::nullopt;
+   }
+diff --git a/chrome/browser/meridian/workbench/agent_insights.h b/chrome/browser/meridian/workbench/agent_insights.h
+index 7c245a8b501..95b87036a49 100644
+--- a/chrome/browser/meridian/workbench/agent_insights.h
++++ b/chrome/browser/meridian/workbench/agent_insights.h
+@@ -7,6 +7,7 @@
+ 
+ #include <map>
+ #include <optional>
++#include <set>
+ #include <string>
+ #include <string_view>
+ #include <vector>
+@@ -44,7 +45,13 @@ std::string InsightsUnavailableReason(std::string_view kind);
+ // then. `home`: the person's home; the agents' own variables (CODEX_HOME,
+ // COPILOT_HOME, XDG_*) count unless `hermetic` (tests). `account_env`: the
+ // variables the terminal's AI account set (CODEX_HOME…; an empty value took
+-// one away), which count before all of those, also in tests.
++// one away), which count before all of those, also in tests. `resumed`: the
++// session the terminal picked up by its id ("": none), its own until a new one
++// begins in it. `taken`: sessions other terminals are in, never this one's.
++// `current`: the one it was in when last asked ("": not known), kept while it
++// is written to after a newer one began (that one is another chat's). `rival`:
++// when another terminal of the agent started whose session isn't known yet: a
++// session begun after that may be its.
+ std::optional<AgentSession> FindAgentSession(
+     AgentFormat format,
+     const base::FilePath& home,
+@@ -52,7 +59,22 @@ std::optional<AgentSession> FindAgentSession(
+     const base::FilePath& root,
+     base::Time since,
+     base::Time until,
+-    const std::map<std::string, std::string>& account_env = {});
++    const std::map<std::string, std::string>& account_env = {},
++    const std::string& resumed = {},
++    const std::set<std::string>& taken = {},
++    const std::string& current = {},
++    base::Time rival = {});
++
++// Blocking. The id of the session a Droid terminal is in, chosen the same way
++// from the names of its session files ("": none).
++std::string FindDroidSession(const base::FilePath& home,
++                             const base::FilePath& root,
++                             base::Time since,
++                             base::Time until,
++                             const std::string& resumed = {},
++                             const std::set<std::string>& taken = {},
++    const std::string& current = {},
++    base::Time rival = {});
+ 
+ // A Claude Code session to pick up: its id (the file's name), when it was
+ // last written, its title (the name it was given with /rename or a tab
+diff --git a/chrome/browser/meridian/workbench/agent_insights_unittest.cc b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
+index 30e70aa28d7..c8867a6e834 100644
+--- a/chrome/browser/meridian/workbench/agent_insights_unittest.cc
++++ b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
+@@ -514,6 +514,55 @@ base::FilePath CodexDay() {
+                                       x.day_of_month));
+ }
+ 
++TEST_F(AgentSessionsTest, SaysTheSessionsIdAndFindsAResumedOne) {
++  // Every reader says the id its agent resumes by.
++  Put("qwen-chat.jsonl", base::FilePath::FromASCII(".qwen/projects/-work-shop/chats/q.jsonl"), 0);
++  EXPECT_EQ(Find(AgentFormat::kQwen, T(-5))->session_id,
++            "3819b512-ad99-4933-b33a-5bc195128845");
++  Put("codex-rollout.jsonl", CodexDay().AppendASCII("rollout-a.jsonl"), 0);
++  EXPECT_EQ(Find(AgentFormat::kCodex, T(-5))->session_id,
++            "01a20f83-3243-7dd1-bf73-b03db00e38e9");
++  const base::FilePath old = Put(
++      "copilot-events.jsonl",
++      base::FilePath::FromASCII(".copilot/session-state/old-1/events.jsonl"), 0);
++  auto find = [&](base::Time since, const std::string& resumed,
++                  const std::set<std::string>& taken = {},
++                  const std::string& current = {}) {
++    std::optional<AgentSession> s = FindAgentSession(
++        AgentFormat::kCopilot, home_.GetPath(), true,
++        base::FilePath::FromASCII("/work/shop"), since, base::Time(), {},
++        resumed, taken, current);
++    return s ? s->session_id : std::string();
++  };
++  // Picked up long after it was last written to: found by its id only.
++  EXPECT_EQ(find(T(1000), ""), "");
++  EXPECT_EQ(find(T(1000), "old-1"), "old-1");
++  EXPECT_EQ(find(base::Time(), "old-1"), "old-1");
++  // A new session begun in it since (/clear) is where it is now, unless
++  // another terminal is in that one.
++  Put("copilot-events.jsonl",
++      base::FilePath::FromASCII(".copilot/session-state/new-2/events.jsonl"),
++      1010);
++  EXPECT_EQ(find(T(1000), "old-1"), "new-2");
++  EXPECT_EQ(find(T(1000), "old-1", {"new-2"}), "old-1");
++  EXPECT_EQ(find(T(1000), "", {"new-2"}), "");
++  // (Even when another terminal started in between, if that one has its own.)
++  EXPECT_EQ(FindAgentSession(AgentFormat::kCopilot, home_.GetPath(), true,
++                             base::FilePath::FromASCII("/work/shop"), T(-5),
++                             T(500), {}, "", {}, "old-1")
++                ->session_id,
++            "new-2");
++  EXPECT_EQ(FindAgentSession(AgentFormat::kCopilot, home_.GetPath(), true,
++                             base::FilePath::FromASCII("/work/shop"), T(-5),
++                             T(500), {}, "", {}, "old-1", T(500))
++                ->session_id,
++            "old-1");
++  // Written to until after that one began: it goes on in its own.
++  EXPECT_EQ(find(T(1000), "old-1", {}, "old-1"), "new-2");
++  ASSERT_TRUE(base::TouchFile(old, T(1020), T(1020)));
++  EXPECT_EQ(find(T(1000), "old-1", {}, "old-1"), "old-1");
++}
++
+ TEST_F(AgentSessionsTest, CodexByProjectAndTime) {
+   const base::FilePath a =
+       Put("codex-rollout.jsonl", CodexDay().AppendASCII("rollout-a.jsonl"), 0);
+diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
+index c04274d21f4..eeab287d7ac 100644
+--- a/chrome/browser/meridian/workbench/agents.cc
++++ b/chrome/browser/meridian/workbench/agents.cc
+@@ -68,11 +68,20 @@ const std::vector<Agent>& Agents() {
+           {"cursor", "Cursor", "cursor-agent",
+            "curl https://cursor.com/install -fsS | bash",
+            "https://cursor.com/cli", false, true},
++#if BUILDFLAG(IS_WIN)
++          {"grok", "Grok Build", "grok",
++           "irm https://x.ai/cli/unified/install.ps1 | iex",
++           "https://docs.grok.com/build/overview", false, true},
++#else
++          {"grok", "Grok Build", "grok",
++           "curl -fsSL https://x.ai/cli/unified/install.sh | bash",
++           "https://docs.grok.com/build/overview", false, true},
++#endif
+           {"qwen", "Qwen Code", "qwen",
+            MERIDIAN_NPM_INSTALL "@qwen-code/qwen-code@latest",
+            "https://github.com/QwenLM/qwen-code#installation", true, true},
+           {"amp", "Amp", "amp", MERIDIAN_NPM_INSTALL "@sourcegraph/amp",
+-           "https://ampcode.com/manual", false, true},
++           "https://ampcode.com/manual", true, true},
+           {"goose", "Goose", "goose", "brew install block-goose-cli",
+            "https://block.github.io/goose/docs/getting-started/installation",
+            false, true},
+@@ -252,7 +261,53 @@ void AddShellStartup(LaunchSpec& spec, const McpBridge& bridge) {
+ 
+ bool StudioIntroInMessage(const std::string& kind) {
+   return kind != "claude" && kind != "codex" && kind != "opencode" &&
+-         kind != "copilot";
++         kind != "copilot" && kind != "droid";
++}
++
++bool CanResumeById(std::string_view kind) {
++  return kind == "claude" || kind == "codex" || kind == "gemini" ||
++         kind == "copilot" || kind == "opencode" || kind == "qwen" ||
++         kind == "grok" || kind == "droid";
++}
++
++bool NamesItsSession(std::string_view kind) {
++  return kind == "grok";
++}
++
++bool CanForkById(std::string_view kind) {
++  return kind == "claude" || kind == "codex" || kind == "opencode" ||
++         kind == "grok" || kind == "droid";
++}
++
++void AddResumeById(std::string_view kind,
++                   const std::string& id,
++                   bool fork,
++                   bool go_on,
++                   std::vector<std::string>& argv) {
++  std::vector<std::string> add;
++  if (kind == "codex") {
++    // `codex resume <id> [prompt]`, `codex fork <id> [prompt]`.
++    add = {fork ? "fork" : "resume", id};
++    if (go_on) {
++      add.push_back("continue");
++    }
++  } else if (kind == "copilot") {
++    // The value is optional there: only "=" ties it to the flag.
++    add = {"--resume=" + id};
++  } else if (kind == "opencode") {
++    add = {"--session", id};
++    if (fork) {
++      add.push_back("--fork");
++    }
++  } else if (kind == "droid") {
++    add = {fork ? "--fork" : "--resume", id};
++  } else if (kind == "gemini" || kind == "qwen" || kind == "grok") {
++    add = {"--resume", id};
++    if (fork && kind == "grok") {
++      add.push_back("--fork-session");
++    }
++  }
++  argv.insert(argv.begin() + 1, add.begin(), add.end());
+ }
+ 
+ bool IsAgentModelName(std::string_view model) {
+@@ -486,10 +541,37 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+   if (!bridge.model.empty() && IsAgentModelName(bridge.model) &&
+       (kind == "claude" || kind == "codex" || kind == "gemini" ||
+        kind == "qwen" || kind == "copilot" || kind == "opencode" ||
+-       kind == "cursor")) {
++       kind == "cursor" || kind == "grok")) {
++    spec.argv.push_back("--model");
++    spec.argv.push_back(bridge.model);
++  }
++  // Amp's newer versions know the option; Droid takes both from a settings
++  // file for this process, on top of the person's own.
++  if (kind == "amp" && !bridge.model.empty() &&
++      IsAgentModelName(bridge.model) &&
++      ai::CliHasOption(spec.argv[0], "--model", search_path)) {
+     spec.argv.push_back("--model");
+     spec.argv.push_back(bridge.model);
+   }
++  if (kind == "droid" && (!bridge.model.empty() || !bridge.effort.empty()) &&
++      ai::CliHasOption(spec.argv[0], "--settings", search_path)) {
++    base::DictValue settings;
++    if (IsAgentModelName(bridge.model)) {
++      settings.Set("model", bridge.model);
++    }
++    if (IsAgentEffort(bridge.effort)) {
++      settings.Set("reasoningEffort", bridge.effort);
++    }
++    if (std::optional<base::FilePath> file =
++            private_file("droid", settings)) {
++      spec.argv.push_back("--settings");
++      spec.argv.push_back(file->AsUTF8Unsafe());
++    }
++  }
++  if (NamesItsSession(kind) && !bridge.new_session_id.empty()) {
++    spec.argv.push_back("--session-id");
++    spec.argv.push_back(bridge.new_session_id);
++  }
+   // How hard it thinks. (Claude Code: only one that knows the option, an
+   // older one wouldn't start. Codex has no "max".)
+   if (IsAgentEffort(bridge.effort)) {
+@@ -503,6 +585,10 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+           "model_reasoning_effort=\"" +
+           (bridge.effort == "max" ? std::string("xhigh") : bridge.effort) +
+           "\"");
++    } else if ((kind == "copilot" || kind == "grok" || kind == "amp") &&
++               ai::CliHasOption(spec.argv[0], "--effort", search_path)) {
++      spec.argv.push_back("--effort");
++      spec.argv.push_back(bridge.effort);
+     }
+   }
+   // Studio's rules, by the agent's own means (the others: in the first
+@@ -542,6 +628,9 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+         spec.env["COPILOT_CUSTOM_INSTRUCTIONS_DIRS"] =
+             file->DirName().AsUTF8Unsafe();
+       }
++    } else if (kind == "droid") {
++      spec.argv.push_back("--append-system-prompt");
++      spec.argv.push_back(rules);
+     }
+   }
+   if (!claude_appends.empty()) {
+@@ -569,9 +658,11 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+         .Set("command", bridge.command)
+         .Set("args", bridge_args.Clone());
+   };
+-  const bool cursor_in_studio =
+-      kind == "cursor" && !bridge.studio_task_dir.empty();
+-  if (agent->mcp || cursor_in_studio) {
++  // Cursor and Droid read servers only from the project's own file: one is
++  // written in the folders Studio makes for its tasks, never in the person's.
++  const bool folder_file = (kind == "cursor" || kind == "droid") &&
++                           !bridge.studio_task_dir.empty();
++  if (agent->mcp || folder_file) {
+     spec.browser_tools = true;
+     if (kind == "claude") {
+       base::DictValue servers =
+@@ -664,16 +755,29 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+                                   : "QWEN_CODE_SYSTEM_DEFAULTS_PATH"] =
+             file->AsUTF8Unsafe();
+       }
+-    } else if (cursor_in_studio) {
+-      // A folder Studio made for the task (never the person's own): its
+-      // .cursor/mcp.json, and the servers in it approved for the session.
++    } else if (kind == "amp") {
++      // Its option takes the servers themselves, on top of the person's own.
+       base::DictValue servers =
+           base::DictValue().Set("meridian", meridian_server());
+       if (!bridge.figma_url.empty()) {
+         servers.Set("figma", base::DictValue().Set("url", bridge.figma_url));
+       }
+-      const base::FilePath folder =
+-          bridge.studio_task_dir.AppendASCII(".cursor");
++      spec.argv.push_back("--mcp-config");
++      spec.argv.push_back(base::WriteJson(servers).value_or("{}"));
++    } else if (folder_file) {
++      // .cursor/mcp.json (its servers approved for the session) or
++      // .factory/mcp.json.
++      base::DictValue servers =
++          base::DictValue().Set("meridian", meridian_server());
++      if (!bridge.figma_url.empty()) {
++        base::DictValue figma = base::DictValue().Set("url", bridge.figma_url);
++        if (kind == "droid") {
++          figma.Set("type", "http");
++        }
++        servers.Set("figma", std::move(figma));
++      }
++      const base::FilePath folder = bridge.studio_task_dir.AppendASCII(
++          kind == "droid" ? ".factory" : ".cursor");
+       if (base::CreateDirectory(folder) &&
+           base::WriteFile(
+               folder.AppendASCII("mcp.json"),
+@@ -681,7 +785,9 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+                   base::DictValue().Set("mcpServers", std::move(servers)),
+                   base::JSONWriter::OPTIONS_PRETTY_PRINT)
+                   .value_or("{}"))) {
+-        spec.argv.push_back("--approve-mcps");
++        if (kind == "cursor") {
++          spec.argv.push_back("--approve-mcps");
++        }
+       } else {
+         spec.browser_tools = false;
+       }
+diff --git a/chrome/browser/meridian/workbench/agents.h b/chrome/browser/meridian/workbench/agents.h
+index 15c376243ce..f053961138f 100644
+--- a/chrome/browser/meridian/workbench/agents.h
++++ b/chrome/browser/meridian/workbench/agents.h
+@@ -65,6 +65,8 @@ struct McpBridge {
+   // How hard it thinks, picked there too (IsAgentEffort), "" = the agent's
+   // own. Claude Code and Codex.
+   std::string effort;
++  // The id of the new session, for an agent that takes one (NamesItsSession).
++  std::string new_session_id;
+   // Studio: the task's own folder in Studio's home (empty: the person's own
+   // folder). Cursor reads MCP servers only from a project's
+   // .cursor/mcp.json, so Studio writes one there, in its own folders only.
+@@ -84,6 +86,23 @@ bool IsAgentModelName(std::string_view model);
+ // max.
+ bool IsAgentEffort(std::string_view effort);
+ 
++// Agents that pick a conversation up by its id on their command line, and
++// that id is known here: from their own record of it (agent_insights.h), or
++// given by Meridian (Grok Build).
++bool CanResumeById(std::string_view kind);
++// Whether the agent starts a new session under an id given to it.
++bool NamesItsSession(std::string_view kind);
++// Whether it can go on in a session of its own, the first one left as it is.
++bool CanForkById(std::string_view kind);
++// Puts what picks session `id` up into `argv` ([0] is the agent), for agents
++// other than Claude Code (its own flags: PtyCreate). `go_on`: "continue" as
++// the first prompt, for the one that takes a prompt there (Codex).
++void AddResumeById(std::string_view kind,
++                   const std::string& id,
++                   bool fork,
++                   bool go_on,
++                   std::vector<std::string>& argv);
++
+ // A terminal kind that runs agent <id>'s install command ("install:gemini").
+ inline constexpr char kInstallPrefix[] = "install:";
+ 
+diff --git a/chrome/browser/meridian/workbench/agents_unittest.cc b/chrome/browser/meridian/workbench/agents_unittest.cc
+index d5fa076a2ca..4c3c289154f 100644
+--- a/chrome/browser/meridian/workbench/agents_unittest.cc
++++ b/chrome/browser/meridian/workbench/agents_unittest.cc
+@@ -418,8 +418,14 @@ TEST(WorkbenchAgentsTest, StudioRulesAndToolsReachEveryAgent) {
+   // In the person's own folder: nothing written there.
+   bridge.studio_task_dir = base::FilePath();
+   EXPECT_FALSE(spec("cursor").browser_tools);
+-  // Amp: no tools, no model flag; the rules with the first message.
++  // Amp: the tools in its option; no model flag, the rules with the first
++  // message.
+   LaunchSpec amp = spec("amp");
++  auto mcp = std::ranges::find(amp.argv, "--mcp-config");
++  ASSERT_TRUE(mcp != amp.argv.end() && mcp + 1 != amp.argv.end());
++  EXPECT_NE((mcp + 1)->find("\"meridian\":{\"args\":[\"--mcp-bridge\""),
++            std::string::npos)
++      << *(mcp + 1);
+   EXPECT_EQ(std::ranges::find(amp.argv, "--model"), amp.argv.end());
+   EXPECT_TRUE(StudioIntroInMessage("amp"));
+   EXPECT_FALSE(StudioIntroInMessage("claude"));
+@@ -438,6 +444,78 @@ TEST(WorkbenchAgentsTest, StudioRulesAndToolsReachEveryAgent) {
+ }
+ #endif  // BUILDFLAG(IS_POSIX)
+ 
++#if BUILDFLAG(IS_POSIX)
++TEST(WorkbenchAgentsTest, ModelAndEffortWhereTheAgentTakesThem) {
++  OnlyTestFolders only;
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath root = base::MakeAbsoluteFilePath(temp.GetPath());
++  base::ScopedEnvironmentVariableOverride home("HOME", root.value());
++  StandIn(root, "amp", "--model --effort");
++  StandIn(root, "grok", "--effort");
++  StandIn(root, "droid", "--settings");
++  McpBridge bridge{"/M/Meridian", {"--mcp-bridge"}};
++  bridge.model = "openai/gpt-6";
++  bridge.effort = "high";
++  bridge.new_session_id = "11111111-2222-4333-8444-555555555555";
++  const auto args = [&](const char* kind, LaunchSpec* out = nullptr) {
++    LaunchSpec s =
++        MakeLaunchSpec(kind, root.value(), "/bin/zsh", bridge).value();
++    std::string all = base::JoinString(s.argv, " ") + " ";
++    if (out) {
++      *out = std::move(s);
++    }
++    return all;
++  };
++  EXPECT_NE(args("amp").find(" --model openai/gpt-6 "), std::string::npos);
++  EXPECT_NE(args("amp").find(" --effort high "), std::string::npos);
++  EXPECT_EQ(args("amp").find("--session-id"), std::string::npos);
++  EXPECT_NE(args("grok").find(" --effort high "), std::string::npos);
++  EXPECT_NE(args("grok").find(" --session-id 11111111-2222"),
++            std::string::npos);
++  LaunchSpec droid;
++  EXPECT_EQ(args("droid", &droid).find("--model"), std::string::npos);
++  auto file = std::ranges::find(droid.argv, "--settings");
++  ASSERT_TRUE(file != droid.argv.end() && file + 1 != droid.argv.end());
++  std::string text;
++  ASSERT_TRUE(base::ReadFileToString(
++      base::FilePath::FromUTF8Unsafe(*(file + 1)), &text));
++  std::optional<base::DictValue> settings =
++      base::JSONReader::ReadDict(text, base::JSON_PARSE_RFC);
++  ASSERT_TRUE(settings);
++  EXPECT_EQ(*settings->FindString("model"), "openai/gpt-6");
++  EXPECT_EQ(*settings->FindString("reasoningEffort"), "high");
++  for (const base::FilePath& p : droid.cleanup) {
++    base::DeletePathRecursively(p);
++  }
++}
++#endif
++
++TEST(WorkbenchAgentsTest, ResumesByIdWithEachAgentsOwnFlags) {
++  auto args = [](const char* kind, bool fork = false, bool go_on = false) {
++    std::vector<std::string> argv = {"agent", "--model", "m"};
++    AddResumeById(kind, "id-1", fork, go_on, argv);
++    return base::JoinString(argv, " ");
++  };
++  EXPECT_EQ(args("codex"), "agent resume id-1 --model m");
++  EXPECT_EQ(args("codex", false, true), "agent resume id-1 continue --model m");
++  EXPECT_EQ(args("codex", true), "agent fork id-1 --model m");
++  EXPECT_EQ(args("gemini"), "agent --resume id-1 --model m");
++  EXPECT_EQ(args("qwen"), "agent --resume id-1 --model m");
++  EXPECT_EQ(args("copilot"), "agent --resume=id-1 --model m");
++  EXPECT_EQ(args("opencode"), "agent --session id-1 --model m");
++  EXPECT_EQ(args("opencode", true), "agent --session id-1 --fork --model m");
++  EXPECT_EQ(args("grok", true), "agent --resume id-1 --fork-session --model m");
++  EXPECT_EQ(args("droid"), "agent --resume id-1 --model m");
++  EXPECT_EQ(args("droid", true), "agent --fork id-1 --model m");
++  // No prompt of ours for an agent that isn't known to take one there.
++  EXPECT_EQ(args("gemini", false, true), args("gemini"));
++  for (const char* kind : {"amp", "goose", "cursor", "shell"}) {
++    EXPECT_FALSE(CanResumeById(kind)) << kind;
++  }
++  EXPECT_FALSE(CanForkById("gemini"));
++}
++
+ TEST(WorkbenchAgentsTest, ModelNamesAreNamesOnly) {
+   EXPECT_TRUE(IsAgentModelName("sonnet"));
+   EXPECT_TRUE(IsAgentModelName("gpt-5.5-codex"));
+diff --git a/chrome/browser/meridian/workbench/claude_commands.cc b/chrome/browser/meridian/workbench/claude_commands.cc
+index b128cb7a237..8c1f2eb429e 100644
+--- a/chrome/browser/meridian/workbench/claude_commands.cc
++++ b/chrome/browser/meridian/workbench/claude_commands.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/meridian/workbench/claude_commands.h"
+ 
++#include <algorithm>
+ #include <deque>
+ #include <map>
+ #include <optional>
+@@ -93,6 +94,41 @@ std::optional<Head> ReadHead(const base::FilePath& file) {
+   return head;
+ }
+ 
++// Gemini CLI's commands are TOML files: their one-line description.
++std::optional<Head> ReadTomlHead(const base::FilePath& file) {
++  std::string text;
++  if (!base::ReadFileToStringWithMaxSize(file, &text, kMaxFile) &&
++      text.empty()) {
++    return std::nullopt;
++  }
++  Head head;
++  for (std::string_view line : base::SplitStringPiece(
++           text, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
++    const size_t eq = line.find('=');
++    if (eq == std::string_view::npos ||
++        base::TrimWhitespaceASCII(line.substr(0, eq), base::TRIM_ALL) !=
++            "description") {
++      continue;
++    }
++    const std::string value = Unquote(line.substr(eq + 1));
++    if (base::IsStringUTF8(value) && !value.starts_with("\"\"")) {
++      base::TruncateUTF8ToByteSize(value, kMaxAbout, &head.about);
++    }
++    break;
++  }
++  return head;
++}
++
++// How an agent names the commands in its folder.
++struct Naming {
++  // Between a folder and what is in it: "git:commit", "git/commit"; "" when
++  // the folder isn't part of the name.
++  const char* between = ":";
++  // A file's name made lower case, with - for what isn't a letter or digit.
++  bool slug = false;
++  bool toml = false;
++};
++
+ class Found {
+  public:
+   void Add(std::string name, const Head& head, const char* source) {
+@@ -109,7 +145,13 @@ class Found {
+                  const std::string& prefix,
+                  const char* source,
+                  const base::FilePath& within = {}) {
+-    const base::FilePath skills = dir.AppendASCII("skills");
++    AddSkills(dir.AppendASCII("skills"), prefix, source);
++    AddCommands(dir.AppendASCII("commands"), prefix, source, within, {});
++  }
++
++  void AddSkills(const base::FilePath& skills,
++                 const std::string& prefix,
++                 const char* source) {
+     base::FileEnumerator s(skills, false, base::FileEnumerator::DIRECTORIES);
+     size_t folders_seen = 0;
+     for (base::FilePath p = s.Next();
+@@ -118,7 +160,13 @@ class Found {
+         Add(prefix + p.BaseName().AsUTF8Unsafe(), *head, source);
+       }
+     }
+-    const base::FilePath commands = dir.AppendASCII("commands");
++  }
++
++  void AddCommands(const base::FilePath& commands,
++                   const std::string& prefix,
++                   const char* source,
++                   const base::FilePath& within,
++                   const Naming& naming) {
+     // Folder by folder, so many entries at most: a link in a cloned repository
+     // may point at the whole disk.
+     size_t seen = 0;
+@@ -146,16 +194,32 @@ class Found {
+           continue;
+         }
+         base::FilePath rel;
+-        if (!p.MatchesExtension(FILE_PATH_LITERAL(".md")) ||
++        if (!p.MatchesExtension(naming.toml ? FILE_PATH_LITERAL(".toml")
++                                            : FILE_PATH_LITERAL(".md")) ||
+             !commands.AppendRelativePath(p, &rel)) {
+           continue;
+         }
+-        if (std::optional<Head> head = ReadHead(p)) {
++        if (std::optional<Head> head =
++                naming.toml ? ReadTomlHead(p) : ReadHead(p)) {
+           // A folder is a namespace: git/commit.md is /git:commit.
++          if (!*naming.between) {
++            rel = rel.BaseName();
++          }
+           std::string name = rel.RemoveExtension()
+                                  .NormalizePathSeparatorsTo('/')
+                                  .AsUTF8Unsafe();
+-          base::ReplaceChars(name, "/", ":", &name);
++          base::ReplaceChars(name, "/", naming.between, &name);
++          if (naming.slug) {
++            name = base::ToLowerASCII(name);
++            std::ranges::replace_if(
++                name,
++                [](char c) {
++                  return base::IsAsciiWhitespace(c) ||
++                         (base::IsAsciiPrintable(c) &&
++                          !base::IsAsciiAlphaNumeric(c) && c != '_');
++                },
++                '-');
++          }
+           Add(prefix + name, *head, source);
+         }
+       }
+@@ -244,4 +308,39 @@ std::vector<ClaudeCommand> FindClaudeCommands(const base::FilePath& config,
+   return found.Take();
+ }
+ 
++std::vector<ClaudeCommand> FindAgentCommands(std::string_view kind,
++                                             const base::FilePath& home,
++                                             const base::FilePath& root) {
++  Found found;
++  const base::FilePath real = base::MakeAbsoluteFilePath(root);
++  if (real.empty()) {
++    return {};
++  }
++  const auto commands = [&](const char* in_root, const char* in_home,
++                            const Naming& naming) {
++    found.AddCommands(root.AppendASCII(in_root), "", "repo", real, naming);
++    found.AddCommands(home.AppendASCII(in_home), "", "you", {}, naming);
++  };
++  if (kind == "gemini") {
++    commands(".gemini/commands", ".gemini/commands", {.toml = true});
++  } else if (kind == "qwen") {
++    commands(".qwen/commands", ".qwen/commands", {});
++  } else if (kind == "opencode") {
++    commands(".opencode/commands", ".config/opencode/commands",
++             {.between = "/"});
++  } else if (kind == "droid") {
++    commands(".factory/commands", ".factory/commands",
++             {.between = "", .slug = true});
++  } else if (kind == "copilot") {
++    for (const char* dir : {".github/skills", ".claude/skills",
++                            ".agents/skills"}) {
++      found.AddSkills(root.AppendASCII(dir), "", "repo");
++    }
++    for (const char* dir : {".copilot/skills", ".agents/skills"}) {
++      found.AddSkills(home.AppendASCII(dir), "", "you");
++    }
++  }
++  return found.Take();
++}
++
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/claude_commands.h b/chrome/browser/meridian/workbench/claude_commands.h
+index ce8537fab5a..9518d3815f4 100644
+--- a/chrome/browser/meridian/workbench/claude_commands.h
++++ b/chrome/browser/meridian/workbench/claude_commands.h
+@@ -6,6 +6,7 @@
+ #define CHROME_BROWSER_MERIDIAN_WORKBENCH_CLAUDE_COMMANDS_H_
+ 
+ #include <string>
++#include <string_view>
+ #include <vector>
+ 
+ #include "base/files/file_path.h"
+@@ -32,6 +33,13 @@ struct ClaudeCommand {
+ std::vector<ClaudeCommand> FindClaudeCommands(const base::FilePath& config,
+                                               const base::FilePath& root);
+ 
++// Blocking. The same for another agent `kind`, from the folders it documents:
++// Gemini, Qwen Code, OpenCode, Droid (commands) and Copilot (skills). None for
++// the rest.
++std::vector<ClaudeCommand> FindAgentCommands(std::string_view kind,
++                                             const base::FilePath& home,
++                                             const base::FilePath& root);
++
+ }  // namespace meridian::workbench
+ 
+ #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_CLAUDE_COMMANDS_H_
+diff --git a/chrome/browser/meridian/workbench/claude_commands_unittest.cc b/chrome/browser/meridian/workbench/claude_commands_unittest.cc
+index 598ccd8b4b2..f292f83eafe 100644
+--- a/chrome/browser/meridian/workbench/claude_commands_unittest.cc
++++ b/chrome/browser/meridian/workbench/claude_commands_unittest.cc
+@@ -71,6 +71,33 @@ TEST_F(ClaudeCommandsTest, RepositoryThenPerson) {
+                          "notes|Keeps notes|you"}));
+ }
+ 
++TEST_F(ClaudeCommandsTest, OtherAgentsKeepTheirsInTheirOwnFolders) {
++  const base::FilePath home = tmp_.GetPath().AppendASCII("home");
++  const auto names = [&](const char* kind) {
++    std::string out;
++    for (const ClaudeCommand& c : FindAgentCommands(kind, home, root_)) {
++      out += c.name + "|" + c.about + "|" + c.source + " ";
++    }
++    return out;
++  };
++  Write(root_.AppendASCII(".gemini/commands/git/commit.toml"),
++        "description = \"Commit it\"\nprompt = \"x\"\n");
++  Write(home.AppendASCII(".gemini/commands/test.toml"), "prompt = \"x\"\n");
++  EXPECT_EQ(names("gemini"), "git:commit|Commit it|repo test||you ");
++  Write(root_.AppendASCII(".qwen/commands/git/commit.md"), "x");
++  EXPECT_EQ(names("qwen"), "git:commit||repo ");
++  Write(root_.AppendASCII(".opencode/commands/team/review.md"),
++        "---\ndescription: Look\n---\n");
++  Write(home.AppendASCII(".config/opencode/commands/mine.md"), "x");
++  EXPECT_EQ(names("opencode"), "mine||you team/review|Look|repo ");
++  Write(root_.AppendASCII(".factory/commands/sub/Code Review.md"), "x");
++  EXPECT_EQ(names("droid"), "code-review||repo ");
++  Write(root_.AppendASCII(".github/skills/ship/SKILL.md"),
++        "---\ndescription: Ships\n---\n");
++  EXPECT_EQ(names("copilot"), "ship|Ships|repo ");
++  EXPECT_EQ(names("amp"), "");
++}
++
+ TEST_F(ClaudeCommandsTest, LongTextIsCutOnAWholeLetter) {
+   std::string text;
+   for (int i = 0; i < 300; ++i) {
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index 09074832a33..a44d89f9e01 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -28,6 +28,7 @@
+ #include "chrome/browser/meridian/space_profiles.h"
+ #include "chrome/browser/meridian/test_switches.h"
+ #include "chrome/browser/meridian/workbench/agent_insights.h"
++#include "chrome/browser/meridian/workbench/agents.h"
+ #include "chrome/browser/meridian/workbench/studio_point.h"
+ #include "chrome/browser/meridian/workbench/workbench_handler.h"
+ #include "chrome/browser/meridian/workbench/workbench_source.h"
+@@ -58,6 +59,104 @@ StudioPoint* WorkbenchHandler::studio_point() {
+   return studio_point_.get();
+ }
+ 
++WorkbenchHandler::AgentSearch::AgentSearch() = default;
++WorkbenchHandler::AgentSearch::AgentSearch(AgentSearch&&) = default;
++WorkbenchHandler::AgentSearch::~AgentSearch() = default;
++
++std::optional<AgentSession> WorkbenchHandler::AgentSearch::Run() const {
++  if (!format) {
++    AgentSession droid;
++    droid.session_id = FindDroidSession(home, cwd, since, until, resumed, taken,
++                                        current, rival);
++    return droid;
++  }
++  return FindAgentSession(*format, home, hermetic, cwd, since, until,
++                          account_env, resumed, taken, current, rival);
++}
++
++WorkbenchHandler::AgentSearch WorkbenchHandler::SearchFor(
++    const std::string& term_id) {
++  const Term& term = terms_.at(term_id);
++  AgentSearch out;
++  out.format = InsightsFormatOf(term.kind);
++  // Tests point Meridian at their own agents' homes.
++  out.hermetic = HasTestSwitch("meridian-agent-home");
++  out.home = out.hermetic ? TestSwitchPath("meridian-agent-home")
++                          : base::GetHomeDir();
++  out.cwd =
++      base::FilePath::FromUTF8Unsafe(term.cwd.empty() ? term.root : term.cwd);
++  out.since = term.started;
++  out.account_env = term.account_env;
++  out.resumed = term.resumed;
++  if (const std::string* id = term.meta.FindString("sessionId")) {
++    out.current = *id;
++    // Adopted after a restart: the one the page knew it was in.
++    if (out.resumed.empty() && term.started.is_null()) {
++      out.resumed = *id;
++    }
++  }
++  // The next terminal of the same agent in the same folder took over then.
++  for (const auto& [id, other] : terms_) {
++    if (id != term_id && other.kind == term.kind && other.cwd == term.cwd &&
++        other.account_env == term.account_env && other.resumed.empty() &&
++        !other.started.is_null() && other.started > term.started &&
++        (out.until.is_null() || other.started < out.until)) {
++      out.until = other.started;
++    }
++  }
++  for (WorkbenchHandler* h : All()) {
++    if (h->profile_ != profile_) {
++      continue;
++    }
++    for (const auto& [id, other] : h->terms_) {
++      if ((h == this && id == term_id) || other.kind != term.kind) {
++        continue;
++      }
++      const std::string* in = other.meta.FindString("sessionId");
++      if (in && !in->empty()) {
++        out.taken.insert(*in);
++      } else if (!other.resumed.empty()) {
++        out.taken.insert(other.resumed);
++      } else if (other.terminal && other.exited.is_none() &&
++                 other.cwd == term.cwd && !other.started.is_null() &&
++                 (out.rival.is_null() || other.started < out.rival)) {
++        out.rival = other.started;
++      }
++    }
++  }
++  return out;
++}
++
++void WorkbenchHandler::AgentSessionId(const std::string& term_id,
++                                      Reply reply) {
++  const Term& term = terms_.at(term_id);
++  if (!CanResumeById(term.kind) ||
++      (!InsightsFormatOf(term.kind) && term.kind != "droid")) {
++    return std::move(reply).Run(base::Value(term.resumed));
++  }
++  files_->PostTaskAndReplyWithResult(
++      FROM_HERE,
++      base::BindOnce([](AgentSearch search) { return search.Run(); },
++                     SearchFor(term_id)),
++      base::BindOnce(
++          [](base::WeakPtr<WorkbenchHandler> self, std::string term_id,
++             Reply reply, std::optional<AgentSession> session) {
++            if (!session || !mission::IsSessionId(session->session_id)) {
++              return std::move(reply).Run(base::Value(std::string()));
++            }
++            // Studio's chat follows it to a new session (/clear).
++            if (self) {
++              auto it = self->studio_sessions_.find(term_id);
++              if (it != self->studio_sessions_.end() &&
++                  it->second.session_id != session->session_id) {
++                self->studio_sessions_.erase(it);
++              }
++            }
++            std::move(reply).Run(base::Value(session->session_id));
++          },
++          weak_factory_.GetWeakPtr(), term_id, std::move(reply)));
++}
++
+ void WorkbenchHandler::StudioAgentTranscript(const std::string& term_id,
+                                              int64_t offset,
+                                              const std::string& mode,
+@@ -73,37 +172,16 @@ void WorkbenchHandler::StudioAgentTranscript(const std::string& term_id,
+                                                 .Set("text", "")
+                                                 .Set("reset", false)));
+   }
+-  // The next terminal of the same agent in the same folder took over then.
+-  base::Time until;
+-  for (const auto& [id, other] : terms_) {
+-    if (id != term_id && other.kind == term.kind && other.cwd == term.cwd &&
+-        other.account_env == term.account_env && !other.started.is_null() &&
+-        other.started > term.started &&
+-        (until.is_null() || other.started < until)) {
+-      until = other.started;
+-    }
+-  }
+-  const bool hermetic = HasTestSwitch("meridian-agent-home");
+-  const base::FilePath home =
+-      hermetic ? TestSwitchPath("meridian-agent-home") : base::GetHomeDir();
+   std::optional<AgentSession> known;
+   if (auto it = studio_sessions_.find(term_id); it != studio_sessions_.end()) {
+     known = it->second;
+   }
+-  const base::FilePath cwd = base::FilePath::FromUTF8Unsafe(
+-      term.cwd.empty() ? term.root : term.cwd);
+   files_->PostTaskAndReplyWithResult(
+       FROM_HERE,
+       base::BindOnce(
+           [](AgentFormat format, std::optional<AgentSession> known,
+-             base::FilePath home, bool hermetic, base::FilePath cwd,
+-             base::Time since, base::Time until,
+-             std::map<std::string, std::string> account_env, int64_t offset,
+-             std::string mode) {
+-            std::optional<AgentSession> session =
+-                known ? known
+-                      : FindAgentSession(format, home, hermetic, cwd, since,
+-                                         until, account_env);
++             AgentSearch search, int64_t offset, std::string mode) {
++            std::optional<AgentSession> session = known ? known : search.Run();
+             base::DictValue out;
+             if (!session) {
+               out = base::DictValue()
+@@ -130,8 +208,7 @@ void WorkbenchHandler::StudioAgentTranscript(const std::string& term_id,
+             out.Set("format", StudioTranscriptFormat(format));
+             return std::make_pair(std::move(session), std::move(out));
+           },
+-          *format, std::move(known), home, hermetic, cwd, term.started, until,
+-          term.account_env, offset, mode),
++          *format, std::move(known), SearchFor(term_id), offset, mode),
+       base::BindOnce(
+           [](base::WeakPtr<WorkbenchHandler> self, std::string term_id,
+              Reply reply,
+@@ -332,6 +409,12 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+   const int self = tab ? tab->GetHandle().raw_value() : 0;
+   mission::MissionControl* mission =
+       mission::MissionControlFactory::GetForProfile(profile_);
++  if (method == "studioAgentSession") {
++    if (!terms_.contains(str(0))) {
++      return std::move(reply).Run(base::unexpected("No such terminal."));
++    }
++    return AgentSessionId(str(0), std::move(reply));
++  }
+   if (method == "studioTranscript") {
+     // Only a terminal of this page, and only its own session's transcript.
+     const std::string term = str(0);
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 221530e715b..f7652e54db2 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -135,6 +135,18 @@ std::map<content::WebContents*, WorkbenchHandler*>& Handlers() {
+   return *handlers;
+ }
+ 
++// The «/» commands as the page gets them.
++base::Value CommandList(std::vector<ClaudeCommand> all) {
++  base::ListValue out;
++  for (ClaudeCommand& c : all) {
++    out.Append(base::DictValue()
++                   .Set("name", std::move(c.name))
++                   .Set("about", std::move(c.about))
++                   .Set("source", std::move(c.source)));
++  }
++  return base::Value(std::move(out));
++}
++
+ constexpr size_t kMaxTerminals = 12;
+ constexpr size_t kScrollbackBytes = 256 * 1024;
+ 
+@@ -1830,6 +1842,29 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+   }
+   if (method == "claudeCommands") {
+     // [{name, about, source}], for the account a new chat here gets.
++    // Of another agent, named: from its own folders.
++    if (params.size() > 0 && params[0].is_string() &&
++        params[0].GetString() != "claude") {
++      if (!project_) {
++        return std::move(reply).Run(base::Value(base::ListValue()));
++      }
++      base::ThreadPool::PostTaskAndReplyWithResult(
++          FROM_HERE,
++          {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
++           base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
++          base::BindOnce(
++              [](std::string kind, base::FilePath home,
++                 base::FilePath root) -> Result {
++                return CommandList(FindAgentCommands(kind, home, root));
++              },
++              params[0].GetString(),
++              HasTestSwitch("meridian-agent-home")
++                  ? TestSwitchPath("meridian-agent-home")
++                  : base::GetHomeDir(),
++              project_->root()),
++          std::move(reply));
++      return;
++    }
+     return ClaudeCommands(std::move(reply));
+   }
+   if (method == "termImage" || method == "termImageInfo" ||
+@@ -2068,8 +2103,8 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+         base::DictValue entry;
+         entry.Set("id", *id);
+         entry.Set("name", short_name);
+-        // Claude Code (also started in a shell tab) or Codex.
+-        entry.Set("kind", kind && *kind == "codex" ? "codex" : "claude");
++        // Claude Code (also started in a shell tab) or another agent.
++        entry.Set("kind", kind && CanResumeById(*kind) ? *kind : "claude");
+         if (mode && mission::IsResumablePermissionMode(*mode)) {
+           entry.Set("mode", *mode);
+         }
+@@ -4025,14 +4060,7 @@ void WorkbenchHandler::ClaudeCommands(Reply reply) {
+                  base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
+                 base::BindOnce(
+                     [](base::FilePath config, base::FilePath root) -> Result {
+-                      base::ListValue out;
+-                      for (ClaudeCommand& c : FindClaudeCommands(config, root)) {
+-                        out.Append(base::DictValue()
+-                                       .Set("name", std::move(c.name))
+-                                       .Set("about", std::move(c.about))
+-                                       .Set("source", std::move(c.source)));
+-                      }
+-                      return base::Value(std::move(out));
++                      return CommandList(FindClaudeCommands(config, root));
+                     },
+                     std::move(config), std::move(root)),
+                 std::move(reply));
+@@ -4518,10 +4546,10 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+                 opts.FindBool("resume").value_or(false);
+   // Or one session by its id: the Workbench reopening its Claude tabs after
+   // the browser restarted.
+-  // (Codex too: `codex resume <id>`.)
++  // (The other agents by their own flags: AddResumeById.)
+   std::string resume_id;
+   if (const std::string* sid = opts.FindString("resumeId");
+-      (kind == "claude" || kind == "codex") && sid &&
++      CanResumeById(kind) && sid &&
+       mission::IsSessionId(*sid)) {
+     resume_id = *sid;
+   }
+@@ -4738,9 +4766,16 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+     studio_config_dir = it->second;
+   }
+   const bool fork = opts.FindBool("resumeFork").value_or(false);
+-  if (fork && (resume_id.empty() || kind != "claude")) {
++  if (fork && (resume_id.empty() || !CanForkById(kind))) {
+     return std::move(reply).Run(
+-        base::unexpected("Only a Claude Code chat can be branched."));
++        base::unexpected("This agent can’t branch a chat."));
++  }
++  // The session this terminal is in from the start: the one picked up, or
++  // the one it begins, for an agent that takes its id.
++  std::string own_session = fork ? std::string() : resume_id;
++  if (resume_id.empty() && NamesItsSession(kind)) {
++    own_session = base::Uuid::GenerateRandomV4().AsLowercaseString();
++    bridge.new_session_id = own_session;
+   }
+   files_->PostTaskAndReplyWithResult(
+       FROM_HERE,
+@@ -4808,13 +4843,9 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+               }
+             }
+             if (spec.has_value() && !resume_id.empty() &&
+-                !spec->argv.empty() && kind == "codex") {
+-              // `codex resume <id> [prompt]`.
+-              if (resume_continue) {
+-                spec->argv.insert(spec->argv.begin() + 1, "continue");
+-              }
+-              spec->argv.insert(spec->argv.begin() + 1, resume_id);
+-              spec->argv.insert(spec->argv.begin() + 1, "resume");
++                !spec->argv.empty() && kind != "claude") {
++              AddResumeById(kind, resume_id, fork, resume_continue,
++                            spec->argv);
+             } else if (spec.has_value() && !resume_id.empty() &&
+                        !spec->argv.empty()) {
+               // The prompt last, after "--": --mcp-config takes every word
+@@ -4906,7 +4937,8 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+              std::string mission_kind, bool in_shell,
+              std::map<std::string, std::string> account_env,
+              std::string account, std::string task_dir,
+-             base::FilePath copy_dir, std::string studio_intro, Reply reply,
++             base::FilePath copy_dir, std::string studio_intro,
++             std::string own_session, Reply reply,
+              std::pair<base::expected<LaunchSpec, std::string>,
+                        std::map<std::string, std::string>> made) {
+             mission::MissionControl* mission =
+@@ -4982,7 +5014,11 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+             term.account = account;
+             term.account_env = account_env;
+             term.cwd = run.cwd;
++            term.resumed = own_session;
+             base::DictValue extra;
++            if (!own_session.empty()) {
++              extra.Set("sessionId", own_session);
++            }
+             base::ListValue notes;
+             for (const std::string& n : spec->notes) {
+               notes.Append(n);
+@@ -5054,27 +5090,18 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+           shell_claude, std::move(account_env), std::move(account),
+           std::move(task_dir), copy_dir,
+           studio && StudioIntroInMessage(kind) ? StudioRules() : std::string(),
+-          std::move(reply)));
++          std::move(own_session), std::move(reply)));
++}
++
++// static
++const std::set<WorkbenchHandler*>& WorkbenchHandler::All() {
++  return Everyone();
+ }
+ 
+ void WorkbenchHandler::AgentInsights(const std::string& term_id,
+                                      AgentFormat format,
+                                      Reply reply) {
+   const Term& term = terms_.at(term_id);
+-  // The next terminal of the same agent in this project took over from then.
+-  base::Time until;
+-  for (const auto& [id, other] : terms_) {
+-    if (id != term_id && other.kind == term.kind &&
+-        other.account_env == term.account_env && !other.started.is_null() &&
+-        other.started > term.started &&
+-        (until.is_null() || other.started < until)) {
+-      until = other.started;
+-    }
+-  }
+-  // Tests point Meridian at their own agents' homes.
+-  const bool hermetic = HasTestSwitch("meridian-agent-home");
+-  const base::FilePath home =
+-      hermetic ? TestSwitchPath("meridian-agent-home") : base::GetHomeDir();
+   std::unique_ptr<AgentReader> state = std::move(agent_readers_[term_id]);
+   agent_readers_.erase(term_id);
+   if (!state) {
+@@ -5098,11 +5125,8 @@ void WorkbenchHandler::AgentInsights(const std::string& term_id,
+       FROM_HERE,
+       base::BindOnce(
+           [](std::unique_ptr<AgentReader> state, AgentFormat format,
+-             base::FilePath home, bool hermetic, base::FilePath root,
+-             base::Time since, base::Time until, std::string label,
+-             std::map<std::string, std::string> account_env) -> Done {
+-            std::optional<AgentSession> session = FindAgentSession(
+-                format, home, hermetic, root, since, until, account_env);
++             AgentSearch search, std::string label) -> Done {
++            std::optional<AgentSession> session = search.Run();
+             if (!session) {
+               return {std::move(state),
+                       base::unexpected("No session data yet: it comes with " +
+@@ -5123,8 +5147,7 @@ void WorkbenchHandler::AgentInsights(const std::string& term_id,
+             base::DictValue result = state->insights->Result(std::nullopt);
+             return {std::move(state), base::Value(std::move(result))};
+           },
+-          std::move(state), format, home, hermetic, project_->root(),
+-          term.started, until, label, term.account_env),
++          std::move(state), format, SearchFor(term_id), label),
+       base::BindOnce(
+           [](base::WeakPtr<WorkbenchHandler> self, std::string term_id,
+              Reply reply, Done done) {
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
+index ba19b63eecf..4a6517d88f0 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.h
++++ b/chrome/browser/meridian/workbench/workbench_handler.h
+@@ -154,6 +154,8 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+     // agent's session is found by it.
+     std::string cwd;
+     base::DictValue meta;
++    // The session it picked up by its id when it started ("": a new one).
++    std::string resumed;
+     // The space's AI account it runs as (ai/account_prefs.h): its name ("" =
+     // the default) and the variables that say so, for Context Insights.
+     std::string account;
+@@ -209,6 +211,33 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+   void DispatchStudio(const std::string& method,
+                       const base::ListValue& params,
+                       Reply reply);
++  // What tells which session of an agent's own records is a terminal's
++  // (agent_insights.h FindAgentSession), from this page and the profile's
++  // other Workbench tabs. Run() blocks.
++  struct AgentSearch {
++    AgentSearch();
++    AgentSearch(AgentSearch&&);
++    ~AgentSearch();
++    std::optional<AgentSession> Run() const;
++    // The kind's record; none for Droid, whose session only has an id.
++    std::optional<AgentFormat> format;
++    base::FilePath home;
++    bool hermetic = false;
++    base::FilePath cwd;
++    base::Time since;
++    base::Time until;
++    std::map<std::string, std::string> account_env;
++    std::string resumed;
++    std::set<std::string> taken;
++    std::string current;
++    base::Time rival;
++  };
++  // Every Workbench handler alive.
++  static const std::set<WorkbenchHandler*>& All();
++  AgentSearch SearchFor(const std::string& term_id);
++  // The id of the session an agent's terminal is in ("" : none yet), to
++  // pick the chat up again later.
++  void AgentSessionId(const std::string& term_id, Reply reply);
+   // Studio's chat of an agent other than Claude Code: its own record
+   // (agent_insights.h FindAgentSession), read like a Claude transcript.
+   void StudioAgentTranscript(const std::string& term_id,
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent_logos.ts b/chrome/browser/resources/webui_browser/meridian/agent_logos.ts
+index 411755caa44..bb39b84ad77 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent_logos.ts
++++ b/chrome/browser/resources/webui_browser/meridian/agent_logos.ts
+@@ -22,6 +22,7 @@ const DRAW: {[key: string]: Draw} = {
+   'lmstudio': (s: number, id: string) => html`<svg class="agent-logo is-mark" data-logo="lmstudio" width="${s}" height="${s}" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><path fill="url(#${id})" d="M0 179.2C0 116.474 0 85.1112 12.2073 61.1531C22.9451 40.0789 40.0789 22.9451 61.1531 12.2073C85.1112 0 116.474 0 179.2 0H332.8C395.526 0 426.889 0 450.847 12.2073C471.921 22.9451 489.055 40.0789 499.793 61.1531C512 85.1112 512 116.474 512 179.2V332.8C512 395.526 512 426.889 499.793 450.847C489.055 471.921 471.921 489.055 450.847 499.793C426.889 512 395.526 512 332.8 512H179.2C116.474 512 85.1112 512 61.1531 499.793C40.0789 489.055 22.9451 471.921 12.2073 450.847C0 426.889 0 395.526 0 332.8V179.2Z"/><g fill="#fff"><rect opacity=".25" x="128" y="84" width="224" height="44" rx="22"/><rect x="64" y="84" width="224" height="44" rx="22"/><rect opacity=".25" x="224" y="144" width="224" height="44" rx="22"/><rect x="160" y="144" width="224" height="44" rx="22"/><rect opacity=".25" x="168" y="204" width="224" height="44" rx="22"/><rect x="104" y="204" width="224" height="44" rx="22"/><rect opacity=".25" x="112" y="264" width="224" height="44" rx="22"/><rect x="48" y="264" width="224" height="44" rx="22"/><rect opacity=".25" x="176" y="324" width="224" height="44" rx="22"/><rect x="112" y="324" width="224" height="44" rx="22"/><rect opacity=".25" x="304" y="384" width="152" height="44" rx="22"/><rect x="240" y="384" width="152" height="44" rx="22"/></g><defs><linearGradient id="${id}" x1="-219.792" y1="229.426" x2="239.06" y2="702.601" gradientUnits="userSpaceOnUse"><stop stop-color="#6E7EF3"/><stop offset="1" stop-color="#4F13BE"/></linearGradient></defs></svg>`,
+   'tile:cli': (s: number, _id: string) => html`<svg class="agent-logo is-tile" data-logo="tile:cli" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="6" fill="currentColor" opacity=".11"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity=".78" d="m7.5 8.5 3.5 3.5-3.5 3.5M12.5 16h4"/></svg>`,
+   'tile:app': (s: number, _id: string) => html`<svg class="agent-logo is-tile" data-logo="tile:app" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="6" fill="currentColor" opacity=".11"/><rect fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity=".78" x="6" y="7" width="12" height="10" rx="1.6"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity=".78" d="M6 10h12"/></svg>`,
++  'tile:agent': (s: number, _id: string) => html`<svg class="agent-logo is-tile" data-logo="tile:agent" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="6" fill="currentColor" opacity=".11"/><path fill="currentColor" opacity=".9" d="M12 5.2c.5 3.3 1.5 5.3 3.3 6.1 0 0 .9.4 3.5.7-2.6.3-3.5.7-3.5.7-1.8.8-2.8 2.8-3.3 6.1-.5-3.3-1.5-5.3-3.3-6.1 0 0-.9-.4-3.5-.7 2.6-.3 3.5-.7 3.5-.7 1.8-.8 2.8-2.8 3.3-6.1z"/></svg>`,
+   'tile:model': (s: number, _id: string) => html`<svg class="agent-logo is-tile" data-logo="tile:model" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="6" fill="currentColor" opacity=".11"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity=".78" d="M12 6.5v3M12 14.5v3M6.5 12h3M14.5 12h3M8.6 8.6l1.6 1.6M13.8 13.8l1.6 1.6M15.4 8.6l-1.6 1.6M10.2 13.8l-1.6 1.6"/></svg>`,
+ };
+ 
+@@ -36,16 +37,16 @@ const ALIASES: {[id: string]: string} = {
+   'qwen': 'qwen',
+   'qwen-code': 'qwen',
+   'lmstudio': 'lmstudio',
+-  'claude': 'tile:cli',
+-  'claude-code': 'tile:cli',
+-  'codex': 'tile:cli',
+-  'amp': 'tile:cli',
+-  'goose': 'tile:cli',
+-  'droid': 'tile:cli',
+-  'pi': 'tile:cli',
++  'claude': 'tile:agent',
++  'claude-code': 'tile:agent',
++  'codex': 'tile:agent',
++  'amp': 'tile:agent',
++  'goose': 'tile:agent',
++  'droid': 'tile:agent',
++  'grok': 'tile:agent',
+   'shell': 'tile:cli',
+-  'sandbox-claude': 'tile:cli',
+-  'sandbox-codex': 'tile:cli',
++  'sandbox-claude': 'tile:agent',
++  'sandbox-codex': 'tile:agent',
+   'sandbox-shell': 'tile:cli',
+   'claude-desktop': 'tile:app',
+   'vscode': 'tile:app',

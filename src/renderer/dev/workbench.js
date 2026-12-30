@@ -1075,6 +1075,7 @@ const AGENT_UI = {
   amp: { label: 'Amp' },
   goose: { label: 'Goose' },
   droid: { label: 'Droid' },
+  grok: { label: 'Grok Build' },
   shell: { label: 'Shell' },
   // Workbench Pro: sandboxed agents (Docker / OrbStack)
   'sandbox-claude': { label: 'Claude Code (sandbox)' },
@@ -1183,7 +1184,7 @@ function askText(title, value = '', hint = '') {
 // Workbench, or never again after "Always start"), the person decides.
 const AGENT_DESTINATION = {
   claude: 'Anthropic (Claude)', codex: 'OpenAI (Codex)', gemini: 'Google (Gemini)', copilot: 'GitHub (Copilot)',
-  cursor: 'Anysphere (Cursor)', qwen: 'Alibaba (Qwen)', amp: 'Sourcegraph (Amp)', droid: 'Factory (Droid)',
+  cursor: 'Anysphere (Cursor)', qwen: 'Alibaba (Qwen)', amp: 'Sourcegraph (Amp)', droid: 'Factory (Droid)', grok: 'xAI (Grok)',
   goose: 'the AI service Goose is set up with', opencode: 'the AI service OpenCode is set up with',
 };
 const agentConsentGiven = new Set();
@@ -2484,7 +2485,7 @@ function mountTerm(info) {
   $('#term-host').appendChild(el);
   const { xterm, fit } = newXterm();
   xterm.open(el);
-  const t = { id: info.id, kind: info.kind, title: info.title, xterm, fit, el, exited: info.exited, browserTools: info.browserTools,
+  const t = { id: info.id, kind: info.kind, sessionDue: 2, title: info.title, xterm, fit, el, exited: info.exited, browserTools: info.browserTools,
     secrets: info.secrets || [], guard: !!info.guard, sandbox: !!info.sandbox, then: info.then || null, root: info.root || S.project?.root || '',
     // The space's AI account it runs as (Settings › AI); '' = the agent's default.
     account: info.account || '' };
@@ -2640,7 +2641,10 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
   // Started from Studio (studio.js): its chat, with Studio's rules.
   if (studio) { t.studio = true; if (taskDir) t.taskDir = taskDir; syncTermMeta(t); }
   // Studio's rules for an agent that gets them only with its first message (agents.cc).
-  if (studio && typeof info.studioIntro === 'string') t.studioIntro = info.studioIntro;
+  // (Picked up again: its first message had them.)
+  if (studio && !resumeId && typeof info.studioIntro === 'string') t.studioIntro = info.studioIntro;
+  // (An agent that starts under an id given to it: Grok Build.)
+  if (!resumeId && typeof info.sessionId === 'string' && info.sessionId) { t.sessionId = info.sessionId; syncTermMeta(t); saveClaudeSessions(); }
   if (resumeId) {
     // (A branch gets an id of its own, which its hooks say.)
     t.sessionId = fork ? '' : resumeId; t.permissionMode = resumeMode || ''; t.model = resumeModel || ''; t.remote = !!resumeRemote;
@@ -2659,7 +2663,7 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
   if (t.guard && kind !== 'shell') t.xterm.writeln(WB_KO ? `\x1b[2mClaude Code가 .env, 키, 인증 정보를 읽기 전에 허용 여부를 묻습니다. 파일 도구는 경로를 검사하지만 셸 명령은 이름만 비교해 일부 접근을 감지하지 못할 수 있습니다.\x1b[0m` : wbZh('\x1b[2mSecret-file guard: Meridian asks before Claude Code reads .env, keys or credentials (file tools by path; shell commands only by a name match, so it is a safety net, not a wall).\x1b[0m'));
   if (info.browserTools && kind !== 'shell') t.xterm.writeln(WB_KO ? `\x1b[2m이 세션에 브라우저 도구가 연결되었습니다. 현재 권한은 ${ACCESS_LABEL[S.info?.agentAccess] || "꺼짐"}입니다. 설정 › AI에서 변경할 수 있습니다.\x1b[0m` : wbZh(`\x1b[2mMeridian browser tools are connected for this session (access: ${ACCESS_LABEL[S.info?.agentAccess] || 'off'} — change it in Settings → AI).\x1b[0m`));
   activateTerm(t);
-  if (restored) continueAfterRestart(t);
+  if (restored) continueAfterRestart(t, kind);
   return t;
 }
 
@@ -2718,7 +2722,7 @@ async function restartSession(t, { mode = t?.permissionMode || '', model = t?.mo
   if (t.root && S.project?.root && t.root !== S.project.root && !(await reposOpen(t.root))) return null;
   if (t.restarting) return null;
   t.restarting = true;
-  const kind = t.kind === 'codex' ? 'codex' : 'claude';
+  const kind = resumeKind(t);
   const { id, sessionId, accountId, resumedWith, studio, taskDir, copy } = t;
   const front = S.activeTerm;
   const at = S.terms.indexOf(t);
@@ -2785,7 +2789,7 @@ async function killTerm(t, { quiet = false } = {}) {
   S.terms.splice(i, 1);
   if (S.activeTerm === t) S.activeTerm = termBeside(t, i);
   if (S.activeTerm) activateTerm(S.activeTerm); else renderTermTabs();
-  if (t.kind === 'claude' || t.kind === 'codex') saveClaudeSessions();
+  if (RESUME_AGENTS.includes(t.kind)) saveClaudeSessions();
 }
 
 function activateTerm(t) {
@@ -2878,7 +2882,7 @@ function saveTermName(t, name, { quiet = false } = {}) {
   if (name) all[t.id] = name; else delete all[t.id];
   try { sessionStorage.setItem('termNames', JSON.stringify(all)); } catch {}
   syncTermMeta(t);
-  if (t.kind === 'claude' || t.kind === 'codex') saveClaudeSessions();
+  if (RESUME_AGENTS.includes(t.kind)) saveClaudeSessions();
   if (!quiet && typeof chatsRenamed === 'function') chatsRenamed(t, name); // Claude Code's own name too (Chats list)
 }
 
@@ -3274,7 +3278,17 @@ async function reattachTerminals() {
 // (`claude --resume <id>`, `codex resume <id>`), in the same order. A tab closed by hand is forgotten.
 // Bypass comes back only for a session the person put in bypass (Meridian's "Restart with bypass",
 // or Claude Code's own mode switch, which its hooks report).
-const RESUMABLE = (t) => (t.kind === 'claude' || t.kind === 'shell' || t.kind === 'codex');
+// The other agents pick a conversation up by its id too (agents.cc CanResumeById); Gemini, Qwen Code,
+// Copilot, OpenCode and Droid are asked for it (their own records say it: watchAgentSessions), Grok Build
+// starts under an id Meridian gave it. They wait for the next message: only Claude Code and Codex are
+// told to continue.
+const RESUME_AGENTS = ['claude', 'codex', 'gemini', 'copilot', 'opencode', 'qwen', 'grok', 'droid'];
+const SESSION_ASKED = ['gemini', 'copilot', 'opencode', 'qwen', 'droid'];
+const FORKS = ['claude', 'codex', 'opencode', 'grok', 'droid'];
+const RESUMABLE = (t) => t.kind === 'shell' || RESUME_AGENTS.includes(t.kind);
+// The agent a chat comes back as (Claude Code started by hand in a shell tab: a Claude Code chat).
+const resumeKind = (t) => (RESUME_AGENTS.includes(t.kind) ? t.kind : 'claude');
+
 // Every repository whose chats are open here, not only the one on screen: a chat closed (or /clear'ed)
 // from the list while another repository was open is remembered for its own.
 function saveClaudeSessions() {
@@ -3286,7 +3300,7 @@ function saveClaudeSessions() {
 function saveSessionsOf(root) {
   // (Claude Code started by hand in a shell tab too, while it runs there.)
   const list = S.terms.filter((t) => RESUMABLE(t) && t.root === root && t.sessionId && !t.closed)
-    .map((t) => ({ id: t.sessionId, name: t.custom || '', mode: t.kind === 'codex' ? '' : t.permissionMode || '', kind: t.kind === 'codex' ? 'codex' : 'claude', model: t.model || '', remote: !!t.remote, ...(t.accountId ? { account: t.accountId } : {}), ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}),
+    .map((t) => ({ id: t.sessionId, name: t.custom || '', mode: resumeKind(t) === 'claude' ? t.permissionMode || '' : '', kind: resumeKind(t), model: t.model || '', remote: !!t.remote, ...(t.accountId ? { account: t.accountId } : {}), ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}),
       ...(t.unread ? { unread: true } : {}), ...(t.muted ? { muted: true } : {}), ...(t.copy ? { copy: t.copy.slug } : {}) }));
   // Shell chats with a program to bring back after the Mac restarts (chat-resume.js).
   if (typeof resumeEntry === 'function') {
@@ -3565,13 +3579,13 @@ async function restoreClaudeSessions(root, saved = null) {
       if (S.project?.root !== root) { whole = false; break; }
       // A shell chat with a program to bring back (chat-resume.js).
       if (s.kind === 'shell') { if (typeof resumeRestore === 'function') await resumeRestore(s); continue; }
-      const kind = s.kind === 'codex' ? 'codex' : 'claude';
+      const kind = RESUME_AGENTS.includes(s.kind) ? s.kind : 'claude';
       if (S.info?.agents?.[kind]?.installed === false) continue;
       const t = await launch(kind, {
         resumeId: String(s.id), resumeMode: typeof s.mode === 'string' ? s.mode : '', resumeModel: typeof s.model === 'string' ? s.model : '',
         resumeRemote: s.remote === true, name: typeof s.name === 'string' ? s.name.slice(0, 80) : '', restored: true,
         accountId: kind === 'claude' && typeof s.account === 'string' ? s.account : undefined,
-        ...(kind === 'claude' && s.studio === true ? { studio: true, taskDir: typeof s.taskDir === 'string' ? s.taskDir : '' } : {}),
+        ...(s.studio === true ? { studio: true, taskDir: typeof s.taskDir === 'string' ? s.taskDir : '' } : {}),
         ...(typeof s.copy === 'string' && s.copy ? { copy: s.copy } : {}),
       });
       // Unread and muted, as they were (chat-unread.js).
@@ -3592,14 +3606,43 @@ async function restoreClaudeSessions(root, saved = null) {
 // A session reopened after a restart goes on where it was: "continue" is its first prompt (never the
 // last prompt again), given on its command line (launch → ptyCreate resumeContinue). Typed into the
 // terminal, it came before Claude Code's prompt was ready and stayed there unsent (07.12).
-function continueAfterRestart(t) {
+function continueAfterRestart(t, kind) {
+  if (kind !== 'claude' && kind !== 'codex') { t.xterm.writeln('\x1b[2mRestored after Meridian restarted.\x1b[0m'); return; }
   t.xterm.writeln('\x1b[2mRestored after Meridian restarted — continuing.\x1b[0m');
 }
 
+// Which session an agent is in, by its own record (it begins with the first message, and /clear begins
+// another): asked again only when the agent printed something since, and once more after that (the
+// record may be written after the last thing on the screen).
+async function watchAgentSessions() {
+  if (typeof wb.studioAgentSession !== 'function') return;
+  let changed = false;
+  // Two chats of one agent: a new session is the one's that printed last, so it is asked first, and a
+  // quiet one that knows its own isn't asked after it.
+  const asked = S.terms.filter((t) => SESSION_ASKED.includes(t.kind) && !t.closed && !t.exited).sort((a, b) => (b.printedAt || 0) - (a.printedAt || 0));
+  for (const t of asked) {
+    if (!t.sessionDue || t.sessionAsking) continue;
+    t.sessionDue -= 1;
+    if (t.sessionId && t.sessionDue === 0 && asked.some((x) => x.kind === t.kind && x.root === t.root && (x.printedAt || 0) > (t.printedAt || 0))) continue;
+    t.sessionAsking = true;
+    try {
+      const id = await wb.studioAgentSession(t.id);
+      if (typeof id === 'string' && /^[\w-]{1,80}$/.test(id) && id !== t.sessionId && !t.closed) {
+        if (t.sessionId && typeof stSessionChanged === 'function') stSessionChanged(t);
+        t.sessionId = id;
+        syncTermMeta(t);
+        changed = true;
+      }
+    } catch {} finally { t.sessionAsking = false; }
+  }
+  if (changed) { saveClaudeSessions(); renderTermTabs(); }
+}
+
 function initTerminals() {
+  setInterval(watchAgentSessions, 3000);
   wb.onPtyData(({ id, data }) => {
     const t = S.terms.find((x) => x.id === id);
-    if (t) t.xterm.write(data, () => termRcSoon(t));
+    if (t) { t.sessionDue = 2; t.printedAt = Date.now(); t.xterm.write(data, () => termRcSoon(t)); }
     else if (typeof reopenParked === 'function' && reopenParked(id)) reopenParked(id).xterm.write(data);
     else S.installs.get(id)?.xterm.write(data);
     devServerSeen(data, id);

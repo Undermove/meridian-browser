@@ -189,13 +189,14 @@
     // Workbench tab is closed and the terminal goes on.
     ptyMeta: (id, meta) => invoke('ptyMeta', str(id), Object.fromEntries(Object.entries(meta && typeof meta === 'object' ? meta : {}).slice(0, 12)
       .filter(([, v]) => typeof v === 'string' || typeof v === 'boolean').map(([k, v]) => [str(k).slice(0, 30), typeof v === 'string' ? v.slice(0, 240) : v]))),
-    // The open project's agent sessions (Claude Code, Codex), reopened after a restart.
+    // The open project's agent sessions (CanResumeById's agents), reopened after a restart.
     claudeSessions: () => invoke('claudeSessions'),
     // Claude Code's sessions of this project under each of the person's Claude accounts.
     claudeAccountSessions: () => invoke('claudeAccountSessions'),
     // `root`: a project opened in this tab before (the open one when left out).
     saveClaudeSessions: (list, root) => invoke('saveClaudeSessions', Array.isArray(list) ? list.slice(0, 20).map((s) => ({ id: str(s?.id), name: str(s?.name), mode: str(s?.mode),
-      kind: s?.kind === 'codex' ? 'codex' : s?.kind === 'shell' ? 'shell' : 'claude', model: str(s?.model).slice(0, 80), remote: s?.remote === true,
+      // (Which kinds can come back is checked in C++: CanResumeById.)
+      kind: /^[a-z]{2,20}$/.test(s?.kind) ? s.kind : 'claude', model: str(s?.model).slice(0, 80), remote: s?.remote === true,
       // A shell chat's program to bring back (chat-resume.js).
       ...(s?.kind === 'shell' && Array.isArray(s?.argv) ? { argv: s.argv.slice(0, 64).map((a) => str(a).slice(0, 1024)) } : {}),
       ...(s?.kind === 'shell' && typeof s?.cwd === 'string' ? { cwd: s.cwd.slice(0, 1024) } : {}),
@@ -213,7 +214,7 @@
     // and the same again whenever they change.
     claudeMcp: () => invoke('claudeMcp'),
     // The «/» commands and skills of the project, the person and their plugins: [{ name, about, source }].
-    claudeCommands: () => invoke('claudeCommands'),
+    claudeCommands: (kind) => invoke('claudeCommands', str(kind || 'claude')),
     onMcpChange: listen('wb:mcp-change'),
     // A terminal's Remote Control link, from its session's transcript ('' when none), and a QR code of
     // such a link ({ size, bits }), made in the browser; anything but a claude.ai/code link is refused.
@@ -308,6 +309,7 @@
     // Point and say on Studio's site tab: 'start' (config), 'stop', 'pins' (list), 'settled', 'site'.
     studioPoint: (op, arg) => invoke('studioPoint', str(op), ...(arg === undefined ? [] : [JSON.parse(JSON.stringify(arg))])),
     // `mode` "tail" (a long session opens at its end) or "before" (the page before `offset`).
+    studioAgentSession: (id) => invoke('studioAgentSession', str(id)),
     studioTranscript: (id, offset, mode) => invoke('studioTranscript', str(id), Math.max(0, Number(offset) || 0), mode === 'tail' || mode === 'before' ? mode : ''),
     studioAnswer: (askId, choice) => invoke('studioAnswer', str(askId), ['allow', 'deny', 'session'].includes(choice) || /^(answers:\{|plan:(edits$|ask$|notes:))/.test(String(choice)) ? String(choice).slice(0, 7000) : 'deny'),
     studioSchedule: (words) => invoke('studioSchedule', str(words)),
