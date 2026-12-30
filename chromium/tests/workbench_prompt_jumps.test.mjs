@@ -31,7 +31,9 @@ process.stdout.write('READY Alpha\\n');
 readLines((line) => {
   const cmd = line.trim();
   if (!cmd) return;
-  let out = '';
+  // (A real agent draws what you typed; here the terminal shows it on the Mac, but Windows' console
+  // doesn't echo what this stand-in reads: it writes it itself.)
+  let out = process.platform === 'win32' ? cmd + '\\n' : '';
   for (let i = 0; i < 60; i++) out += 'answer line ' + i + ' to ' + cmd + '\\n';
   process.stdout.write(out + 'DONE ' + cmd + '\\n');
 });

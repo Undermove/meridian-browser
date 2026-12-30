@@ -267,8 +267,10 @@ test('⌘⌥↑/↓ step tabs from a page that keeps the arrow keys for itself',
     const send = (method, params) => new Promise((r) => { const my = ++id2; ws.addEventListener('message', function on(m) { if (JSON.parse(m.data).id === my) { ws.removeEventListener('message', on); r(); } }); ws.send(JSON.stringify({ id: my, method, params })); });
     const key = down ? { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40, nativeVirtualKeyCode: 125, unmodifiedText: '\uF701' }
                      : { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38, nativeVirtualKeyCode: 126, unmodifiedText: '\uF700' };
-    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers: 1 | 4, ...key });
-    await send('Input.dispatchKeyEvent', { type: 'keyUp', modifiers: 1 | 4, ...key });
+    // ⌘ is Ctrl off the Mac (CDP: Alt 1, Ctrl 2, Meta 4).
+    const mods = process.platform === 'darwin' ? 1 | 4 : 1 | 2;
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers: mods, ...key });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', modifiers: mods, ...key });
     ws.close();
   };
   try {
