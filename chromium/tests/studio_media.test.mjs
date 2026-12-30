@@ -109,11 +109,14 @@ console.log(JSON.stringify({ title: 'Faster cart', url: 'https://github.com/acme
     await wb.waitFor(`S.project?.root === ${JSON.stringify(repo)}`, 15000);
     await click(wb, '#st-switch-dock [data-view="studio"]');
     await wb.waitFor(has('.st-hello h2', 'shop'), 15000);
-    // A real video, recorded here: 1.2 s, red first.
-    const movie = await b.eval(`(async () => { const c = document.createElement('canvas'); c.width = 640; c.height = 360; const x = c.getContext('2d'), r = new MediaRecorder(c.captureStream(30), { mimeType: 'video/webm' }), all = [];
+    // A real video, recorded here: 1.2 s, red first. In VP8 (plain WebM may be AV1); again if it came
+    // back empty: on Windows the first recording of a run can end before its encoder has started.
+    const record = () => b.eval(`(async () => { const c = document.createElement('canvas'); c.width = 640; c.height = 360; const x = c.getContext('2d'), r = new MediaRecorder(c.captureStream(30), { mimeType: 'video/webm;codecs=vp8' }), all = [];
       r.ondataavailable = (e) => all.push(e.data); let n = 0; const t = setInterval(() => { x.fillStyle = 'rgb(220,40,40)'; x.fillRect(0, 0, 640, 360); x.fillStyle = '#fff'; x.fillRect(n++ * 8, 150, 60, 60); }, 33);
       r.start(); await new Promise((k) => setTimeout(k, 1200)); clearInterval(t); await new Promise((k) => { r.onstop = k; r.stop(); });
       const u = new Uint8Array(await new Blob(all).arrayBuffer()); let s = ''; for (const v of u) s += String.fromCharCode(v); return btoa(s); })()`);
+    let movie = '';
+    for (let i = 0; i < 3 && Buffer.from(movie, 'base64').length < 1000; i++) movie = await record();
     fs.writeFileSync(path.join(repo, 'shots/demo.webm'), Buffer.from(movie, 'base64'));
     fs.writeFileSync(path.join(repo, 'shots/fake.mp4'), 'not a video at all');
     await say(wb, 'First job');

@@ -36,7 +36,7 @@ let bridge = null, asks = 0;
 const waits = new Map();
 function rpc(method, params) {
   if (!bridge) {
-    bridge = require('child_process').spawn(process.env.HOME + '/app', ['--mcp-bridge', '--user-data-dir=' + fs.readFileSync(path.join(cwd, '.profile'), 'utf8')], { stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, CLAUDE_CODE_SESSION_ID: sid } });
+    bridge = require('child_process').spawn(fs.existsSync(process.env.HOME + '/app.path') ? fs.readFileSync(process.env.HOME + '/app.path', 'utf8') : process.env.HOME + '/app', ['--mcp-bridge', '--user-data-dir=' + fs.readFileSync(path.join(cwd, '.profile'), 'utf8')], { stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, CLAUDE_CODE_SESSION_ID: sid } });
     require('readline').createInterface({ input: bridge.stdout }).on('line', (l) => { const m = JSON.parse(l); waits.get(m.id)?.(m); });
   }
   const id = ++asks;
@@ -103,7 +103,9 @@ test('Studio: what the agent did in the browser', async () => {
   realGit(bin);
   const profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-')));
   fs.writeFileSync(path.join(repo, '.profile'), profile);
-  fs.symlinkSync(APP, path.join(home, 'app'));
+  // (Windows makes links only for an administrator: there the stand-in reads where the app is.)
+  if (process.platform === 'win32') fs.writeFileSync(path.join(home, 'app.path'), APP);
+  else fs.symlinkSync(APP, path.join(home, 'app'));
   fs.mkdirSync(path.join(profile, 'Default'));
   fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ meridian: { agent_access: 'full' } }));
   const b = await launch(['about:blank'], { profile, args: [`--meridian-test-studio-home=${path.join(profile, 'Meridian Studio')}`, `--meridian-test-project=${repo}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify', `--meridian-test-home=${home}`, `--meridian-accounts-home=${home}`, '--lang=en-US'] });
