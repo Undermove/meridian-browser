@@ -44,11 +44,43 @@ for line in sys.stdin:
     print('DID ' + said, flush=True)
 `;
 
-test('Gemini, Qwen Code and Droid report working, waiting and done through their own hooks', { skip: process.platform === 'win32' && 'the stand-in agents are Python scripts' }, async () => {
+// Windows: the same stand-in in node, behind npm's kind.cmd wrapper.
+const FAKE_JS = String.raw`const { spawnSync } = require('child_process'); const fs = require('fs'); const path = require('path'); const readline = require('readline');
+const kind = path.basename(process.argv[1], '.js'), args = process.argv.slice(2);
+if (args.includes('--help') || args.includes('--version')) { console.log('1.0.0\n  --settings <path>  --model <m>'); process.exit(0); }
+const where = { gemini: process.env.GEMINI_CLI_SYSTEM_DEFAULTS_PATH, qwen: process.env.QWEN_CODE_SYSTEM_DEFAULTS_PATH, droid: args.includes('--settings') ? args[args.indexOf('--settings') + 1] : null }[kind];
+const conf = where ? JSON.parse(fs.readFileSync(where, 'utf8')) : {};
+const allowed = conf.security?.environmentVariableRedaction?.allowed || [];
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => kind !== 'gemini' || allowed.includes(k) || !k.includes('TOKEN')));
+const NAMES = kind === 'gemini' ? { UserPromptSubmit: 'BeforeAgent', PreToolUse: 'BeforeTool', PostToolUse: 'AfterTool', Stop: 'AfterAgent' } : {};
+function fire(event, more = {}) {
+  const name = NAMES[event] || event;
+  for (const group of conf.hooks?.[name] || []) for (const h of group.hooks) {
+    const out = spawnSync(h.command, { shell: true, env, encoding: 'utf8', input: JSON.stringify({ hook_event_name: name, session_id: kind + '-s1', cwd: process.cwd(), transcript_path: '/nowhere', ...more }) });
+    if ((out.stdout || '').trim()) console.log('NOISE ' + out.stdout);
+    if (out.status) console.log('HOOKFAIL ' + out.status + ' ' + (out.stderr || '').slice(0, 300));
+  }
+}
+fire('SessionStart', { source: 'startup' });
+console.log('READY');
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  const said = line.trim();
+  if (said === 'go') { fire('UserPromptSubmit', { prompt: 'go' }); fire('PreToolUse', { tool_name: 'write_file', tool_input: { file_path: path.join(process.cwd(), 'made.txt'), content: 'x' } }); }
+  else if (said === 'ask') fire('Notification', { message: 'Run npm test?', notification_type: kind === 'gemini' ? 'ToolPermission' : 'permission_prompt' });
+  else if (said === 'end') { fire('PostToolUse', { tool_name: 'write_file', tool_input: { file_path: path.join(process.cwd(), 'made.txt') } }); fire('Stop'); }
+  console.log('DID ' + said);
+});`;
+const putStandIn = (bin, k) => {
+  if (process.platform !== 'win32') return fs.writeFileSync(path.join(bin, k), FAKE, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, k + '.js'), FAKE_JS);
+  fs.writeFileSync(path.join(bin, k + '.cmd'), `@"${process.execPath}" "%~dp0${k}.js" %*\r\n`);
+};
+
+test('Gemini, Qwen Code and Droid report working, waiting and done through their own hooks', async () => {
   const tmp = (p) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), p)));
   const project = tmp('meridian-ah-'), home = tmp('meridian-e2e-agent-home-'), bin = tmp('meridian-e2e-bin-'), profile = tmp('meridian-e2e-');
   const kinds = ['gemini', 'qwen', 'droid'];
-  for (const k of kinds) fs.writeFileSync(path.join(bin, k), FAKE, { mode: 0o755 });
+  for (const k of kinds) putStandIn(bin, k);
   const b = await launch(['about:blank'], { profile, args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, `--meridian-agent-home=${home}`, '--meridian-no-notify'] });
   let wb;
   try {
@@ -77,6 +109,7 @@ test('Gemini, Qwen Code and Droid report working, waiting and done through their
       await say('end');
       await wb.waitFor(`['idle', 'done'].includes(${state})`, 10000);
       await wb.waitFor(`SessionStatus.edits(S.terms[${i}].id).some((e) => e.path === 'made.txt')`, 5000);
+      assert.doesNotMatch(await wb.eval(textOf(i)), /HOOKFAIL/, 'its hooks run');
       assert.doesNotMatch(await wb.eval(textOf(i)), /NOISE/, 'the hook prints nothing: Gemini takes only JSON there');
       await sleep(3500);  // (a look for its record doesn't take the session's name back)
       assert.equal(await wb.eval(`S.terms[${i}].sessionId`), `${k}-s1`);

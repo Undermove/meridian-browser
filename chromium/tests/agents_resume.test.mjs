@@ -74,6 +74,57 @@ for line in sys.stdin:
         print('GOT ' + line.strip(), flush=True)
 `;
 
+// Windows: the same stand-in in node (node:sqlite for OpenCode), behind npm's kind.cmd wrapper. Paths
+// inside JSON are written escaped, as the CLIs write them there.
+const FAKE_JS = (home) => String.raw`const fs = require('fs'); const path = require('path'); const readline = require('readline'); const crypto = require('crypto');
+const kind = path.basename(process.argv[1], '.js'), args = process.argv.slice(2);
+if (args.includes('--help') || args.includes('--version')) { console.log('1.0.0'); process.exit(0); }
+const HOME = ${JSON.stringify(home)}, FIX = ${JSON.stringify(FIXTURES)}, T0 = 1795600000;
+const cwd = process.cwd();
+fs.appendFileSync(path.join(HOME, 'runs.jsonl'), JSON.stringify({ kind, args }) + '\n');
+let resumed = (args.find((a) => a.startsWith('--resume=')) || '').split('=').slice(1).join('=');
+for (const flag of ['--resume', '--session']) if (args.includes(flag)) resumed = args[args.indexOf(flag) + 1];
+let delta = Date.now() / 1000 + 1 - T0;
+const iso = (m) => new Date(Date.parse(m) + delta * 1000).toISOString();
+const esc = JSON.stringify(cwd).slice(1, -1);
+function text(name, old, now, sql) {
+  let s = fs.readFileSync(path.join(FIX, name), 'utf8');
+  s = s.replace(/20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, iso);
+  s = s.replace(/\b1795\d{9}\b/g, (m) => String(Number(m) + Math.floor(delta * 1000)));
+  if (sql) s = s.split("'/work/shop'").join("'" + cwd + "'");
+  return s.split('/work/shop').join(esc).split(old).join(now);
+}
+function put(rel, s) { const p = path.join(HOME, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); }
+const dashed = cwd.replace(/[^A-Za-z0-9]/g, '-');
+function begin() {
+  delta = Date.now() / 1000 + 1 - T0;  // (after /clear: begun now, not when the process was)
+  let sid = crypto.randomUUID();
+  if (kind === 'qwen') put('.qwen/projects/' + dashed + '/chats/' + sid + '.jsonl', text('qwen-chat.jsonl', '3819b512-ad99-4933-b33a-5bc195128845', sid));
+  else if (kind === 'gemini') {
+    put('.gemini/projects.json', JSON.stringify({ projects: { [cwd]: 'shop' } }));
+    put('.gemini/tmp/shop/chats/session-' + sid.slice(0, 8) + '.jsonl', text('gemini-session.jsonl', '5c536e58-898e-496b-888b-21ac2633625b', sid));
+  } else if (kind === 'copilot') put('.copilot/session-state/' + sid + '/events.jsonl', text('copilot-events.jsonl', '11111111-2222-4333-8444-555555555555', sid));
+  else if (kind === 'opencode') {
+    fs.mkdirSync(path.join(HOME, '.local/share/opencode'), { recursive: true });
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(path.join(HOME, '.local/share/opencode/opencode.db'));
+    db.exec(text('opencode.sql', '\0', '', true));
+    sid = db.prepare('SELECT id FROM session WHERE parent_id IS NULL').get().id;
+    db.close();
+  } else if (kind === 'droid') put('.factory/sessions/' + dashed + '/' + sid + '.jsonl', '{}\n');
+  else if (kind === 'grok') sid = args[args.indexOf('--session-id') + 1];
+  return sid;
+}
+console.log(resumed ? 'RESUMED ' + resumed : 'NEW ' + begin());
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  console.log(line.trim() === '/clear' ? 'NEW ' + begin() : 'GOT ' + line.trim());
+});`;
+const putStandIn = (bin, k, home) => {
+  if (process.platform !== 'win32') return fs.writeFileSync(path.join(bin, k), FAKE(home), { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, k + '.js'), FAKE_JS(home));
+  fs.writeFileSync(path.join(bin, k + '.cmd'), `@"${process.execPath}" --no-warnings "%~dp0${k}.js" %*\r\n`);
+};
+
 const textOf = (i) => `(() => { const t = S.terms[${i}]; if (!t) return ''; const b = t.xterm.buffer.active; return [...Array(b.length).keys()].map((k) => b.getLine(k)?.translateToString(true)).join('\\n'); })()`;
 const ids = `S.terms.map((t) => t.sessionId || '')`;
 
@@ -92,12 +143,12 @@ async function open(b) {
   return wb;
 }
 
-test('Gemini, Copilot, OpenCode, Qwen Code, Grok Build and Droid chats come back after a restart, each in its own session', { skip: process.platform === 'win32' && 'the stand-in agents are Python scripts' }, async () => {
+test('Gemini, Copilot, OpenCode, Qwen Code, Grok Build and Droid chats come back after a restart, each in its own session', async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-ar-')));
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-agent-home-')));
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
-  for (const k of KINDS) fs.writeFileSync(path.join(bin, k), FAKE(home), { mode: 0o755 });
+  for (const k of KINDS) putStandIn(bin, k, home);
   const args = [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, `--meridian-agent-home=${home}`, '--meridian-no-notify'];
   const runs = () => fs.readFileSync(path.join(home, 'runs.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   let b = await launch(['about:blank'], { profile, args });
