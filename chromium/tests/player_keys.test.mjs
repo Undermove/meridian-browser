@@ -35,8 +35,12 @@ async function sites() {
 }
 
 // A page's own DevTools connection: keys into it, and a click that focuses the player.
-async function pageTarget(b, title) {
-  const t = (await (await fetch(`${b.base}/json/list`)).json()).find((x) => x.type === 'page' && x.title.startsWith(title) && x.url.startsWith('http://127.0.0.1'));
+// (player: its iframe's own connection. A window on a desktop not shown, as Windows tests run, doesn't
+// carry a click's focus into the other site's frame: the keys go to the player itself there.)
+async function pageTarget(b, title, player = false) {
+  const list = await (await fetch(`${b.base}/json/list`)).json();
+  let t = list.find((x) => x.type === 'page' && x.title.startsWith(title) && x.url.startsWith('http://127.0.0.1'));
+  if (player) t = list.find((x) => x.type === 'iframe' && x.parentId === t.id) || t;
   const ws = new WebSocket(t.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let id = 0;
@@ -45,17 +49,19 @@ async function pageTarget(b, title) {
 }
 
 // macOS key codes; CDP modifiers: Alt 1, Ctrl 2, Meta 4, Shift 8.
+// (CDP modifiers: Alt 1, Ctrl 2, Meta 4. Off the Mac ⌘ is Ctrl and ⌃1–9, the spaces, are Alt+1–9.)
+const MAC = process.platform === 'darwin', WIN = process.platform === 'win32';
 const KEYS = {
-  cmd2: { key: '2', code: 'Digit2', windowsVirtualKeyCode: 50, nativeVirtualKeyCode: 19, text: '2', modifiers: 4 },
-  cmd1: { key: '1', code: 'Digit1', windowsVirtualKeyCode: 49, nativeVirtualKeyCode: 18, text: '1', modifiers: 4 },
-  cmdOptDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40, nativeVirtualKeyCode: 125, modifiers: 1 | 4 },
+  cmd2: { key: '2', code: 'Digit2', windowsVirtualKeyCode: 50, nativeVirtualKeyCode: 19, text: '2', modifiers: MAC ? 4 : 2 },
+  cmd1: { key: '1', code: 'Digit1', windowsVirtualKeyCode: 49, nativeVirtualKeyCode: 18, text: '1', modifiers: MAC ? 4 : 2 },
+  cmdOptDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40, nativeVirtualKeyCode: 125, modifiers: MAC ? 1 | 4 : 1 | 2 },
   ctrlTab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 48, modifiers: 2 },
-  ctrl2: { key: '2', code: 'Digit2', windowsVirtualKeyCode: 50, nativeVirtualKeyCode: 19, modifiers: 2 },
-  ctrl1: { key: '1', code: 'Digit1', windowsVirtualKeyCode: 49, nativeVirtualKeyCode: 18, modifiers: 2 },
+  ctrl2: { key: '2', code: 'Digit2', windowsVirtualKeyCode: 50, nativeVirtualKeyCode: 19, modifiers: MAC ? 2 : 1 },
+  ctrl1: { key: '1', code: 'Digit1', windowsVirtualKeyCode: 49, nativeVirtualKeyCode: 18, modifiers: MAC ? 2 : 1 },
 };
 
 for (const fullscreen of [false, true]) {
-  test(`a player that keeps every key doesn't keep the tab and space shortcuts${fullscreen ? ', in macOS full screen' : ''}`, { skip: fullscreen && NEEDS_SCREEN }, async () => {
+  test(`a player that keeps every key doesn't keep the tab and space shortcuts${fullscreen ? ', in macOS full screen' : ''}`, { skip: fullscreen && (process.platform !== 'darwin' ? 'macOS full screen keeps the sidebar and its shortcuts; full screen elsewhere (F11) gives the page every key but F11, as in Chromium' : NEEDS_SCREEN) }, async () => {
     const s = await sites();
     // Full screen needs the window treated as focused (a test window behind another app isn't).
     const b = await launch([s.url('A'), s.url('B'), s.url('C')], {
@@ -85,8 +91,11 @@ for (const fullscreen of [false, true]) {
           for (const type of ['mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x: 300, y: 170, button: 'left', clickCount: 1 });
           await p.send('Runtime.evaluate', { expression: `document.getElementById('f').focus()` });
           await sleep(150);
-          await p.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key });
-          await p.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+          const k = WIN ? await pageTarget(b, title, true) : p;
+          try {
+            await k.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key });
+            await k.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+          } finally { if (k !== p) k.close(); }
         } finally { p.close(); }
       };
       // The player is there and keeps keys: a plain digit stays with it.

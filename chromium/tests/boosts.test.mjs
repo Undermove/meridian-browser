@@ -115,8 +115,10 @@ test('Boost editor, as Arc’s: a colour on the pad, a font, size, case, dark, c
     assert.ok(state.boost.tintStrength >= 55 && state.boost.tintStrength <= 65, `strength ${state.boost.tintStrength}`);
     await b.waitFor(`(() => { const f = ${BE}.querySelector('#pad .field').getBoundingClientRect(); const at = (id) => { const r = ${BE}.getElementById(id).getBoundingClientRect(); return [(r.x + r.width / 2 - f.x) / f.width, (r.y + r.height / 2 - f.y) / f.height]; }; const [kx, ky] = at('knob'), [sx, sy] = at('shade'); return Math.abs(kx - 0.8) < 0.03 && Math.abs(ky - 0.5) < 0.03 && Math.abs(sx - 0.2) < 0.03 && Math.abs(sy - 0.5) < 0.03; })()`, 3000);
     // A font from the grid, the size up, upper case (Arc's order: AA, then aa), dark.
-    await clickEditor(b, `${BE}.querySelector('.font[data-font="Baskerville"]')`);
-    await page.waitFor(`getComputedStyle(document.querySelector('p')).fontFamily.startsWith('Baskerville')`, 5000);
+    // (The grid is the system's fonts: Baskerville on the Mac, Georgia on Windows.)
+    const font = process.platform === 'win32' ? 'Georgia' : 'Baskerville';
+    await clickEditor(b, `${BE}.querySelector('.font[data-font="${font}"]')`);
+    await page.waitFor(`getComputedStyle(document.querySelector('p')).fontFamily.startsWith('${font}')`, 5000);
     await clickEditor(b, `${BE}.getElementById('size')`);
     await page.waitFor(`getComputedStyle(document.body).zoom === '1.1'`, 5000);
     await clickEditor(b, `${BE}.getElementById('case')`);
@@ -1144,6 +1146,8 @@ test('the pad’s orbit as Arc’s (circle, arc between the knobs, the second kn
   const s = await site();
   const b = await launch([s.url]);
   const move = (x, y, buttons = 0) => b.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: buttons ? 'left' : 'none', buttons });
+  // Arc's colours are its light look's: the system may be dark (as boost_visual does).
+  await b.cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   try {
     const page = await b.page(s.url);
     await page.waitFor(`document.readyState === 'complete'`);

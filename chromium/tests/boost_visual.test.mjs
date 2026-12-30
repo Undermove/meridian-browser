@@ -84,7 +84,7 @@ async function shoot(b, expr, name) {
 
 const BOOST = { id: '', host: '127.0.0.1', name: 'My Boost', enabled: true, css: '', js: '', zaps: [], hue: 0, font: '', tint: -1, tintStrength: 60, tint2: -1, dark: false, brightness: 100, contrast: 100, saturation: 100, size: 100, textCase: '' };
 
-test('the Boost editor and its badge look as the references (Arc’s layout measured; our own glints)', { skip: NEEDS_FRAMES }, async () => {
+test('the Boost editor and its badge look as the references (Arc’s layout measured; our own glints)', { skip: process.platform !== 'darwin' ? 'the references are the Mac’s editor: its font grid is the Mac’s fonts (Windows has its own)' : NEEDS_FRAMES }, async () => {
   const s = await site();
   // sRGB, as the references: a Mac screenshot is in the display's own colour space (P3 on a Retina
   // Mac), which shifts every saturated colour (the rim, the knobs) and leaves the greys as they are.

@@ -20,6 +20,9 @@ const T = 'app.$.tabstrip';
 const NAMES = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'command_ids.json'), 'utf8'));
 const name = (id) => NAMES[id] || `#${id}`;
 const alive = (b) => b.proc.exitCode === null && b.proc.signalCode === null;
+// Gone, and not by quitting: off the Mac closing the last tab ends the browser (exit code 0), as in
+// Chrome. Only that command, and only with 0; any other way out is a crash.
+const crashed = (b, id) => !alive(b) && !(process.platform !== 'darwin' && name(id) === 'IDC_CLOSE_TAB' && b.proc.exitCode === 0);
 // The browser's log (MERIDIAN_LOG), so a crash says where it was.
 const LOG = path.join(os.tmpdir(), `meridian-sweep-${process.pid}.log`);
 process.env.MERIDIAN_LOG = LOG;
@@ -131,7 +134,7 @@ test('every context menu item, on a page, a link, a picture, selected text, a fi
         await sleep(700);
         ran.push(`${what}: ${name(id)}`);
         if (!alive(b) || await b.eval('1 + 1').catch(() => 0) !== 2) {
-          if (!alive(b)) crashes.push(`${what}: ${name(id)} (${id}): ${lastFatal()}`);
+          if (crashed(b, id)) crashes.push(`${what}: ${name(id)} (${id}): ${lastFatal()}`);
           await b.close();
           b = await must(`${what}: start`, launch([url], { args: [`--meridian-test-context-menu-command=@${file}`] }));
           await must('the tab row', b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000));
@@ -201,11 +204,11 @@ test('every browser command Chromium has, run on a page: Meridian stays up', { s
         await b.close(); await start();
         continue;
       }
-      if (!alive(b)) { crashes.push(`${name(id)} (${id}): ${lastFatal()}`); await b.close(); await start(); continue; }
+      if (!alive(b)) { if (crashed(b, id)) crashes.push(`${name(id)} (${id}): ${lastFatal()}`); await b.close(); await start(); continue; }
       // A command that closed the window (the last tab, say): Meridian runs on without one; a new
       // start for the next.
       if (await b.eval('1 + 1').catch(() => 0) !== 2) {
-        if (!alive(b)) crashes.push(`${name(id)} (${id}): ${lastFatal()}`);
+        if (crashed(b, id)) crashes.push(`${name(id)} (${id}): ${lastFatal()}`);
         await b.close(); await start();
         continue;
       }
