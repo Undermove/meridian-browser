@@ -305,7 +305,7 @@ test('beside Studio: the places the task works in — Claude\'s tabs, its Figma 
 test('live status and the result cards have their words in both languages', () => {
   for (const part of ['live', 'place', 'viewer']) assert.deepEqual(Object.keys(W.T.en[part]).sort(), Object.keys(W.T.ru[part]).sort(), part);
   assert.equal(W.T.ru.live.secs(75), '1 мин 15 с');
-  assert.equal(W.T.en.live.secs(9), '9 s');
+  assert.equal(W.T.en.live.secs(9), '9s');
 });
 
 test('item 14: every mode the button can name is in its menu, in both languages (the models: studio_files.test.js); the transcript says which model answered', () => {

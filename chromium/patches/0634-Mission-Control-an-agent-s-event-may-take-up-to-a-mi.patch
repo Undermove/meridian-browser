@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 30 Dec 2026 03:23:49 +0400
+Subject: [PATCH 634/637] Mission Control: an agent's event may take up to a
+ minute on a busy computer
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/mission/mission_control.cc | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
+index bbb1251eab8..6d5acfe0666 100644
+--- a/chrome/browser/meridian/mission/mission_control.cc
++++ b/chrome/browser/meridian/mission/mission_control.cc
+@@ -462,7 +462,9 @@ base::DictValue MissionControl::ClaudeHookSettings() const {
+   base::DictValue hook;
+   hook.Set("type", "command");
+   hook.Set("command", "\"" + exe + "\" --mission-hook");
+-  hook.Set("timeout", 5);
++  // (The agent doesn't wait for it. On a computer busy for a while a short
++  // limit would drop the event: a finished chat shown as working for good.)
++  hook.Set("timeout", 60);
+   hook.Set("async", true);
+   base::DictValue hooks;
+   for (const char* ev :

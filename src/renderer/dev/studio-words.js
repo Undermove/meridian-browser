@@ -178,7 +178,7 @@
         shot: 'A screenshot Claude took', notes: 'Claude’s notes', picture: 'A picture Claude made', file: 'A file Claude wrote',
         notesLine: (n) => `Claude wrote notes on what was done · ${n}`, reveal: 'Show in {finder}', copy: 'Copy', copied: 'Copied', close: 'Close', showPage: 'Open beside',
       },
-      live: { starting: 'Starting Claude…', thinking: 'Thinking about the answer', after: (x) => `Thinking after: ${x}`, secs: (n) => (n < 60 ? `${n} s` : `${Math.floor(n / 60)} min ${n % 60} s`),
+      live: { starting: 'Starting Claude…', thinking: 'Thinking about the answer', after: (x) => `Thinking after: ${x}`, secs: (n) => (n < 60 ? `${n}s` : `${Math.floor(n / 60)}m ${n % 60}s`),
         stuckTitle: 'Claude hasn’t answered yet', stuckText: 'The message didn’t get through, or Claude Code is waiting for something in the terminal.', stuckRetry: 'Send again', stuckTerm: 'Show the terminal' },
       working: 'Working…', waiting: 'Needs you', done: 'Done', idle: 'Done',
       busy: 'Claude is still working — I’ll send it when it’s done.', queued: 'Queued',

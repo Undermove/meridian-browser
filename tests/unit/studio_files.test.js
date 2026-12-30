@@ -11,10 +11,10 @@ const read = (f) => fs.readFileSync(path.join(DEV, f), 'utf8');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const saved = new Map();
 const page = vm.createContext({ ST: { lang: 'en' }, IS_MAC: true, esc, icon: () => '', localStorage: { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v) } });
-for (const f of ['studio-files.js', 'studio-model.js', 'studio-mention.js']) vm.runInContext(read(f), page, { filename: f });
+for (const f of ['studio-files.js', 'studio-media.js', 'studio-model.js', 'studio-mention.js']) vm.runInContext(read(f), page, { filename: f });
 // (studio.js itself needs the page: only its text formatting.)
 const studio = read('studio.js');
-const from = studio.indexOf('function stText(text) {');
+const from = studio.indexOf('function stText(text');
 vm.runInContext(studio.slice(from, studio.indexOf('\n', studio.indexOf('const ST_FILE_EXT', from))), page);
 const run = (code) => vm.runInContext(code, page);
 const same = (code, want) => assert.deepEqual(JSON.parse(JSON.stringify(run(code))), want);
@@ -53,6 +53,8 @@ test('«@»: the word at the cursor, not an e-mail; folders are offered too', ()
 
 test('an answer: files\' names open them, code is code, nothing gets out of its quotes', () => {
   const html = (t) => run(`stText(${JSON.stringify(t)})`);
+  assert.match(html('> [!WARNING]\n> Back up **first** <b>'), /^<div class="st-callout warning" role="note">.*Warning.*<p>Back up <b>first<\/b> &lt;b&gt;<\/p><\/div>$/);
+  assert.match(html('> [!OTHER]\n> a'), /^<blockquote>/);
   assert.match(html('See `src/a.js:12`.'), /<button type="button" class="st-code" data-openfile="src\/a\.js" data-line="12">src\/a\.js:12<\/button>/);
   assert.match(html('[the page](app/page.tsx#L7)'), /data-openfile="app\/page\.tsx" data-line="7">the page</);
   for (const plain of ['`Math.max`', '`npm run build`', '`a ** b ** c`']) { assert.doesNotMatch(html(plain), /data-openfile|<b>/, plain); assert.match(html(plain), /<code class="st-code">/); }

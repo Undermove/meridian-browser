@@ -546,6 +546,8 @@ function stBuild() {
     earlierBusy = true;
     try { await stEarlier(t); } finally { setTimeout(() => { earlierBusy = false; }, 250); }
   }, { passive: true });
+  $('#st-feed', el).addEventListener('keydown', stPicKey);
+  $('#st-feed', el).addEventListener('keydown', stBrowserKey);
   $('#st-result', el).addEventListener('click', stOnResultClick);
   $('#st-result', el).addEventListener('pointerdown', stWipeDrag);
   $('#st-result', el).addEventListener('dblclick', stWipeDrag);
@@ -900,7 +902,7 @@ function stRenderFeed(t) {
     turn.items.forEach((it, ii) => {
       // An answer goes right after what was there when it was given.
       for (const a of answeredHere.filter((x) => x.after === ii)) work.push({ asked: a.choice === 'answer', html: answeredHtml(a) });
-      if (it.type === 'text') work.push({ ii, html: `<div class="st-say" data-key="t${ti}.${ii}">${stText(it.text)}</div>` });
+      if (it.type === 'text') work.push({ ii, html: `<div class="st-say" data-key="t${ti}.${ii}">${stText(it.text, { pics: true })}</div>` });
       else if (it.type === 'steps') {
         // The plan itself isn't a step: it shows as "step i of n" on the step being done.
         const steps = it.steps.filter((s) => s.tool !== 'TodoWrite');
@@ -915,6 +917,9 @@ function stRenderFeed(t) {
     // (An answer given to the last step stays with the steps, before Claude's last words.)
     for (const a of answeredHere.filter((x) => x.after >= turn.items.length)) work.push({ asked: a.choice === 'answer', html: answeredHtml(a) });
     parts.push(stWorkHtml(k, turn, ti, work, last && (status === 'work' || status === 'needs') ? { status, progress } : null));
+    parts.push(stHelpersHtml(k, turn, ti, stHelpersLive(t, k)));
+    parts.push(stBrowserHtml(k, turn, ti, last));
+    parts.push(stPrsHtml(t, turn, ti));
     // (The last answer's card is the chat's own, below: the same files twice would be noise.)
     if (!last || (m.files.size && m.turns.length > 1 && idle)) parts.push(stTurnFilesHtml(k, turn, ti));
   });
@@ -953,6 +958,7 @@ function stRenderFeed(t) {
     const total = [...k.model.files.values()].filter(stShowable).length + k.model.shots.length;
     parts.push(`<div class="st-files-l" data-key="fl">${esc(w.filesTitle)}${!k.allFiles && total > files.length ? ` <button class="st-link-btn" data-allfiles>${esc(w.allFiles(total))}</button>` : ''}</div><div class="st-files" data-key="files">${files.map((f, i) => stFileCard(k, f, i)).join('')}</div>`);
   }
+  stHelpersSee(t, k);
   const html = parts.join('');
   if (feed.dataset.html === html) return;
   const atBottom = !ST.away || feed.dataset.term !== t.id;
@@ -964,6 +970,7 @@ function stRenderFeed(t) {
   tmp.innerHTML = html;
   const next = [...tmp.children];
   const firstPaint = feed.dataset.term !== t.id;
+  const onPicture = stPicFocus(feed) || stBrowserFocus(feed) || stPrFocus(feed);
   feed.dataset.term = t.id;
   feed.replaceChildren(...next.map((n) => {
     const o = old.get(n.dataset.key);
@@ -974,6 +981,10 @@ function stRenderFeed(t) {
   }));
   feed.dataset.html = html;
   stFillImages(feed);
+  stPicsFill(feed);
+  stPrsSee(feed);
+  stWorkTick();
+  onPicture?.();
   stLoadThumbs(k);
   if (firstPaint) {
     // Opened: the person's last message at the top, the answer below it.
@@ -1038,7 +1049,9 @@ function stMorph(o, n) {
     }));
     return;
   }
-  o.className = n.className;
+  // (Its own attributes too: a card's number of pictures, a question's title. Not the mark of one seen.)
+  for (const { name } of [...o.attributes]) if (name !== 'data-seen' && !n.hasAttribute(name)) o.removeAttribute(name);
+  for (const { name, value } of [...n.attributes]) if (o.getAttribute(name) !== value) o.setAttribute(name, value);
   o.innerHTML = n.innerHTML;
 }
 
@@ -1049,13 +1062,30 @@ function stHasRunningStep(m) {
 
 // Light formatting of Claude's text: paragraphs, **bold**, lists, tables, blocks of code, `code`; a
 // file's name in `…` or in a link opens it in Files (studio-files.js).
-function stText(text) {
+function stText(text, { pics = false } = {}) {
+  const ST_CALLOUTS = {
+    ru: { note: 'Заметка', tip: 'Совет', important: 'Важно', warning: 'Внимание', caution: 'Осторожно' },
+    en: { note: 'Note', tip: 'Tip', important: 'Important', warning: 'Warning', caution: 'Caution' },
+    ko: { note: '참고', tip: '팁', important: '중요', warning: '주의', caution: '경고' },
+  };
   const lines = String(text).split('\n');
   let out = '', list = '';
   const close = () => { if (list) { out += `</${list}>`; list = ''; } };
   const cells = (row) => row.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => stInline(c.trim().replace(/\\\|/g, '|')));
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trimEnd();
+    let shown = pics && line.includes('![') ? stPicLine(line) : null;
+    if (shown) {
+      close();
+      // (An empty line between two pictures: still one frame.)
+      for (let next = i + 1; next < lines.length; next++) {
+        const more = lines[next].trim() ? stPicLine(lines[next].trimEnd()) : [];
+        if (!more) break;
+        if (more.length) { shown = [...shown, ...more]; i = next; }
+      }
+      out += stPicsHtml(shown, (x) => `<p>${stInline(`![${x.alt}](${x.to})`)}</p>`);
+      continue;
+    }
     const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
     if (fence) {
       close();
@@ -1078,7 +1108,10 @@ function stText(text) {
       const quote = [];
       for (; i < lines.length && /^\s*>/.test(lines[i]); i++) quote.push(lines[i].replace(/^\s*> ?/, ''));
       i--;
-      out += `<blockquote>${stText(quote.join('\n'))}</blockquote>`;
+      // GitHub's notes («> [!WARNING]»): a card with its name.
+      const kind = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.exec(quote[0])?.[1].toLowerCase();
+      out += kind ? `<div class="st-callout ${kind}" role="note"><p class="h">${icon(kind === 'tip' ? 'sparkles' : 'info', 14)}<span>${esc((ST_CALLOUTS[ST.lang] || ST_CALLOUTS.en)[kind])}</span></p>${stText(quote.slice(1).join('\n'))}</div>`
+        : `<blockquote>${stText(quote.join('\n'))}</blockquote>`;
       continue;
     }
     const li = /^\s*(?:[-*•]|(\d{1,9})\.)\s+(.*)$/.exec(line);
@@ -1107,6 +1140,8 @@ const stInline = (s) => {
   const kept = [], plain = [];
   const keep = (html, text = '') => { plain.push(text); return `\u0000${kept.push(html) - 1}\u0000`; };
   return out.replace(/\u0000/g, '').replace(/`([^`]+)`/g, (_, c) => keep(stFileRef(c, c) || `<code class="st-code">${c}</code>`, c))
+    // (A picture inside a sentence, or one from the internet: its link.)
+    .replace(/!\[([^\]]{0,300})\]\(([^()\s]{1,600})\)/g, (_, alt, to) => `[${alt.trim() || to.split(/[\\/]/).pop() || to}](${to})`)
     .replace(/\[([^\]]{1,300})\]\(([^()\s]{1,600})\)/g, (all, said, to) => { const text = said.replace(/\u0000(\d+)\u0000/g, (_, i) => plain[i]); const f = /^[a-z][a-z0-9+.-]+:/i.test(to) && !/^[a-z]:[\\/]/i.test(to) ? '' : stFileRef(to, text); return f ? keep(f) : /^https?:/i.test(to) ? keep(stLink(to, text)) : all; })
     .replace(/https?:\/\/[^\s<>\u0000]+/gi, (url) => { const end = /(?:&(?:quot|#39|gt|lt);.*|[.,;:!?*)\]'»”]+)$/i.exec(url)?.[0] || ''; return keep(stLink(url.slice(0, url.length - end.length), '')) + end; })
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i]);
@@ -1151,8 +1186,9 @@ function stStepHtml(s, live, progress, status = 'work', checked = true) {
   // waits for the person), a cross when it was refused or failed.
   const knot = state === 'ok' ? icon('check', 12) : state === 'denied' || state === 'error' ? icon('x', 12) : icon(ic, 12);
   const mark = state === 'running' && status === 'needs' ? '<span class="st-wait" aria-hidden="true"></span>' : '';
-  const more = ST.openSteps?.has(s.id) ? `<div class="st-step-more">${esc(StudioWords.stepDetail(s.tool, s.input))}</div>` : '';
-  return `<div class="st-step ${state}${more ? ' open' : ''}" data-step="${esc(s.id)}" title="${esc(STW().details)}"><span class="st-si">${knot}</span><span class="st-st">${esc(text)}</span>${mark}${more}</div>`;
+  const isOpen = !!ST.openSteps?.has(s.id);
+  const more = (isOpen ? `<div class="st-step-more">${esc(StudioWords.stepDetail(s.tool, s.input))}</div>` : '') + stOutputHtml(s, state, isOpen, STW().live.secs);
+  return `<div class="st-step ${state}${isOpen ? ' open' : ''}" data-step="${esc(s.id)}" title="${esc(STW().details)}"><span class="st-si">${knot}</span><span class="st-st">${esc(text)}</span>${mark}${more}</div>`;
 }
 
 // Claude's own reason for the step it asks about: the first sentence of what it said last in this turn.
@@ -1242,6 +1278,14 @@ async function stQuestionPick(btn) {
   stRender();
 }
 
+// Where an answer given now stands in the chat. Read before the answer goes: the record may be ahead
+// of what is shown (answered at once), and what the agent does next comes after the answer.
+async function stAnswerPlace(t, k) {
+  for (let i = 0; i < 20 && k.reading; i++) await new Promise((r) => setTimeout(r, 25));
+  await stRead(t, k);
+  const turn = Math.max(0, k.model.turns.length - 1);
+  return { turn, after: k.model.turns[turn]?.items.length || 0 };
+}
 async function stQuestionSend(t, ask, qs, card) {
   const w = STW();
   const picked = ST.qpick?.get(ask.id) || {};
@@ -1251,10 +1295,9 @@ async function stQuestionSend(t, ask, qs, card) {
   card.classList.add('answering');
   for (const b of card.querySelectorAll('button')) b.disabled = true;
   try {
+    const k = stTask(t), place = await stAnswerPlace(t, k);
     if (!(await wb.studioAnswer(ask.id, `answers:${JSON.stringify(answers)}`))) throw new Error('gone');
-    const k = stTask(t);
-    const ti = Math.max(0, k.model.turns.length - 1);
-    k.answered.push({ id: ask.id, choice: 'answer', title: Object.values(answers).join('; '), turn: ti, after: k.model.turns[ti]?.items.length || 0 });
+    k.answered.push({ id: ask.id, choice: 'answer', title: Object.values(answers).join('; '), ...place });
     ST.qpick.delete(ask.id);
     card.classList.add('st-allowed');
     const m = ST.mission[t.id];
@@ -1641,7 +1684,7 @@ function stOnResultClick(e) {
 // ---------------------------------------------------------------- chat actions
 
 async function stOnFeedClick(e) {
-  if (stHelloClick(e) || stWorkClick(e) || stqClick(e) || stPlanClick(e)) return;
+  if (stPicClick(e) || stPrClick(e) || stBrowserClick(e) || stHelperClick(e) || stHelloClick(e) || stWorkClick(e) || stqClick(e) || stPlanClick(e)) return;
   const link = e.target.closest('a.st-a');
   if (link) { e.preventDefault(); wb.toHost({ type: 'link', url: link.href }); return; }
   const file = e.target.closest('[data-openfile]');
@@ -1661,6 +1704,7 @@ async function stOnFeedClick(e) {
   }
   if (e.target.closest('[data-earlier]')) { const t = stCurrent(); if (t) stEarlier(t); return; }
   if (e.target.closest('[data-allfiles]')) { const t = stCurrent(); if (t) { stTask(t).allFiles = true; stRender(); } return; }
+  if (stOutputClick(e)) return;
   const step = e.target.closest('.st-step[data-step]');
   if (step && !e.target.closest('a,button')) {
     ST.openSteps = ST.openSteps || new Set();
@@ -1746,15 +1790,12 @@ async function stOnFeedClick(e) {
   for (const b of card.querySelectorAll('button')) b.disabled = true;
   const choice = btn.dataset.answer;
   try {
+    const k = stTask(t), place = await stAnswerPlace(t, k);
     const ok = await wb.studioAnswer(btn.dataset.ask, choice);
     if (!ok) throw new Error('gone');
-    const k = stTask(t);
     if (choice === 'deny') stSayInstead(k);
-    // (Answered at once: the message it is about may not be read from the record yet.)
-    await stRead(t, k);
     const what = (card.dataset.title || '').replace(/^(Разрешить|Allow):?\s+/, '').replace(/\?$/, '');
-    const ti = Math.max(0, k.model.turns.length - 1);
-    k.answered.push({ id: btn.dataset.ask, choice, title: what, turn: ti, after: k.model.turns[ti]?.items.length || 0 });
+    k.answered.push({ id: btn.dataset.ask, choice, title: what, ...place });
     // Collapses into one calm line (the check draws itself); the snapshot then drops the question.
     card.classList.add(choice === 'deny' ? 'st-denied' : 'st-allowed');
     const m = ST.mission[t.id];
@@ -2638,7 +2679,7 @@ function stRenderMode(t) {
   // (Auto is in the list only when Claude Code is in it: the button never names what isn't there.)
   if (mode === 'auto') ST.autoSeen = true;
   const menu = ST.modeMenu ? `<div class="st-tmenu st-mode-menu" role="menu">${['ask', 'edits', 'plan', ...(ST.autoSeen ? ['auto'] : [])].map((x) => `<button role="menuitemradio" aria-checked="${x === mode}" data-mode="${x}">${x === mode ? icon('check', 13) : '<i class="st-mode-sp"></i>'}<span><b>${esc(w.cc.modes[x])}</b><small>${esc(w.cc.modeHints[x])}</small></span></button>`).join('')}</div>` : '';
-  const html = `<button type="button" class="st-mode-btn${mode !== 'ask' ? ' on' : ''}" data-mode-open title="${esc(w.cc.modeTitle)}" aria-haspopup="menu" aria-expanded="${!!ST.modeMenu}">${esc(w.cc.modes[mode] || w.cc.modes.ask)}${icon('chevronDown', 11)}</button>${menu}`;
+  const html = `<button type="button" class="st-mode-btn${mode !== 'ask' ? ' on' : ''}" data-mode-open title="${esc(w.cc.modeTitle)}" aria-haspopup="menu" aria-expanded="${!!ST.modeMenu}"><span class="st-mode-n">${esc(w.cc.modes[mode] || w.cc.modes.ask)}</span>${icon('chevronDown', 11)}</button>${menu}`;
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 }
 
@@ -2687,7 +2728,7 @@ function stRenderWho(t) {
     }
     menu = `<div class="st-tmenu st-mode-menu st-who-menu" role="menu" aria-label="${esc(w.who.title)}">${rows.join('')}</div>`;
   }
-  const html = `<button type="button" class="st-mode-btn st-who-btn" data-who-open title="${esc(w.who.title)}" aria-haspopup="menu" aria-expanded="${!!ST.whoMenu}">${stMarkHtml(kind)}${esc(name)}${icon('chevronDown', 11)}</button>${menu}`;
+  const html = `<button type="button" class="st-mode-btn st-who-btn" data-who-open title="${esc(w.who.title)}" aria-label="${esc(`${w.who.title}: ${name}`)}" aria-haspopup="menu" aria-expanded="${!!ST.whoMenu}">${stMarkHtml(kind)}<span class="st-mode-n">${esc(name)}</span>${icon('chevronDown', 11)}</button>${menu}`;
   // (A logo names its gradients anew each time it is made: that alone isn't a new menu. Drawn again,
   // an open menu would jump back to its top every tick.)
   const same = html.replace(/\bal\d+\b/g, 'al');
@@ -2832,6 +2873,10 @@ function stViewerOpen(sel) {
     title = `${STW().shot} ${sel.key + 1}`;
     what = w.shot;
     body = `<div class="st-vw-img">${stImg(stShotKey(sh))}</div>`;
+  } else if (sel.kind === 'pic') {
+    title = basename(sel.key);
+    what = STI_VIDEO.test(sel.key) ? stpicw().video : STW().viewer.picture;
+    body = '<div class="st-vw-img"><img alt=""></div>';
   } else {
     const f = k.model.files.get(sel.key);
     if (!f) return;
@@ -2863,6 +2908,9 @@ function stViewerOpen(sel) {
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); stViewerClose(); } });
   (ST.el || document.body).appendChild(el);
   stFillImages(el);
+  // (As it is on disk now, in full size.)
+  if (sel.kind === 'pic' && STI_VIDEO.test(sel.key)) stVideoShow(el.querySelector('.st-vw-img'), sel.key).catch(() => { el.querySelector('.st-vw-img').textContent = stpicw().gone(title); });
+  else if (sel.kind === 'pic') stPicData(sel.key).then((src) => { el.querySelector('.st-vw-img img').src = src; }, () => { el.querySelector('.st-vw-img').textContent = stpicw().gone(title); });
   el.querySelector('[data-vw="close"]')?.focus({ preventScroll: true });
 }
 function stViewerClose() { for (const x of document.querySelectorAll('.st-viewer')) x.remove(); }

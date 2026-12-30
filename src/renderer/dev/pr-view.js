@@ -34,10 +34,9 @@ function prParseFindings(answer) {
   return null;
 }
 
-// gh's statusCheckRollup in words: { text, state: 'ok'|'fail'|'pending'|'none' }.
-function prChecks(rollup, korean = false) {
+// gh's statusCheckRollup counted: { n, ok, fail, pending }.
+function prCheckCount(rollup) {
   const list = Array.isArray(rollup) ? rollup : [];
-  if (!list.length) return { text: korean ? '검사 항목 없음' : (typeof wbZh === 'function' ? wbZh : String)('No checks'), state: 'none' };
   let ok = 0, fail = 0, pending = 0;
   for (const c of list) {
     const v = String(c?.conclusion || c?.state || '').toUpperCase();
@@ -47,6 +46,14 @@ function prChecks(rollup, korean = false) {
     else if (st === 'COMPLETED' && !v) ok++;
     else pending++;
   }
+  return { n: list.length, ok, fail, pending };
+}
+
+// The same in words: { text, state: 'ok'|'fail'|'pending'|'none' }.
+function prChecks(rollup, korean = false) {
+  const list = Array.isArray(rollup) ? rollup : [];
+  if (!list.length) return { text: korean ? '검사 항목 없음' : (typeof wbZh === 'function' ? wbZh : String)('No checks'), state: 'none' };
+  const { ok, fail, pending } = prCheckCount(list);
   if (fail) return { text: korean ? `검사 ${list.length}개 중 ${fail}개 실패` : (typeof wbZh === 'function' ? wbZh : String)(`${fail} of ${list.length} check${list.length === 1 ? '' : 's'} failing`), state: 'fail' };
   if (pending) return { text: korean ? `검사 ${pending}개 진행 중 · ${ok}개 통과` : (typeof wbZh === 'function' ? wbZh : String)(`${pending} check${pending === 1 ? '' : 's'} running · ${ok} passed`), state: 'pending' };
   return { text: korean ? `검사 ${ok}개 모두 통과` : (typeof wbZh === 'function' ? wbZh : String)(`${ok}/${list.length} checks passed`), state: 'ok' };

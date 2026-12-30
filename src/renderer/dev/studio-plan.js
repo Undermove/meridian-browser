@@ -92,12 +92,12 @@ async function stPlanAnswer(how) {
   if (how === 'notes' && !notes.length && !typed) return;
   STPL.busy = true;
   try {
+    const place = await stAnswerPlace(t, k);
     if (!(await wb.studioAnswer(ask.id, how === 'notes' ? `plan:notes:${stPlanText(notes, typed).slice(0, 7000)}` : `plan:${how}`))) throw new Error('gone');
     if (how === 'notes') { k.planNotes = null; if (typed && input.value.trim() === typed) { input.value = ''; stGrow(); } }
     STPL.at = null;
     STPL.typed = '';
-    const ti = Math.max(0, k.model.turns.length - 1);
-    k.answered.push({ id: ask.id, choice: how === 'notes' ? 'answer' : 'allow', title: how === 'notes' ? w.sent : w.started, turn: ti, after: k.model.turns[ti]?.items.length || 0 });
+    k.answered.push({ id: ask.id, choice: how === 'notes' ? 'answer' : 'allow', title: how === 'notes' ? w.sent : w.started, ...place });
     const m = ST.mission[t.id];
     if (m?.asks) m.asks = m.asks.filter((x) => x.id !== ask.id);
   } catch {

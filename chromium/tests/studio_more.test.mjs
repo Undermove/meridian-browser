@@ -155,9 +155,13 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
     assert.equal(await wb.eval('ST.current'), first);
     assert.equal(JSON.parse(fs.readFileSync(path.join(repo, '.models'), 'utf8').trim().split('\n').at(-1)), 'haiku', 'its own model');
     // Due by the clock: once, in the same chat.
+    // (Not while its last run still works: that one is skipped as busy. Its id comes before it's done.)
+    await wb.waitFor(`(() => { const id = JSON.parse(localStorage.getItem('wb.studioAutomations'))[0].session, t = S.terms.find((x) => stSession(x) === id); return !!t && !['work', 'needs'].includes(stStatus(t)); })()`, 20000);
     await wb.eval(`(() => { const l = JSON.parse(localStorage.getItem('wb.studioAutomations')); l[0].next = Date.now() - 1000; localStorage.setItem('wb.studioAutomations', JSON.stringify(l)); })()`);
     await wb.eval('Promise.all([stAutoTick(), stAutoTick()]).then(() => true)');
     await wb.waitFor(`JSON.parse(localStorage.getItem('wb.studioAutomations'))[0].runs.length === 2`, 20000);
+    assert.notEqual(await wb.eval(`JSON.parse(localStorage.getItem('wb.studioAutomations'))[0].runs[0].state`), 'busy');
+    for (let i = 0; i < 40 && lines(path.join(repo, '.prompts')).length < 3; i++) await sleep(250);
     await sleep(1500);
     assert.deepEqual(lines(path.join(repo, '.prompts')), ['First job', 'Summarise yesterday', 'Summarise yesterday']);
     assert.equal(await wb.eval(`new Set(JSON.parse(localStorage.getItem('wb.studioAutomations'))[0].runs.map((r) => r.session)).size`), 1);
