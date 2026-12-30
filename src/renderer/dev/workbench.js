@@ -488,8 +488,9 @@ const IS_MAC = wb.platform === 'darwin';
 // The ⌘ the page's own text shows (the editor's "⌘ S save"): Ctrl off the Mac.
 for (const k of document.querySelectorAll('.mod-key')) k.textContent = IS_MAC ? '⌘' : 'Ctrl';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const basename = (p) => String(p).split('/').pop() || String(p);
-const dirname = (p) => { const i = String(p).lastIndexOf('/'); return i < 0 ? '' : p.slice(0, i); };
+// (Either slash: on Windows a path on disk is C:\…\name.)
+const basename = (p) => String(p).split(/[\\/]/).pop() || String(p);
+const dirname = (p) => { const i = Math.max(String(p).lastIndexOf('/'), String(p).lastIndexOf('\\')); return i < 0 ? '' : p.slice(0, i); };
 const joinPath = (dir, name) => (dir ? `${dir}/${name}` : name);
 
 // The agents' names; their marks come from agent-logos.js (the maker's own where it may be shown,
