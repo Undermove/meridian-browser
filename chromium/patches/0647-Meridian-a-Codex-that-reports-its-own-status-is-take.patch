@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 30 Dec 2026 22:10:06 +0400
+Subject: [PATCH] Meridian: a Codex that reports its own status is taken at its
+ word
+
+Enter in one of its menus no longer leaves the chat marked as working.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/mission/mission_control.cc | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
+index bb39bc8aa13..1f659b3d17f 100644
+--- a/chrome/browser/meridian/mission/mission_control.cc
++++ b/chrome/browser/meridian/mission/mission_control.cc
+@@ -735,7 +735,10 @@ void MissionControl::TerminalInput(const std::string& node_id,
+   if (!node || node->ended_at || data.find('\r') == std::string::npos) {
+     return;
+   }
+-  if (node->source == "codex" && node->status != "thinking") {
++  // (A Codex that says what it does by itself, OSC 7501, is taken at its word:
++  // Enter in one of its menus starts nothing, and it wouldn't say so again.)
++  if (node->source == "codex" && !node->program_status &&
++      node->status != "thinking") {
+     SetStatus(*node, "thinking", "Working");
+     Changed();
+   }
