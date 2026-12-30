@@ -1126,6 +1126,7 @@ async function installAgent(kind) {
     try {
       const dims = estimateDims($('#term-host'));
       info = await wb.ptyCreate({ kind: `install:${kind}`, cols: dims.cols, rows: dims.rows });
+      info.size = `${dims.cols}x${dims.rows}`;
     } catch (err) { toast(String(err.message || err), 5000); return null; }
     const t = mountTerm(info);
     activateTerm(t);
@@ -1919,6 +1920,8 @@ function mountTerm(info) {
     secrets: info.secrets || [], guard: !!info.guard, sandbox: !!info.sandbox, then: info.then || null, root: info.root || S.project?.root || '',
     // The space's AI account it runs as (Settings › AI); '' = the agent's default.
     account: info.account || '' };
+  // The size its program started at: only another one is sent.
+  if (info.size) t.ptySize = info.size;
   if (typeof proGuardPaste === 'function') proGuardPaste(t); // Workbench Pro: secret paste guard
   t.custom = savedTermNames()[t.id] || '';
   // Back from a Workbench tab that was closed: what that page knew about it.
@@ -2053,6 +2056,7 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     info = await wb.ptyCreate({ kind, cols: dims.cols, rows: dims.rows, secrets, resume, resumeId, resumeMode, resumeModel, resumeRemote, accountId, resumeToken,
       ...(resumeId && name ? { resumeName: name } : {}), ...(resumeId && restored ? { resumeContinue: true } : {}), ...(resumeId && fork ? { resumeFork: true } : {}),
       ...(studio ? { studio: true, ...(taskDir ? { taskDir } : {}) } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(copySlug ? { copy: copySlug } : {}) });
+    info.size = `${dims.cols}x${dims.rows}`;
   } catch (err) {
     if (made) wb.chatCopy('remove', { slug: made.slug }).catch(() => {});
     toast(err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 5000);
@@ -2089,7 +2093,22 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
   return t;
 }
 
+// The size a new terminal will have, before its program starts: measured with a terminal like it, in
+// its place. One started at another size is resized once it shows, and Windows' console then draws
+// its screen again without what has already scrolled off it: a long first line lost its beginning.
+// (No place on screen yet: about that size.)
 function estimateDims(host) {
+  if (host.offsetWidth) {
+    const el = document.createElement('div');
+    el.className = 'term hidden';
+    host.appendChild(el);
+    const { xterm, fit } = newXterm();
+    try {
+      xterm.open(el);
+      const d = fit.proposeDimensions();
+      if (d?.cols > 1 && d.rows > 0) return { cols: d.cols, rows: d.rows };
+    } catch {} finally { xterm.dispose(); el.remove(); }
+  }
   const w = Math.max(200, host.clientWidth - 24), h = Math.max(80, host.clientHeight - 12);
   return { cols: Math.max(20, Math.floor(w / 7.6)), rows: Math.max(5, Math.floor(h / 17)) };
 }
