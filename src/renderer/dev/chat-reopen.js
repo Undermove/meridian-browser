@@ -75,7 +75,7 @@ async function reopenLast() {
     activateTerm(t);
   } else {
     // Its saved session again (a shell: a new one), in its place.
-    const resumable = (entry.kind === 'claude' || entry.kind === 'codex') && entry.sessionId;
+    const resumable = RESUME_AGENTS.includes(entry.kind) && entry.sessionId;
     t = await launch(resumable ? entry.kind : 'shell', resumable ? {
       resumeId: entry.sessionId, resumeMode: entry.mode, resumeModel: entry.model, resumeRemote: entry.remote,
       name: entry.name, ...(entry.accountId ? { accountId: entry.accountId } : {}), ...(entry.copy ? { copy: entry.copy } : {}),

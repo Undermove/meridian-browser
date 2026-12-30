@@ -1,0 +1,985 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 30 Dec 2026 20:39:52 +0400
+Subject: [PATCH] Meridian: OpenCode 2 starts with Studio's model and its chat
+ is read
+
+OpenCode 2 has one server for all its windows, no --model and no
+OPENCODE_CONFIG: a terminal of Meridian's gets a server of its own
+(--standalone) and its settings in OPENCODE_CONFIG_CONTENT. Its database keeps
+sessions in other tables; opencode_db.h reads both versions for Studio's chat,
+Context Insights and finding a terminal's session.
+---
+ chrome/browser/meridian/BUILD.gn              |   2 +
+ .../meridian/workbench/agent_insights.cc      |  30 +-
+ .../workbench/agent_insights_unittest.cc      |  54 +++-
+ chrome/browser/meridian/workbench/agents.cc   |  32 +-
+ chrome/browser/meridian/workbench/agents.h    |   5 +-
+ .../meridian/workbench/agents_unittest.cc     |  15 +
+ .../meridian/workbench/context_insights.cc    |  87 ++---
+ .../browser/meridian/workbench/opencode_db.cc | 297 ++++++++++++++++++
+ .../browser/meridian/workbench/opencode_db.h  |  71 +++++
+ .../browser/meridian/workbench/studio_core.cc |  73 +----
+ .../test_data/agent_sessions/opencode2.sql    |  20 ++
+ .../meridian/workbench/workbench_handler.cc   |   8 +-
+ 12 files changed, 534 insertions(+), 160 deletions(-)
+ create mode 100644 chrome/browser/meridian/workbench/opencode_db.cc
+ create mode 100644 chrome/browser/meridian/workbench/opencode_db.h
+ create mode 100644 chrome/browser/meridian/workbench/test_data/agent_sessions/opencode2.sql
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 44211ee0567..c16f6f2caae 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -336,6 +336,8 @@ source_set("workbench_core") {
+     "workbench/recent_projects.h",
+     "workbench/claude_commands.cc",
+     "workbench/claude_commands.h",
++    "workbench/opencode_db.cc",
++    "workbench/opencode_db.h",
+     "workbench/context_insights.cc",
+     "workbench/context_insights.h",
+     "workbench/studio.h",
+diff --git a/chrome/browser/meridian/workbench/agent_insights.cc b/chrome/browser/meridian/workbench/agent_insights.cc
+index be80c8efc99..d895aab02a9 100644
+--- a/chrome/browser/meridian/workbench/agent_insights.cc
++++ b/chrome/browser/meridian/workbench/agent_insights.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/meridian/workbench/agent_insights.h"
++#include "chrome/browser/meridian/workbench/opencode_db.h"
+ 
+ #include <sys/stat.h>
+ 
+@@ -27,8 +28,6 @@
+ #include "base/strings/stringprintf.h"
+ #include "build/build_config.h"
+ #include "crypto/hash.h"
+-#include "sql/database.h"
+-#include "sql/statement.h"
+ 
+ namespace meridian::workbench {
+ 
+@@ -343,38 +342,23 @@ std::vector<Candidate> Copilot(const base::FilePath& home,
+   return out;
+ }
+ 
+-// ---- OpenCode 1.x: <XDG_DATA_HOME>/opencode/opencode.db ----
++// ---- OpenCode: <XDG_DATA_HOME>/opencode/opencode.db ----
+ std::vector<Candidate> OpenCode(const base::FilePath& db_path,
+                                 const base::FilePath& root) {
+   std::vector<Candidate> out;
+-  if (!base::PathExists(db_path)) {
+-    return out;
+-  }
+-  sql::Database db(sql::DatabaseOptions()
+-                       .set_read_only(true)
+-                       .set_exclusive_locking(false)
+-                       .set_mmap_enabled(false),
+-                   sql::Database::Tag("FirefoxImporter"));
+-  if (!db.Open(db_path) || !db.DoesTableExist("session")) {
+-    return out;
+-  }
++  OpenCodeDb db(db_path);
+   std::vector<std::string> dirs = {root.AsUTF8Unsafe()};
+   const base::FilePath real = base::MakeAbsoluteFilePath(root);
+   if (!real.empty() && real != root) {
+     dirs.push_back(real.AsUTF8Unsafe());
+   }
+   for (const std::string& dir : dirs) {
+-    sql::Statement s(db.GetUniqueStatement(
+-        "SELECT id, time_created, time_updated FROM session "
+-        "WHERE directory = ? AND parent_id IS NULL"));
+-    s.BindString(0, dir);
+-    while (s.Step()) {
++    for (OpenCodeDb::Session& s : db.SessionsIn(dir)) {
+       Candidate c;
+       c.path = db_path;
+-      c.session_id = s.ColumnString(0);
+-      c.start = base::Time::FromMillisecondsSinceUnixEpoch(s.ColumnInt64(1));
+-      c.modified =
+-          base::Time::FromMillisecondsSinceUnixEpoch(s.ColumnInt64(2));
++      c.session_id = std::move(s.id);
++      c.start = base::Time::FromMillisecondsSinceUnixEpoch(s.created);
++      c.modified = base::Time::FromMillisecondsSinceUnixEpoch(s.updated);
+       out.push_back(std::move(c));
+     }
+   }
+diff --git a/chrome/browser/meridian/workbench/agent_insights_unittest.cc b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
+index c8867a6e834..afe101f79db 100644
+--- a/chrome/browser/meridian/workbench/agent_insights_unittest.cc
++++ b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
+@@ -424,10 +424,11 @@ TEST(AgentInsightsTest, CopilotEvents) {
+   EXPECT_TRUE(tip);
+ }
+ 
+-void MakeOpenCodeDb(const base::FilePath& path) {
++void MakeOpenCodeDb(const base::FilePath& path,
++                    const char* fixture = "opencode.sql") {
+   sql::Database db(sql::Database::Tag("Test"));
+   ASSERT_TRUE(db.Open(path));
+-  ASSERT_TRUE(db.ExecuteScriptForTesting(Read(Fixture("opencode.sql"))));
++  ASSERT_TRUE(db.ExecuteScriptForTesting(Read(Fixture(fixture))));
+ }
+ 
+ TEST(AgentInsightsTest, OpenCodeDatabase) {
+@@ -676,6 +677,55 @@ TEST(AgentInsightsTest, WhichAgentsHaveInsights) {
+   EXPECT_EQ(InsightsUnavailableReason("claude"), "");
+ }
+ 
++// OpenCode 2 keeps its sessions in other tables, with other names inside.
++TEST_F(AgentSessionsTest, OpenCode2SessionReadsAsOpenCode1s) {
++  const base::FilePath dir =
++      home_.GetPath().AppendASCII(".local/share/opencode");
++  ASSERT_TRUE(base::CreateDirectory(dir));
++  const base::FilePath db = dir.AppendASCII("opencode.db");
++  MakeOpenCodeDb(db, "opencode2.sql");
++  std::optional<AgentSession> s = Find(AgentFormat::kOpenCode, T(-1));
++  ASSERT_TRUE(s.has_value());
++  EXPECT_EQ(s->session_id, "ses_d3834ce28ffe2FZwTV7aXzcIAu");
++
++  base::DictValue read = ReadOpenCodeTranscript(db, s->session_id, 0);
++  std::vector<std::string> said;
++  for (const std::string& line :
++       base::SplitString(*read.FindString("text"), "\n", base::TRIM_WHITESPACE,
++                         base::SPLIT_WANT_NONEMPTY)) {
++    const base::DictValue l =
++        std::move(*base::JSONReader::ReadDict(line, base::JSON_PARSE_RFC));
++    const base::DictValue& part = *l.FindDict("part");
++    const std::string* text = part.FindString("text");
++    said.push_back(*l.FindString("role") + ": " +
++                   (text ? *text : *part.FindString("tool")));
++    if (!text && *part.FindString("tool") == "edit") {
++      EXPECT_EQ(*part.FindStringByDottedPath("state.input.filePath"),
++                "hello.txt");
++      EXPECT_EQ(*part.FindStringByDottedPath("state.output"),
++                "Edited hello.txt (1 replacement)");
++    }
++  }
++  EXPECT_EQ(said, (std::vector<std::string>{
++                      "user: Make hello.txt", "assistant: Step 1.",
++                      "assistant: write", "assistant: Step 2.",
++                      "assistant: edit", "assistant: Step 3.",
++                      "assistant: bash", "assistant: All **done**."}));
++  EXPECT_EQ(*ReadOpenCodeTranscript(
++                 db, s->session_id,
++                 static_cast<int64_t>(*read.FindDouble("next")))
++                 .FindString("text"),
++            "");
++
++  ContextInsights ci(AgentFormat::kOpenCode);
++  ci.ReadOpenCode(db, s->session_id, base::FilePath());
++  base::DictValue r = ci.Result(std::nullopt);
++  EXPECT_EQ(*r.FindString("model"), "m");
++  EXPECT_EQ(r.FindInt("requests"), 4);
++  EXPECT_EQ(r.FindDictByDottedPath("spend")->FindInt("subagentRequests"), 1);
++  ASSERT_EQ(r.FindList("prompts")->size(), 1u);
++}
++
+ // Studio's chat of an OpenCode task: the session's text and tool parts as
+ // lines, read again only when something changed.
+ TEST(AgentInsightsTest, StudioReadsAnOpenCodeSession) {
+diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
+index 3a6d7a36524..c33a8fa706f 100644
+--- a/chrome/browser/meridian/workbench/agents.cc
++++ b/chrome/browser/meridian/workbench/agents.cc
+@@ -279,11 +279,15 @@ bool CanForkById(std::string_view kind) {
+          kind == "grok" || kind == "droid";
+ }
+ 
+-void AddResumeById(std::string_view kind,
++bool AddResumeById(std::string_view kind,
+                    const std::string& id,
+                    bool fork,
+                    bool go_on,
+                    std::vector<std::string>& argv) {
++  if (fork && kind == "opencode" &&
++      std::ranges::contains(argv, "--standalone")) {
++    return false;
++  }
+   std::vector<std::string> add;
+   if (kind == "codex") {
+     // `codex resume <id> [prompt]`, `codex fork <id> [prompt]`.
+@@ -308,6 +312,7 @@ void AddResumeById(std::string_view kind,
+     }
+   }
+   argv.insert(argv.begin() + 1, add.begin(), add.end());
++  return true;
+ }
+ 
+ bool IsAgentModelName(std::string_view model) {
+@@ -537,11 +542,20 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+           "variables.");
+     }
+   }
++  // OpenCode 2: one server for all its windows, which never sees what this
++  // terminal gives it, unless it runs its own (--standalone). It has no flags
++  // for a model or for a branch.
++  const bool opencode2 =
++      kind == "opencode" &&
++      ai::CliHasOption(spec.argv[0], "--standalone", search_path);
++  if (opencode2) {
++    spec.argv.push_back("--standalone");
++  }
+   // The model picked in Studio, by the agent's own flag.
+   if (!bridge.model.empty() && IsAgentModelName(bridge.model) &&
+       (kind == "claude" || kind == "codex" || kind == "gemini" ||
+-       kind == "qwen" || kind == "copilot" || kind == "opencode" ||
+-       kind == "cursor" || kind == "grok")) {
++       kind == "qwen" || kind == "copilot" ||
++       (kind == "opencode" && !opencode2) || kind == "cursor" || kind == "grok")) {
+     spec.argv.push_back("--model");
+     spec.argv.push_back(bridge.model);
+   }
+@@ -737,8 +751,16 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+         config.Set("instructions",
+                    base::ListValue().Append(rules_file->AsUTF8Unsafe()));
+       }
+-      std::optional<base::FilePath> file = private_file("opencode", config);
+-      if (file) {
++      if (opencode2) {
++        if (IsAgentModelName(bridge.model)) {
++          config.Set("model", bridge.model);
++        }
++        // It no longer reads OPENCODE_CONFIG. (Version 1's names inside are
++        // fine there.)
++        spec.env["OPENCODE_CONFIG_CONTENT"] =
++            base::WriteJson(config).value_or("{}");
++      } else if (std::optional<base::FilePath> file =
++                     private_file("opencode", config)) {
+         spec.env["OPENCODE_CONFIG"] = file->AsUTF8Unsafe();
+       }
+     } else if (kind == "gemini" || kind == "qwen") {
+diff --git a/chrome/browser/meridian/workbench/agents.h b/chrome/browser/meridian/workbench/agents.h
+index 7faee385200..0ceb18681e5 100644
+--- a/chrome/browser/meridian/workbench/agents.h
++++ b/chrome/browser/meridian/workbench/agents.h
+@@ -99,8 +99,9 @@ bool NamesItsSession(std::string_view kind);
+ bool CanForkById(std::string_view kind);
+ // Puts what picks session `id` up into `argv` ([0] is the agent), for agents
+ // other than Claude Code (its own flags: PtyCreate). `go_on`: "continue" as
+-// the first prompt, for the one that takes a prompt there (Codex).
+-void AddResumeById(std::string_view kind,
++// the first prompt, for the one that takes a prompt there (Codex). False when
++// this version can't branch a chat (OpenCode 2).
++bool AddResumeById(std::string_view kind,
+                    const std::string& id,
+                    bool fork,
+                    bool go_on,
+diff --git a/chrome/browser/meridian/workbench/agents_unittest.cc b/chrome/browser/meridian/workbench/agents_unittest.cc
+index 4c3c289154f..2cb91303c8d 100644
+--- a/chrome/browser/meridian/workbench/agents_unittest.cc
++++ b/chrome/browser/meridian/workbench/agents_unittest.cc
+@@ -485,6 +485,21 @@ TEST(WorkbenchAgentsTest, ModelAndEffortWhereTheAgentTakesThem) {
+   ASSERT_TRUE(settings);
+   EXPECT_EQ(*settings->FindString("model"), "openai/gpt-6");
+   EXPECT_EQ(*settings->FindString("reasoningEffort"), "high");
++  // OpenCode 2: a server of its own, and everything in its settings; version 1
++  // has the flag.
++  StandIn(root, "opencode", "--standalone");
++  LaunchSpec opencode;
++  const std::string line = args("opencode", &opencode);
++  EXPECT_NE(line.find(" --standalone "), std::string::npos);
++  EXPECT_EQ(line.find("--model"), std::string::npos);
++  EXPECT_FALSE(opencode.env.contains("OPENCODE_CONFIG"));
++  std::optional<base::DictValue> content = base::JSONReader::ReadDict(
++      opencode.env["OPENCODE_CONFIG_CONTENT"], base::JSON_PARSE_RFC);
++  ASSERT_TRUE(content);
++  EXPECT_EQ(*content->FindString("model"), "openai/gpt-6");
++  EXPECT_TRUE(content->FindDictByDottedPath("mcp.meridian"));
++  EXPECT_TRUE(AddResumeById("opencode", "ses_1", false, false, opencode.argv));
++  EXPECT_FALSE(AddResumeById("opencode", "ses_1", true, false, opencode.argv));
+   for (const base::FilePath& p : droid.cleanup) {
+     base::DeletePathRecursively(p);
+   }
+diff --git a/chrome/browser/meridian/workbench/context_insights.cc b/chrome/browser/meridian/workbench/context_insights.cc
+index 01c00b0a5ca..3700d46562a 100644
+--- a/chrome/browser/meridian/workbench/context_insights.cc
++++ b/chrome/browser/meridian/workbench/context_insights.cc
+@@ -3,8 +3,10 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/meridian/workbench/context_insights.h"
++#include "chrome/browser/meridian/workbench/opencode_db.h"
+ 
+ #include <algorithm>
++#include <iterator>
+ #include <array>
+ #include <cmath>
+ #include <utility>
+@@ -18,8 +20,6 @@
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/string_util.h"
+ #include "base/time/time.h"
+-#include "sql/database.h"
+-#include "sql/statement.h"
+ #include "url/gurl.h"
+ 
+ namespace meridian::workbench {
+@@ -1805,7 +1805,7 @@ void ContextInsights::FeedCopilot(const base::DictValue& entry) {
+   }
+ }
+ 
+-// OpenCode 1.x: opencode.db. session(id, directory, parent_id…),
++// OpenCode's opencode.db (opencode_db.h: OpenCode 2's as 1's). session(id, directory, parent_id…),
+ // message(id, session_id, data: {role, modelID, providerID, mode}),
+ // part(message_id, session_id, time_created, data: {type…}). A request is a
+ // step: its "step-finish" part has the tokens and the cost.
+@@ -1819,63 +1819,24 @@ void ContextInsights::ReadOpenCode(const base::FilePath& db_path,
+   opencode_models_ = std::move(cache);
+   opencode_models_read_ = cache_read;
+ 
+-  sql::Database db(sql::DatabaseOptions()
+-                       .set_read_only(true)
+-                       .set_exclusive_locking(false)
+-                       .set_mmap_enabled(false),
+-                   sql::Database::Tag("FirefoxImporter"));
+-  if (!db.Open(db_path)) {
+-    return;
+-  }
+-  struct Message {
+-    bool user = false;
+-    std::string model;
+-  };
+-  std::map<std::string, Message> messages;
+-  {
+-    sql::Statement s(db.GetUniqueStatement(
+-        "SELECT id, data FROM message WHERE session_id = ?"));
+-    s.BindString(0, session_id);
+-    while (s.Step()) {
+-      std::optional<base::Value> v = base::JSONReader::Read(s.ColumnString(1), 0);
+-      if (!v || !v->is_dict()) {
+-        continue;
+-      }
+-      Message m;
+-      const std::string* role = v->GetDict().FindString("role");
+-      m.user = role && *role == "user";
+-      const std::string* provider = v->GetDict().FindString("providerID");
+-      const std::string* model = v->GetDict().FindString("modelID");
+-      if (provider && model) {
+-        m.model = *provider + "/" + *model;
+-      }
+-      messages[s.ColumnString(0)] = std::move(m);
+-    }
+-  }
++  OpenCodeDb db(db_path);
++  std::map<std::string, OpenCodeDb::Message> messages = db.Messages(session_id);
+   std::string last_model;
+   std::set<std::string> prompted;
+   double total_cost = 0;
+   {
+-    sql::Statement s(db.GetUniqueStatement(
+-        "SELECT message_id, time_created, data, id FROM part "
+-        "WHERE session_id = ? ORDER BY time_created, id"));
+-    s.BindString(0, session_id);
+-    while (s.Step()) {
+-      const std::string message_id = s.ColumnString(0);
+-      const double ts = static_cast<double>(s.ColumnInt64(1)) / 1000;
+-      std::optional<base::Value> v = base::JSONReader::Read(s.ColumnString(2), 0);
+-      if (!v || !v->is_dict()) {
+-        continue;
+-      }
+-      const base::DictValue& part = v->GetDict();
++    for (const OpenCodeDb::Part& p : db.Parts(session_id)) {
++      const std::string& message_id = p.message_id;
++      const double ts = static_cast<double>(p.at) / 1000;
++      const base::DictValue& part = p.data;
+       const std::string* type = part.FindString("type");
+       if (!type) {
+         continue;
+       }
+-      const Message& m = messages[message_id];
++      const OpenCodeDb::Message& m = messages[message_id];
+       if (*type == "text") {
+         const std::string* text = part.FindString("text");
+-        if (m.user && text && !part.FindBool("synthetic").value_or(false) &&
++        if (m.role == "user" && text && !part.FindBool("synthetic").value_or(false) &&
+             prompted.insert(message_id).second) {
+           std::string_view t = base::TrimWhitespaceASCII(*text, base::TRIM_ALL);
+           // `opencode run` quotes the message.
+@@ -1921,7 +1882,7 @@ void ContextInsights::ReadOpenCode(const base::FilePath& db_path,
+         r.cache_write = Num(tokens->FindDict("cache"), "write");
+         r.cost = Num(&part, "cost");
+         total_cost += r.cost;
+-        AddRequest(r, s.ColumnString(3));
++        AddRequest(r, p.id);
+         if (!m.model.empty()) {
+           last_model = m.model;
+           model_ = Short(m.model.substr(m.model.find('/') + 1), 60);
+@@ -1935,28 +1896,24 @@ void ContextInsights::ReadOpenCode(const base::FilePath& db_path,
+   }
+   // Subagents (the task tool) run as child sessions.
+   {
+-    sql::Statement s(db.GetUniqueStatement(
+-        "SELECT p.time_created, p.data FROM part p JOIN session c "
+-        "ON p.session_id = c.id WHERE c.parent_id = ? "
+-        "ORDER BY p.time_created"));
+-    s.BindString(0, session_id);
+-    while (s.Step()) {
+-      std::optional<base::Value> v = base::JSONReader::Read(s.ColumnString(1), 0);
+-      if (!v || !v->is_dict()) {
+-        continue;
+-      }
+-      const std::string* type = v->GetDict().FindString("type");
+-      const base::DictValue* tokens = v->GetDict().FindDict("tokens");
++    std::vector<OpenCodeDb::Part> parts;
++    for (const std::string& child : db.ChildrenOf(session_id)) {
++      std::ranges::move(db.Parts(child), std::back_inserter(parts));
++    }
++    std::ranges::stable_sort(parts, {}, &OpenCodeDb::Part::at);
++    for (const OpenCodeDb::Part& p : parts) {
++      const std::string* type = p.data.FindString("type");
++      const base::DictValue* tokens = p.data.FindDict("tokens");
+       if (!type || *type != "step-finish" || !tokens) {
+         continue;
+       }
+       Request r;
+-      r.ts = static_cast<double>(s.ColumnInt64(0)) / 1000;
++      r.ts = static_cast<double>(p.at) / 1000;
+       r.input = Num(tokens, "input");
+       r.output = Num(tokens, "output");
+       r.cache_read = Num(tokens->FindDict("cache"), "read");
+       r.cache_write = Num(tokens->FindDict("cache"), "write");
+-      r.cost = Num(&v->GetDict(), "cost");
++      r.cost = Num(&p.data, "cost");
+       total_cost += r.cost;
+       subagents_.input += r.input;
+       subagents_.cache_read += r.cache_read;
+diff --git a/chrome/browser/meridian/workbench/opencode_db.cc b/chrome/browser/meridian/workbench/opencode_db.cc
+new file mode 100644
+index 00000000000..8ab16f31131
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/opencode_db.cc
+@@ -0,0 +1,297 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/opencode_db.h"
++
++#include <algorithm>
++#include <optional>
++#include <utility>
++
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/json/json_reader.h"
++#include "base/strings/string_number_conversions.h"
++#include "sql/statement.h"
++
++namespace meridian::workbench {
++namespace {
++
++std::optional<base::DictValue> Dict(const std::string& json) {
++  return base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC);
++}
++
++std::string ModelName(const std::string* provider, const std::string* model) {
++  return provider && model ? *provider + "/" + *model : std::string();
++}
++
++// A tool call of OpenCode 2 as OpenCode 1 wrote it.
++base::DictValue ToolV1(const base::DictValue& part) {
++  std::string name;
++  if (const std::string* n = part.FindString("name")) {
++    name = *n == "shell" ? "bash" : *n == "subagent" ? "task" : *n;
++  }
++  base::DictValue out = base::DictValue().Set("type", "tool").Set("tool", name);
++  if (const std::string* id = part.FindString("id")) {
++    out.Set("callID", *id);
++  }
++  const base::DictValue* had = part.FindDict("state");
++  base::DictValue state = had ? had->Clone() : base::DictValue();
++  if (base::DictValue* input = state.FindDict("input");
++      input && !input->contains("filePath") &&
++      (name == "read" || name == "write" || name == "edit")) {
++    if (std::optional<base::Value> path = input->Extract("path")) {
++      input->Set("filePath", std::move(*path));
++    }
++  }
++  if (const base::ListValue* content = state.FindList("content");
++      content && !state.contains("output")) {
++    std::string text;
++    base::ListValue files;
++    for (const base::Value& v : *content) {
++      const base::DictValue* c = v.GetIfDict();
++      const std::string* said = c ? c->FindString("text") : nullptr;
++      if (said) {
++        text += (text.empty() ? "" : "\n") + *said;
++      } else if (c) {
++        files.Append(c->Clone());
++      }
++    }
++    state.Set("output", std::move(text));
++    if (!files.empty()) {
++      state.Set("attachments", std::move(files));
++    }
++  }
++  if (const base::DictValue* error = state.FindDict("error")) {
++    const std::string* message = error->FindString("message");
++    state.Set("error", message ? *message : std::string());
++  }
++  out.Set("state", std::move(state));
++  return out;
++}
++
++}  // namespace
++
++OpenCodeDb::OpenCodeDb(const base::FilePath& path)
++    : db_(sql::DatabaseOptions()
++              .set_read_only(true)
++              .set_exclusive_locking(false)
++              .set_mmap_enabled(false),
++          sql::Database::Tag("FirefoxImporter")) {
++  if (!base::PathExists(path) || !db_.Open(path)) {
++    return;
++  }
++  v1_ = db_.DoesTableExist("session") && db_.DoesTableExist("message") &&
++        db_.DoesTableExist("part");
++  v2_ = db_.DoesTableExist("session_v2") &&
++        db_.DoesTableExist("session_message") &&
++        db_.DoesTableExist("session_part");
++}
++
++OpenCodeDb::~OpenCodeDb() = default;
++
++bool OpenCodeDb::IsV2(const std::string& session_id) {
++  if (!v2_) {
++    return false;
++  }
++  // (A database brought over from OpenCode 1 may have both.)
++  sql::Statement s(
++      db_.GetUniqueStatement("SELECT 1 FROM session_v2 WHERE id = ?"));
++  s.BindString(0, session_id);
++  return s.Step();
++}
++
++std::vector<OpenCodeDb::Session> OpenCodeDb::SessionsIn(
++    const std::string& directory) {
++  std::map<std::string, Session> found;
++  const auto read = [&](sql::Statement s) {
++    s.BindString(0, directory);
++    while (s.Step()) {
++      found[s.ColumnString(0)] = {s.ColumnString(0), s.ColumnInt64(1),
++                                  s.ColumnInt64(2)};
++    }
++  };
++  if (v1_) {
++    read(sql::Statement(db_.GetUniqueStatement(
++        "SELECT id, time_created, time_updated FROM session "
++        "WHERE directory = ? AND parent_id IS NULL")));
++  }
++  if (v2_) {
++    read(sql::Statement(db_.GetUniqueStatement(
++        "SELECT id, time_created, time_updated FROM session_v2 "
++        "WHERE directory = ? AND parent_id IS NULL")));
++  }
++  std::vector<Session> out;
++  for (auto& [id, session] : found) {
++    out.push_back(std::move(session));
++  }
++  return out;
++}
++
++std::vector<std::string> OpenCodeDb::ChildrenOf(const std::string& session_id) {
++  std::vector<std::string> out;
++  const bool v2 = IsV2(session_id);
++  if (!v2 && !v1_) {
++    return out;
++  }
++  sql::Statement s(
++      v2 ? db_.GetUniqueStatement(
++               "SELECT id FROM session_v2 WHERE parent_id = ?")
++         : db_.GetUniqueStatement("SELECT id FROM session WHERE parent_id = ?"));
++  s.BindString(0, session_id);
++  while (s.Step()) {
++    out.push_back(s.ColumnString(0));
++  }
++  return out;
++}
++
++int64_t OpenCodeDb::Stamp(const std::string& session_id) {
++  const auto of = [&](sql::Statement s) -> int64_t {
++    s.BindString(0, session_id);
++    return s.Step() ? s.ColumnInt64(0) * 1000 + s.ColumnInt64(1) % 1000 : 0;
++  };
++  if (IsV2(session_id)) {
++    return std::max(
++        of(sql::Statement(db_.GetUniqueStatement(
++            "SELECT COALESCE(MAX(time_updated), 0), COUNT(*) "
++            "FROM session_part WHERE session_id = ?"))),
++        of(sql::Statement(db_.GetUniqueStatement(
++            "SELECT COALESCE(MAX(time_updated), 0), COUNT(*) "
++            "FROM session_message WHERE session_id = ?"))));
++  }
++  if (!v1_) {
++    return 0;
++  }
++  return of(sql::Statement(db_.GetUniqueStatement(
++      "SELECT COALESCE(MAX(time_updated), 0), COUNT(*) FROM part "
++      "WHERE session_id = ?")));
++}
++
++std::map<std::string, OpenCodeDb::Message> OpenCodeDb::Messages(
++    const std::string& session_id) {
++  std::map<std::string, Message> out;
++  if (IsV2(session_id)) {
++    sql::Statement s(db_.GetUniqueStatement(
++        "SELECT id, type, data FROM session_message WHERE session_id = ?"));
++    s.BindString(0, session_id);
++    while (s.Step()) {
++      std::optional<base::DictValue> data = Dict(s.ColumnString(2));
++      const base::DictValue* model = data ? data->FindDict("model") : nullptr;
++      out[s.ColumnString(0)] = {
++          s.ColumnString(1),
++          model ? ModelName(model->FindString("providerID"),
++                            model->FindString("id"))
++                : std::string()};
++    }
++    return out;
++  }
++  if (!v1_) {
++    return out;
++  }
++  sql::Statement s(db_.GetUniqueStatement(
++      "SELECT id, data FROM message WHERE session_id = ?"));
++  s.BindString(0, session_id);
++  while (s.Step()) {
++    std::optional<base::DictValue> data = Dict(s.ColumnString(1));
++    if (!data) {
++      continue;
++    }
++    const std::string* role = data->FindString("role");
++    out[s.ColumnString(0)] = {role ? *role : std::string(),
++                              ModelName(data->FindString("providerID"),
++                                        data->FindString("modelID"))};
++  }
++  return out;
++}
++
++std::vector<OpenCodeDb::Part> OpenCodeDb::Parts(const std::string& session_id) {
++  if (IsV2(session_id)) {
++    return PartsV2(session_id);
++  }
++  std::vector<Part> out;
++  if (!v1_) {
++    return out;
++  }
++  sql::Statement s(db_.GetUniqueStatement(
++      "SELECT id, message_id, time_created, data FROM part "
++      "WHERE session_id = ? ORDER BY time_created, id"));
++  s.BindString(0, session_id);
++  while (s.Step()) {
++    if (std::optional<base::DictValue> data = Dict(s.ColumnString(3))) {
++      out.push_back({s.ColumnString(0), s.ColumnString(1), s.ColumnInt64(2),
++                     std::move(*data)});
++    }
++  }
++  return out;
++}
++
++// What the person said is in the message itself, an answer's text and tool
++// calls are its parts, and what a request used is with the answer.
++std::vector<OpenCodeDb::Part> OpenCodeDb::PartsV2(
++    const std::string& session_id) {
++  std::map<std::string, std::vector<Part>> of_message;
++  {
++    sql::Statement s(db_.GetUniqueStatement(
++        "SELECT message_id, ordinal, time_created, data FROM session_part "
++        "WHERE session_id = ? ORDER BY message_id, ordinal"));
++    s.BindString(0, session_id);
++    while (s.Step()) {
++      std::optional<base::DictValue> data = Dict(s.ColumnString(3));
++      if (!data) {
++        continue;
++      }
++      const std::string* type = data->FindString("type");
++      Part part;
++      part.message_id = s.ColumnString(0);
++      part.id = part.message_id + "-" + base::NumberToString(s.ColumnInt64(1));
++      part.at = s.ColumnInt64(2);
++      part.data = type && *type == "tool" ? ToolV1(*data) : std::move(*data);
++      of_message[part.message_id].push_back(std::move(part));
++    }
++  }
++  std::vector<Part> out;
++  sql::Statement s(db_.GetUniqueStatement(
++      "SELECT id, type, time_created, data FROM session_message "
++      "WHERE session_id = ? ORDER BY seq"));
++  s.BindString(0, session_id);
++  while (s.Step()) {
++    const std::string id = s.ColumnString(0);
++    const std::string type = s.ColumnString(1);
++    const int64_t at = s.ColumnInt64(2);
++    std::optional<base::DictValue> data = Dict(s.ColumnString(3));
++    if (!data) {
++      continue;
++    }
++    const auto add = [&](const char* what, base::DictValue part) {
++      part.Set("type", what);
++      out.push_back({id + "-" + what, id, at, std::move(part)});
++    };
++    if (type == "user") {
++      if (const std::string* text = data->FindString("text")) {
++        add("text", base::DictValue().Set("text", *text));
++      }
++      continue;
++    }
++    if (type == "compaction") {
++      const std::string* reason = data->FindString("reason");
++      add("compaction",
++          base::DictValue().Set("auto", !reason || *reason != "manual"));
++      continue;
++    }
++    if (type != "assistant") {
++      continue;
++    }
++    add("step-start", {});
++    for (Part& part : of_message[id]) {
++      out.push_back(std::move(part));
++    }
++    if (const base::DictValue* tokens = data->FindDict("tokens")) {
++      add("step-finish", base::DictValue()
++                             .Set("tokens", tokens->Clone())
++                             .Set("cost", data->FindDouble("cost").value_or(0)));
++    }
++  }
++  return out;
++}
++
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/opencode_db.h b/chrome/browser/meridian/workbench/opencode_db.h
+new file mode 100644
+index 00000000000..9fd2defcc44
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/opencode_db.h
+@@ -0,0 +1,71 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_WORKBENCH_OPENCODE_DB_H_
++#define CHROME_BROWSER_MERIDIAN_WORKBENCH_OPENCODE_DB_H_
++
++#include <stdint.h>
++
++#include <map>
++#include <string>
++#include <vector>
++
++#include "base/values.h"
++#include "sql/database.h"
++
++namespace base {
++class FilePath;
++}
++
++namespace meridian::workbench {
++
++// OpenCode's opencode.db, read-only, for Studio's chat, Context Insights and
++// finding a terminal's session. OpenCode 1 keeps it in session / message /
++// part, OpenCode 2 in session_v2 / session_message / session_part with
++// other names inside; both are read as OpenCode 1's. Blocking.
++class OpenCodeDb {
++ public:
++  struct Session {
++    std::string id;
++    int64_t created = 0;  // ms
++    int64_t updated = 0;
++  };
++  struct Message {
++    std::string role;
++    // "provider/model", or "".
++    std::string model;
++  };
++  struct Part {
++    std::string id;
++    std::string message_id;
++    int64_t at = 0;  // ms
++    // {type: "text" | "tool" | "step-start" | "step-finish" | "compaction"…}
++    base::DictValue data;
++  };
++
++  explicit OpenCodeDb(const base::FilePath& path);
++  OpenCodeDb(const OpenCodeDb&) = delete;
++  OpenCodeDb& operator=(const OpenCodeDb&) = delete;
++  ~OpenCodeDb();
++
++  // The sessions of a folder that aren't a subagent's.
++  std::vector<Session> SessionsIn(const std::string& directory);
++  std::vector<std::string> ChildrenOf(const std::string& session_id);
++  // Changes whenever something in the session does; 0: nothing there.
++  int64_t Stamp(const std::string& session_id);
++  std::map<std::string, Message> Messages(const std::string& session_id);
++  std::vector<Part> Parts(const std::string& session_id);
++
++ private:
++  bool IsV2(const std::string& session_id);
++  std::vector<Part> PartsV2(const std::string& session_id);
++
++  sql::Database db_;
++  bool v1_ = false;
++  bool v2_ = false;
++};
++
++}  // namespace meridian::workbench
++
++#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_OPENCODE_DB_H_
+diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
+index 58ce6f7c9eb..f39d87a5141 100644
+--- a/chrome/browser/meridian/workbench/studio_core.cc
++++ b/chrome/browser/meridian/workbench/studio_core.cc
+@@ -25,12 +25,11 @@
+ #include "base/third_party/icu/icu_utf.h"
+ #include "base/time/time.h"
+ #include "chrome/browser/meridian/test_switches.h"
++#include "chrome/browser/meridian/workbench/opencode_db.h"
+ #include "chrome/common/chrome_paths.h"
+ #include "base/strings/string_util.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "chrome/browser/meridian/workbench/studio.h"
+-#include "sql/database.h"
+-#include "sql/statement.h"
+ 
+ #include "build/build_config.h"
+ 
+@@ -545,82 +544,34 @@ base::DictValue ReadOpenCodeTranscript(const base::FilePath& db_path,
+                             .Set("next", 0)
+                             .Set("text", "")
+                             .Set("reset", false);
+-  sql::Database db(sql::DatabaseOptions()
+-                       .set_read_only(true)
+-                       .set_exclusive_locking(false)
+-                       .set_mmap_enabled(false),
+-                   sql::Database::Tag("FirefoxImporter"));
+-  if (!db.Open(db_path) || !db.DoesTableExist("part") ||
+-      !db.DoesTableExist("message")) {
+-    return out;
+-  }
++  OpenCodeDb db(db_path);
+   // What changed is told by the newest change and the number of rows.
+-  int64_t stamp = 0;
+-  {
+-    sql::Statement s(db.GetUniqueStatement(
+-        "SELECT COALESCE(MAX(time_updated), 0), COUNT(*) FROM part "
+-        "WHERE session_id = ?"));
+-    s.BindString(0, session_id);
+-    if (s.Step()) {
+-      stamp = s.ColumnInt64(0) * 1000 + s.ColumnInt64(1) % 1000;
+-    }
+-  }
++  const int64_t stamp = db.Stamp(session_id);
+   out.Set("size", static_cast<double>(stamp));
+   out.Set("next", static_cast<double>(stamp));
+   if (stamp == 0 || stamp == seen) {
+     return out;
+   }
+-  struct Message {
+-    std::string role;
+-    std::string model;
+-  };
+-  std::map<std::string, Message> messages;
+-  {
+-    sql::Statement s(db.GetUniqueStatement(
+-        "SELECT id, data FROM message WHERE session_id = ?"));
+-    s.BindString(0, session_id);
+-    while (s.Step()) {
+-      std::optional<base::Value> v =
+-          base::JSONReader::Read(s.ColumnString(1), 0);
+-      if (!v || !v->is_dict()) {
+-        continue;
+-      }
+-      Message m;
+-      if (const std::string* role = v->GetDict().FindString("role")) {
+-        m.role = *role;
+-      }
+-      const std::string* provider = v->GetDict().FindString("providerID");
+-      const std::string* model = v->GetDict().FindString("modelID");
+-      if (provider && model) {
+-        m.model = *provider + "/" + *model;
+-      }
+-      messages[s.ColumnString(0)] = std::move(m);
+-    }
+-  }
++  std::map<std::string, OpenCodeDb::Message> messages = db.Messages(session_id);
+   std::string text;
+-  sql::Statement s(db.GetUniqueStatement(
+-      "SELECT message_id, time_created, data, id FROM part "
+-      "WHERE session_id = ? ORDER BY time_created, id"));
+-  s.BindString(0, session_id);
+   constexpr size_t kMax = 16 * 1024 * 1024;
+-  while (s.Step() && text.size() < kMax) {
+-    std::optional<base::Value> v = base::JSONReader::Read(s.ColumnString(2), 0);
+-    if (!v || !v->is_dict()) {
+-      continue;
++  for (OpenCodeDb::Part& p : db.Parts(session_id)) {
++    if (text.size() >= kMax) {
++      break;
+     }
+-    const std::string* type = v->GetDict().FindString("type");
++    const std::string* type = p.data.FindString("type");
+     // The chat needs what was said and what was done.
+     if (!type || (*type != "text" && *type != "tool")) {
+       continue;
+     }
+-    const Message& m = messages[s.ColumnString(0)];
++    const OpenCodeDb::Message& m = messages[p.message_id];
+     std::optional<std::string> line = base::WriteJson(
+         base::DictValue()
+-            .Set("id", s.ColumnString(3))
++            .Set("id", p.id)
+             .Set("role", m.role)
+             .Set("model", m.model)
+-            .Set("at", static_cast<double>(s.ColumnInt64(1)))
+-            .Set("part", std::move(*v).TakeDict()));
++            .Set("at", static_cast<double>(p.at))
++            .Set("part", std::move(p.data)));
+     if (line) {
+       text += *line;
+       text += '\n';
+diff --git a/chrome/browser/meridian/workbench/test_data/agent_sessions/opencode2.sql b/chrome/browser/meridian/workbench/test_data/agent_sessions/opencode2.sql
+new file mode 100644
+index 00000000000..584554c9e05
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/test_data/agent_sessions/opencode2.sql
+@@ -0,0 +1,20 @@
++-- OpenCode 2.7.0's opencode.db, recorded with a stand-in model: the tables and columns Meridian reads.
++CREATE TABLE session_v2 (id text PRIMARY KEY, parent_id text, directory text NOT NULL, title text, version text NOT NULL, time_created integer NOT NULL, time_updated integer NOT NULL);
++CREATE TABLE session_message (id text PRIMARY KEY, session_id text NOT NULL, type text NOT NULL, seq integer NOT NULL, time_created integer NOT NULL, time_updated integer NOT NULL, data text NOT NULL);
++CREATE TABLE session_part (message_id text NOT NULL, session_id text NOT NULL, ordinal integer NOT NULL, type text NOT NULL, call_id text, time_created integer NOT NULL, time_updated integer NOT NULL, data text NOT NULL);
++INSERT INTO session_v2 VALUES ('ses_d3834ce28ffe2FZwTV7aXzcIAu', NULL, '/work/shop', 'All done.', '2.7.0', 1795600000000, 1795600000639);
++INSERT INTO session_v2 VALUES ('ses_child', 'ses_d3834ce28ffe2FZwTV7aXzcIAu', '/work/shop', 'Look', '2.7.0', 1795600000400, 1795600000500);
++INSERT INTO session_message VALUES ('msg_2c7cb31df0010nmZIdAl4fB5V5', 'ses_d3834ce28ffe2FZwTV7aXzcIAu', 'user', 4, 1795600000198, 1795600000199, '{"time":{"created":1795600000198},"text":"Make hello.txt","files":[]}');
++INSERT INTO session_message VALUES ('msg_2c7cb32a7001tguSCRqhBkvqsQ', 'ses_d3834ce28ffe2FZwTV7aXzcIAu', 'assistant', 7, 1795600000204, 1795600000282, '{"time":{"created":1795600000204,"firstToken":1795600000241,"streamed":1795600000244,"completed":1795600000282},"agent":"build","model":{"id":"m","providerID":"mock"},"content":[],"snapshot":{"start":"4b825dc642cb6eb9a060e54bf8d69288fbee4904","end":"1d45491013d1fb8c9ba1502a9372394be4da9404","files":["hello.txt"]},"finish":"tool-calls","rawFinish":"tool_calls","cost":0,"tokens":{"input":1000,"output":50,"reasoning":0,"cache":{"read":0,"write":0}}}');
++INSERT INTO session_message VALUES ('msg_2c7cb32fa001BdzC8f8LZHAFfD', 'ses_d3834ce28ffe2FZwTV7aXzcIAu', 'assistant', 17, 1795600000286, 1795600000342, '{"time":{"created":1795600000286,"firstToken":1795600000295,"streamed":1795600000298,"completed":1795600000341},"agent":"build","model":{"id":"m","providerID":"mock"},"content":[],"snapshot":{"start":"1d45491013d1fb8c9ba1502a9372394be4da9404","end":"3648c9a2a927bb9efa2f5ee55676561d9ed722db","files":["hello.txt"]},"finish":"tool-calls","rawFinish":"tool_calls","cost":0,"tokens":{"input":1000,"output":50,"reasoning":0,"cache":{"read":0,"write":0}}}');
++INSERT INTO session_message VALUES ('msg_2c7cb3335001H0CfFdD771vhY9', 'ses_d3834ce28ffe2FZwTV7aXzcIAu', 'assistant', 27, 1795600000346, 1795600000608, '{"time":{"created":1795600000346,"firstToken":1795600000355,"streamed":1795600000358,"completed":1795600000608},"agent":"build","model":{"id":"m","providerID":"mock"},"content":[],"snapshot":{"start":"3648c9a2a927bb9efa2f5ee55676561d9ed722db","end":"3648c9a2a927bb9efa2f5ee55676561d9ed722db","files":[]},"finish":"tool-calls","rawFinish":"tool_calls","cost":0,"tokens":{"input":1000,"output":50,"reasoning":0,"cache":{"read":0,"write":0}}}');
++INSERT INTO session_message VALUES ('msg_2c7cb3440001G5BO6I60IlIRhf', 'ses_d3834ce28ffe2FZwTV7aXzcIAu', 'assistant', 37, 1795600000614, 1795600000640, '{"time":{"created":1795600000614,"firstToken":1795600000630,"streamed":1795600000632,"completed":1795600000639},"agent":"build","model":{"id":"m","providerID":"mock"},"content":[],"snapshot":{"start":"3648c9a2a927bb9efa2f5ee55676561d9ed722db","end":"3648c9a2a927bb9efa2f5ee55676561d9ed722db","files":[]},"finish":"stop","rawFinish":"stop","cost":0,"tokens":{"input":1200,"output":20,"reasoning":0,"cache":{"read":0,"write":0}}}');
++INSERT INTO session_message VALUES ('msg_2c7cb345e001curc5VDWwvaI2v', 'ses_d3834ce28ffe2FZwTV7aXzcIAu', 'idle', 43, 1795600000642, 1795600000642, '{"time":{"created":1795600000642},"outcome":"succeeded"}');
++INSERT INTO session_message VALUES ('msg_child', 'ses_child', 'assistant', 1, 1795600000450, 1795600000450, '{"model": {"id": "m", "providerID": "mock"}, "finish": "stop", "cost": 0.01, "tokens": {"input": 300, "output": 10, "reasoning": 0, "cache": {"read": 0, "write": 0}}}');
++INSERT INTO session_part VALUES ('msg_2c7cb32a7001tguSCRqhBkvqsQ', 'ses_d3834ce28ffe2FZwTV7aXzcIAu', 0, 'text', NULL, 1795600000241, 1795600000242, '{"type":"text","text":"Step 1."}');
++INSERT INTO session_part VALUES ('msg_2c7cb32a7001tguSCRqhBkvqsQ', 'ses_d3834ce28ffe2FZwTV7aXzcIAu', 1, 'tool', 'call_0', 1795600000242, 1795600000246, '{"type":"tool","id":"call_0","name":"write","executed":false,"state":{"status":"completed","input":{"path":"hello.txt","content":"one\ntwo\n"},"content":[{"type":"text","text":"Created file successfully: hello.txt"}],"metadata":{"files":[{"file":"hello.txt","patch":"Index: hello.txt\n===================================================================\n--- hello.txt\n+++ hello.txt\n@@ -0,0 +1,2 @@\n+one\n+two\n","status":"added","additions":2,"deletions":0}],"truncated":false}},"time":{"created":1795600000242,"ran":1795600000243,"completed":1795600000246}}');
++INSERT INTO session_part VALUES ('msg_2c7cb32fa001BdzC8f8LZHAFfD', 'ses_d3834ce28ffe2FZwTV7aXzcIAu', 0, 'text', NULL, 1795600000296, 1795600000297, '{"type":"text","text":"Step 2."}');
++INSERT INTO session_part VALUES ('msg_2c7cb32fa001BdzC8f8LZHAFfD', 'ses_d3834ce28ffe2FZwTV7aXzcIAu', 1, 'tool', 'call_1', 1795600000296, 1795600000300, '{"type":"tool","id":"call_1","name":"edit","executed":false,"state":{"status":"completed","input":{"path":"hello.txt","oldString":"two","newString":"three"},"content":[{"type":"text","text":"Edited hello.txt (1 replacement)"}],"metadata":{"files":[{"file":"hello.txt","patch":"Index: hello.txt\n===================================================================\n--- hello.txt\n+++ hello.txt\n@@ -1,2 +1,2 @@\n one\n-two\n+three\n","status":"modified","additions":1,"deletions":1}],"truncated":false}},"time":{"created":1795600000296,"ran":1795600000297,"completed":1795600000300}}');
++INSERT INTO session_part VALUES ('msg_2c7cb3335001H0CfFdD771vhY9', 'ses_d3834ce28ffe2FZwTV7aXzcIAu', 0, 'text', NULL, 1795600000356, 1795600000357, '{"type":"text","text":"Step 3."}');
++INSERT INTO session_part VALUES ('msg_2c7cb3335001H0CfFdD771vhY9', 'ses_d3834ce28ffe2FZwTV7aXzcIAu', 1, 'tool', 'call_2', 1795600000356, 1795600000596, '{"type":"tool","id":"call_2","name":"shell","executed":false,"state":{"status":"completed","input":{"command":"cat hello.txt"},"content":[{"type":"text","text":"one\nthree\n"}],"metadata":{"status":"completed","truncated":false,"exit":0}},"time":{"created":1795600000356,"ran":1795600000357,"completed":1795600000596}}');
++INSERT INTO session_part VALUES ('msg_2c7cb3440001G5BO6I60IlIRhf', 'ses_d3834ce28ffe2FZwTV7aXzcIAu', 0, 'text', NULL, 1795600000631, 1795600000631, '{"type":"text","text":"All **done**."}');
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 14f4233e7e3..407f5d194d1 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -4847,8 +4847,12 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+             }
+             if (spec.has_value() && !resume_id.empty() &&
+                 !spec->argv.empty() && kind != "claude") {
+-              AddResumeById(kind, resume_id, fork, resume_continue,
+-                            spec->argv);
++              if (!AddResumeById(kind, resume_id, fork, resume_continue,
++                                 spec->argv)) {
++                spec = base::unexpected(
++                    "OpenCode 2 can’t branch a chat. Open the original and go "
++                    "on there, or start a new one.");
++              }
+             } else if (spec.has_value() && !resume_id.empty() &&
+                        !spec->argv.empty()) {
+               // The prompt last, after "--": --mcp-config takes every word

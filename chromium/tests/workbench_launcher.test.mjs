@@ -10,7 +10,7 @@ import path from 'node:path';
 import { launch, SB } from './harness.mjs';
 import { standIn } from './stand_in.mjs';
 
-const AGENTS = ['claude', 'codex', 'gemini', 'copilot', 'opencode', 'cursor-agent', 'qwen', 'amp', 'goose', 'droid'];
+const AGENTS = ['claude', 'codex', 'gemini', 'copilot', 'opencode', 'cursor-agent', 'qwen', 'amp', 'goose', 'droid', 'grok'];
 
 async function click(wb, expr) {
   const p = await wb.eval(`(() => { const e = ${expr}; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width }; })()`);
@@ -52,7 +52,7 @@ test('Workbench top bar: one agent control on a small screen; its menu starts ea
     // The menu: every installed agent, each with its mark; Droid starts from it and becomes the control's.
     await openMenu(wb);
     const rows = await wb.eval(`[...document.querySelectorAll('.am-row')].map((r) => [r.dataset.kind, !!r.querySelector('.mark svg'), r.querySelector('.mark').textContent.trim()])`);
-    assert.deepEqual(rows.map((r) => r[0]), ['claude', 'codex', 'gemini', 'copilot', 'opencode', 'cursor', 'qwen', 'amp', 'goose', 'droid', 'shell']);
+    assert.deepEqual(rows.map((r) => r[0]), ['claude', 'codex', 'gemini', 'copilot', 'opencode', 'cursor', 'qwen', 'amp', 'goose', 'droid', 'grok', 'shell']);
     assert.ok(rows.every((r) => r[1] && !r[2]), `marks, no letters: ${JSON.stringify(rows)}`);
     await click(wb, `document.querySelector('.am-row[data-kind="droid"] .am-main')`);
     await wb.waitFor(`document.getElementById('popover').hidden`);

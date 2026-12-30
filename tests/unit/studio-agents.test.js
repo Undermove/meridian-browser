@@ -164,3 +164,40 @@ test('Qwen Code, Copilot and OpenCode read into the same chat', () => {
   assert.equal(ST.feed(ST.newModel(), j({ type: 'user', message: { content: 'x' } }) + '\n', { format: 'unknown' }), false);
   assert.deepEqual(ST.FORMATS, ['claude', 'codex', 'gemini', 'qwen', 'copilot', 'opencode']);
 });
+
+// What each agent changed in a file, for the panel's diff: every one says it in words of its own.
+test('the lines an agent changed are read from its own record', () => {
+  const edits = (format, lines, root = '/w') => {
+    const m = ST.newModel();
+    ST.feed(m, lines.map(j).join('\n') + '\n', { root, format });
+    return m.turns.flatMap((t) => t.items).flatMap((x) => (x.type === 'steps' ? x.steps : [])).map((s) => ({ tool: s.tool, file: s.file?.rel, state: s.state, input: s.input }));
+  };
+  const at = '2026-12-01T10:00:00Z';
+  const patch = '*** Begin Patch\n*** Update File: a.js\n@@ function x\n keep\n-old 1\n+new 1\n keep\n+added\n*** Add File: b.js\n+one\n+two\n*** Delete File: c.js\n*** End Patch';
+  for (const call of [
+    { type: 'custom_tool_call', call_id: 'c1', name: 'apply_patch', input: patch },
+    { type: 'function_call', call_id: 'c1', name: 'exec_command', arguments: JSON.stringify({ cmd: `apply_patch <<'EOF'\n${patch}\nEOF` }) },
+  ]) {
+    const codex = edits('codex', [
+      { timestamp: at, ordinal: 0, type: 'session_meta', payload: { id: 's', cwd: '/w' } },
+      { timestamp: at, ordinal: 1, type: 'response_item', payload: call },
+      { timestamp: at, ordinal: 2, type: 'response_item', payload: { type: `${call.type}_output`, call_id: 'c1', output: 'Success' } },
+    ]);
+    assert.deepEqual(codex.map((s) => [s.tool, s.file, s.state]), [['Edit', 'a.js', 'ok'], ['Write', 'b.js', 'ok'], ['Edit', 'c.js', 'ok']], 'a step for each file, all done');
+    assert.deepEqual(codex[0].input.edits, [{ old_string: 'old 1', new_string: 'new 1' }, { old_string: '', new_string: 'added' }]);
+    assert.equal(codex[1].input.content, 'one\ntwo');
+  }
+  const gemini = edits('gemini', [{ id: 'g', timestamp: at, type: 'gemini', content: '', toolCalls: [
+    { id: 't1', name: 'replace', args: { file_path: '/w/a.js', old_string: 'x', new_string: 'y' }, status: 'success', result: [] },
+    { id: 't2', name: 'write_file', args: { file_path: '/w/n.js', content: 'hi' }, status: 'success', result: [] }] }]);
+  assert.deepEqual(gemini.map((s) => s.input), [{ file_path: '/w/a.js', old_string: 'x', new_string: 'y' }, { file_path: '/w/n.js', content: 'hi' }]);
+  const qwen = edits('qwen', [{ uuid: 'q', timestamp: at, cwd: '/w', type: 'assistant', message: { parts: [{ functionCall: { id: 'f', name: 'edit', args: { file_path: '/w/a.js', old_string: 'x', new_string: 'y' } } }] } }]);
+  assert.equal(qwen[0].input.new_string, 'y');
+  const copilot = edits('copilot', [
+    { id: 'e0', timestamp: at, type: 'session.start', data: { context: { cwd: '/w' } } },
+    { id: 'e1', timestamp: at, type: 'tool.execution_start', data: { toolCallId: 'k1', toolName: 'edit', arguments: { path: '/w/a.js', old_str: 'x', new_str: 'y' } } },
+    { id: 'e2', timestamp: at, type: 'tool.execution_start', data: { toolCallId: 'k2', toolName: 'create', arguments: { path: '/w/n.js', file_text: 'hi' } } }]);
+  assert.deepEqual(copilot.map((s) => [s.tool, s.input.new_string ?? s.input.content]), [['Edit', 'y'], ['Write', 'hi']]);
+  const opencode = edits('opencode', [{ id: 'o', role: 'assistant', at: Date.parse(at), part: { type: 'tool', callID: 'z', tool: 'edit', state: { status: 'completed', input: { filePath: '/w/a.js', oldString: 'x', newString: 'y' }, output: '' } } }]);
+  assert.deepEqual(opencode[0].input, { file_path: '/w/a.js', old_string: 'x', new_string: 'y' });
+});

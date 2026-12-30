@@ -100,17 +100,21 @@ async function stVideoUrl(key) {
   return (await wb.videoOpen(key.slice(cut + 1), copy ? { copy } : {})).url;
 }
 // A video's first frame, as a picture; nothing plays.
-async function stVideoFrame(url) {
+async function stVideoFrame(url, again = true) {
   const v = document.createElement('video');
   v.muted = true;
   v.preload = 'auto';
   try {
-    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; setTimeout(no, 15000); v.src = url; });
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; setTimeout(() => no('slow'), 15000); v.src = url; });
     const scale = Math.min(1, 1520 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(v.videoWidth * scale));
     c.height = Math.max(1, Math.round(v.videoHeight * scale));
     c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
     return c.toDataURL('image/webp', 0.88);
+  } catch (err) {
+    // (A busy computer: once more before «gone».)
+    if (err === 'slow' && again) return await stVideoFrame(url, false);
+    throw err;
   } finally { v.removeAttribute('src'); v.load(); }
 }
 // The viewer's video: plays when the person opened it, with the usual controls.
@@ -179,10 +183,11 @@ function stPicKey(e) {
 function stPicFocus(feed) {
   const b = document.activeElement, f = b?.closest?.('.st-pics');
   if (!f || !feed.contains(f)) return null;
-  const id = f.dataset.pics, by = b.dataset.picgo;
+  // (The ring comes back only if it was there: not after a click.)
+  const id = f.dataset.pics, by = b.dataset.picgo, focusVisible = b.matches(':focus-visible');
   return () => {
     if (b.isConnected) return;
     const now = [...feed.querySelectorAll('.st-pics')].find((x) => x.dataset.pics === id);
-    (now?.querySelector(by ? `[data-picgo="${by}"]` : '.st-pic') || now?.querySelector('.st-pic-go'))?.focus({ preventScroll: true });
+    (now?.querySelector(by ? `[data-picgo="${by}"]` : '.st-pic') || now?.querySelector('.st-pic-go'))?.focus({ preventScroll: true, focusVisible });
   };
 }

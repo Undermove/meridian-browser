@@ -22,6 +22,8 @@ const FIXTURES = path.join(CHROMIUM, 'src/chrome/browser/meridian/workbench/test
 const FAKE_AGENT = (home) => `#!/usr/bin/python3 -I
 import datetime, json, os, re, sqlite3, sys, time, uuid
 kind = os.path.basename(sys.argv[0])
+if '--help' in sys.argv or '--version' in sys.argv:
+    print('1.0.0'); sys.exit(0)
 HOME, FIX, T0 = ${JSON.stringify(home)}, ${JSON.stringify(FIXTURES)}, 1795600000
 cwd = os.getcwd()
 while os.path.exists(os.path.join(cwd, 'wait-' + kind)) and not os.path.exists(os.path.join(cwd, 'go')):
