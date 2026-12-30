@@ -100,6 +100,8 @@ async function scmRefresh() {
   } catch (err) { if (look !== SCM.look) return; SCM.error = err.message; }
   SCM.loaded = true;
   scmRender();
+  // The pull request of this branch, once the branch is known (a look overtaken by a newer one never gets here).
+  if (SCM.open && SCM.prFor !== scmPrKey()) scmLoadPr();
   if (typeof chgUpdate === 'function') chgUpdate();
 }
 
@@ -127,13 +129,15 @@ async function scmLoadBranch(look) {
   Object.assign(SCM, { base, mergeBase, branchFiles: files });
 }
 
+const scmPrKey = () => `${SCM.root || ''}\n${SCM.branch || ''}`;
 async function scmLoadPr() {
   SCM.pr = null;
   if (!SCM.info?.gh || !SCM.branch) return;
   const root = SCM.root;
+  const key = SCM.prFor = scmPrKey();
   try {
     const r = await wb.gh(['pr', 'view', '--json', 'number,title,url,state'], { repo: root || undefined });
-    if (root === SCM.root && r.code === 0) { SCM.pr = JSON.parse(r.stdout); scmRender(); }
+    if (key === scmPrKey() && r.code === 0) { SCM.pr = JSON.parse(r.stdout); scmRender(); }
   } catch {}
 }
 
@@ -146,10 +150,9 @@ async function scmPickRepo(repo) {
   SCM.picking = false;
   scmCloseDiff();
   SCM.root = repo.kind === 'project' ? '' : repo.path;
-  Object.assign(SCM, { loaded: false, staged: [], changes: [], log: [], prs: null, pr: null, branchFiles: [] });
+  Object.assign(SCM, { loaded: false, staged: [], changes: [], log: [], prs: null, pr: null, prFor: null, branch: '', branchFiles: [] });
   scmRender();
   await scmRefresh();
-  scmLoadPr();
 }
 
 function scmSetMode(mode) {
