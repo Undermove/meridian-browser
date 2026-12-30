@@ -198,32 +198,32 @@ const SessionStatus = (() => {
       case 'permission': {
         const what = s.ask?.tool ? call(s.ask.tool, s.ask.summary) : s.tool?.name ? call(s.tool.name, s.tool.summary) : '';
         if (korean) return what ? `권한 요청 · ${what}` : s.text && !/^Needs permission/.test(s.text) ? `권한 요청 · ${s.text}` : '권한 요청';
-        return what ? `Needs permission: ${what}` : s.text && !/^Needs permission/.test(s.text) ? `Needs permission · ${s.text}` : 'Needs permission';
+        return what ? (typeof wbZh === 'function' ? wbZh : String)(`Needs permission: ${what}`) : s.text && !/^Needs permission/.test(s.text) ? (typeof wbZh === 'function' ? wbZh : String)(`Needs permission · ${s.text}`) : (typeof wbZh === 'function' ? wbZh : String)('Needs permission');
       }
       case 'question': {
         const what = s.ask?.tool === 'AskUserQuestion' ? s.ask.summary : s.tool?.name === 'AskUserQuestion' ? s.tool.summary : s.text;
         if (korean) return what ? `질문 · ${what}` : '응답 대기 중';
-        return what ? `Asks: ${what}` : 'Asks you something';
+        return what ? (typeof wbZh === 'function' ? wbZh : String)(`Asks: ${what}`) : (typeof wbZh === 'function' ? wbZh : String)('Asks you something');
       }
       case 'error':
         if (korean) return s.turn.error ? '요청 처리 실패' : '마지막 단계 실패';
-        return s.turn.error ? 'Error: the turn failed' : 'Error: its last step failed';
-      case 'pr': return korean ? `${linkOf(id).label} 검토 준비 완료` : `${linkOf(id).label} ready for review`;
+        return s.turn.error ? (typeof wbZh === 'function' ? wbZh : String)('Error: the turn failed') : (typeof wbZh === 'function' ? wbZh : String)('Error: its last step failed');
+      case 'pr': return korean ? `${linkOf(id).label} 검토 준비 완료` : (typeof wbZh === 'function' ? wbZh : String)(`${linkOf(id).label} ready for review`);
       case 'result': {
         const l = linkOf(id);
         const more = l.type === 'file' && s.turn.files.length > 1 ? ` +${s.turn.files.length - 1} file${s.turn.files.length > 2 ? 's' : ''}` : '';
         if (korean) return `결과 · ${l.label}${more ? ` 외 파일 ${s.turn.files.length - 1}개` : ''}`;
-        return `Result: ${l.label}${more}`;
+        return (typeof wbZh === 'function' ? wbZh : String)(`Result: ${l.label}${more}`);
       }
       case 'working': {
         const what = s.tool?.name ? call(s.tool.name, s.tool.summary) : '';
-        return `${korean ? '작업 중' : 'Working'}${what ? ' · ' + what : ''}`;
+        return `${korean ? '작업 중' : (typeof wbZh === 'function' ? wbZh : String)('Working')}${what ? ' · ' + what : ''}`;
       }
       case 'done': {
         const a = answers.get(String(id))?.line;
-        return `${korean ? '완료' : 'Done'}${a ? ' · ' + a : ''}`;
+        return `${korean ? '완료' : (typeof wbZh === 'function' ? wbZh : String)('Done')}${a ? ' · ' + a : ''}`;
       }
-      default: return s.state === 'idle' ? (korean ? '대기 중' : 'Idle') : '';
+      default: return s.state === 'idle' ? (korean ? '대기 중' : (typeof wbZh === 'function' ? wbZh : String)('Idle')) : '';
     }
   }
 

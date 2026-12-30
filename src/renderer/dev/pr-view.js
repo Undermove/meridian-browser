@@ -52,11 +52,11 @@ function prCheckCount(rollup) {
 // The same in words: { text, state: 'ok'|'fail'|'pending'|'none' }.
 function prChecks(rollup, korean = false) {
   const list = Array.isArray(rollup) ? rollup : [];
-  if (!list.length) return { text: korean ? '검사 항목 없음' : 'No checks', state: 'none' };
+  if (!list.length) return { text: korean ? '검사 항목 없음' : (typeof wbZh === 'function' ? wbZh : String)('No checks'), state: 'none' };
   const { ok, fail, pending } = prCheckCount(list);
-  if (fail) return { text: korean ? `검사 ${list.length}개 중 ${fail}개 실패` : `${fail} of ${list.length} check${list.length === 1 ? '' : 's'} failing`, state: 'fail' };
-  if (pending) return { text: korean ? `검사 ${pending}개 진행 중 · ${ok}개 통과` : `${pending} check${pending === 1 ? '' : 's'} running · ${ok} passed`, state: 'pending' };
-  return { text: korean ? `검사 ${ok}개 모두 통과` : `${ok}/${list.length} checks passed`, state: 'ok' };
+  if (fail) return { text: korean ? `검사 ${list.length}개 중 ${fail}개 실패` : (typeof wbZh === 'function' ? wbZh : String)(`${fail} of ${list.length} check${list.length === 1 ? '' : 's'} failing`), state: 'fail' };
+  if (pending) return { text: korean ? `검사 ${pending}개 진행 중 · ${ok}개 통과` : (typeof wbZh === 'function' ? wbZh : String)(`${pending} check${pending === 1 ? '' : 's'} running · ${ok} passed`), state: 'pending' };
+  return { text: korean ? `검사 ${ok}개 모두 통과` : (typeof wbZh === 'function' ? wbZh : String)(`${ok}/${list.length} checks passed`), state: 'ok' };
 }
 
 // gh pr diff's unified diff, per file: { path: { before, after } } with only the hunks' lines.
@@ -234,7 +234,7 @@ async function prSend(pr, findings) {
   // Nothing in the text may end the paste early: ESC (7-bit ESC [201~) and the 8-bit C1 controls
   // (\x9b is CSI on its own) are taken out.
   wb.ptyWrite(t.id, `\x1b[200~${prFindingsMessage(pr, findings).replace(/[\x1b\x80-\x9f]/g, '')}\x1b[201~`);
-  toast(WB_KO ? `‘${termName(t)}’ 입력창에 붙여넣었습니다` : `Pasted into “${termName(t)}”’s prompt`);
+  toast(WB_KO ? `‘${termName(t)}’ 입력창에 붙여넣었습니다` : (typeof wbZh === 'function' ? wbZh : String)(`Pasted into “${termName(t)}”’s prompt`));
 }
 
 function prRender() {

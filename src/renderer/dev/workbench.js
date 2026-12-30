@@ -465,9 +465,577 @@ const WB_LABELS = new Map([
   ['Type a command…', '명령어 입력…'],
   ['No matching commands', '일치하는 명령어가 없습니다'],
 ]);
-const wbLabel = (label) => WB_KO ? WB_LABELS.get(label) ?? label : label;
-if (WB_KO) {
-  document.documentElement.lang = 'ko';
+// Simplified Chinese: one table keyed by the English, like the browser's own (zh_words.ts). wbZh()
+// gives the Chinese of a text when the browser speaks it; a text built with values matches a
+// pattern whose {1}, {2}… take them in the English order. Anything not here stays English.
+const WB_ZH = /^zh(?:-(?:cn|sg|hans)(?:-.*)?)?$/i.test(WB_LANG);
+const WB_ZH_TEXT = new Map([
+  ["Not now", "以后再说"],
+  ["Rename", "重命名"],
+  ["Close", "关闭"],
+  ["More", "更多"],
+  ["Later", "稍后"],
+  ["Cancel", "取消"],
+  ["Copy link", "复制链接"],
+  ["Done", "完成"],
+  ["Remove from list", "从列表中移除"],
+  ["Remove", "移除"],
+  ["New chat", "新对话"],
+  ["Chats", "对话"],
+  ["Starting", "正在启动"],
+  ["Context Insights", "上下文分析"],
+  ["Clear", "清除"],
+  ["Discard", "舍弃"],
+  ["Copied", "已复制"],
+  ["Delete", "删除"],
+  ["Close (Esc)", "关闭 (Esc)"],
+  ["Undo", "撤消"],
+  ["Dismiss", "关闭"],
+  ["Save", "保存"],
+  ["Add…", "添加…"],
+  ["Hide", "隐藏"],
+  ["Edit", "编辑"],
+  ["Sandbox", "沙盒"],
+  ["Choose…", "选择…"],
+  ["Add to Favorites", "添加到收藏"],
+  ["Project", "项目"],
+  ["Keep", "保留"],
+  ["On", "开启"],
+  ["Off", "关闭"],
+  ["Add", "添加"],
+  ["Advanced", "高级"],
+  ["Show in Finder", "在 Finder 中显示"],
+  ["Show in folder", "在文件夹中显示"],
+  ["Connecting…", "正在连接…"],
+  ["Not connected", "未连接"],
+  ["Manage", "管理"],
+  ["Resume", "继续"],
+  ["Installed", "已安装"],
+  ["Not installed", "未安装"],
+  ["Ready", "就绪"],
+  ["Sign in", "登录"],
+  ["Install…", "安装…"],
+  ["Workbench", "Workbench"],
+  ["save", "保存"],
+  ["Rename…", "重命名…"],
+  ["Idle", "空闲"],
+  ["en", "zh-CN"],
+  ["Allow for agents", "为智能体允许"],
+  ["Done, restart and retry", "已完成，重启并重试"],
+  ["Agent permissions", "智能体权限"],
+  ["Agents run under Meridian Agents, so macOS asks about it, not about each agent. One switch in System Settings covers them all and survives their updates.", "智能体都以 Meridian Agents 的身份运行，因此 macOS 只会询问它，而不会逐个询问智能体。在“系统设置”中打开一个开关即可覆盖全部智能体，且在它们更新后依然有效。"],
+  ["Not available in this build.", "此版本不支持此功能。"],
+  ["double-click", "双击"],
+  ["Mark as Read", "标记为已读"],
+  ["Mark as Unread", "标记为未读"],
+  ["Unmute", "取消静音"],
+  ["Mute", "静音"],
+  ["Restart session", "重启会话"],
+  ["Restart shell", "重启 shell"],
+  ["Open on phone", "在手机上打开"],
+  ["Chat settings…", "对话设置…"],
+  ["NEW", "新"],
+  ["Open on your phone", "在你的手机上打开"],
+  ["Turn on and show the code", "开启并显示二维码"],
+  ["Waiting for Claude Code’s link…", "正在等待 Claude Code 的链接…"],
+  ["Point the phone camera", "用手机摄像头扫描"],
+  ["Claude Code hasn’t shown this chat’s link yet. Type /remote-control in the chat to see it.", "Claude Code 尚未显示此对话的链接。在对话中输入 /remote-control 即可查看。"],
+  ["That chat has ended", "该对话已结束"],
+  ["The file is in the chat’s prompt", "该文件已在对话的提示词中"],
+  ["What this chat changed", "此对话做出的更改"],
+  ["Own copy of the project", "独立的项目副本"],
+  ["Its site isn’t running", "其网站未在运行"],
+  ["Open next to the chat", "在对话旁打开"],
+  ["Bring changes into the project…", "将更改并入项目…"],
+  ["Merge", "合并"],
+  ["Open pull request", "创建 PR"],
+  ["Keep the copy", "保留副本"],
+  ["Delete copy and changes", "删除副本及更改"],
+  ["Delete the copy", "删除副本"],
+  ["Open a project first", "请先打开一个项目"],
+  ["Find a chat or start one…", "查找或新建对话…"],
+  ["Its running chats will be closed. The folder and its files stay as they are.", "其正在运行的对话将被关闭。文件夹及其中的文件保持不变。"],
+  ["Add a repository", "添加仓库"],
+  ["Don’t bring programs back here", "不在此处恢复程序"],
+  ["Programs in this chat won’t come back after a restart", "重启后，此对话中的程序将不会恢复"],
+  ["Muted", "已静音"],
+  ["Unread", "未读"],
+  ["Agent sessions", "智能体会话"],
+  ["Sessions", "会话"],
+  ["Exited", "已退出"],
+  ["Shell", "Shell"],
+  ["Agent", "智能体"],
+  ["No sessions running. Start one with + or from the toolbar.", "没有正在运行的会话。点击 + 或通过工具栏新建一个。"],
+  ["Open a project to start a session.", "打开一个项目以开始会话。"],
+  ["Usage", "用量"],
+  ["Read the session again", "重新读取会话"],
+  ["Usage limits", "用量限额"],
+  ["Context window", "上下文窗口"],
+  ["Free space", "剩余空间"],
+  ["Insights", "洞察"],
+  ["Reading the session…", "正在读取会话…"],
+  ["Where the usage went", "用量去向"],
+  ["Click a bar or drag across several to see the turns and what made them cost.", "点击一个柱形，或拖动选择多个，即可查看各轮对话及其消耗来源。"],
+  ["No turns of the main session here.", "此处没有主会话的对话轮次。"],
+  ["New chat started with the fix", "已新建对话来进行修复"],
+  ["Ignored for this project · undo in Customize", "已在此项目中忽略 · 可在“自定义”中撤销"],
+  ["Project health: how this project is set up for Claude Code", "项目健康度：此项目针对 Claude Code 的配置情况"],
+  ["Checked again", "已重新检查"],
+  ["Remove this comment", "移除此评论"],
+  ["What should change here?", "这里应该改什么？"],
+  ["Comment", "评论"],
+  ["Start a chat to send them", "新建对话以发送这些评论"],
+  ["Review chat started", "已开始审查对话"],
+  ["No chat to send it to", "没有可发送的对话"],
+  ["Send to which chat?", "发送到哪个对话？"],
+  ["Open on GitHub", "在 GitHub 上打开"],
+  ["Reviewing…", "正在审查…"],
+  ["Review again", "重新审查"],
+  ["Review with Claude", "使用 Claude 审查"],
+  ["Close the pull request", "关闭 PR"],
+  ["Reading the pull request…", "正在读取 PR…"],
+  ["Claude’s review", "Claude 的审查"],
+  ["Nothing found.", "未发现问题。"],
+  ["Send to a chat", "发送到对话"],
+  ["Review", "审查"],
+  ["Changes", "更改"],
+  ["Staging…", "正在暂存…"],
+  ["Unstaging…", "正在取消暂存…"],
+  ["The file is not in git: it goes to the Trash.", "该文件不受 git 管理：它将被移到废纸篓。"],
+  ["This brings back the last committed version. It can’t be undone.", "这会恢复到上次提交的版本。此操作无法撤销。"],
+  ["Move to Trash", "移到废纸篓"],
+  ["Discarding…", "正在放弃…"],
+  ["Write a commit message", "填写提交信息"],
+  ["Committing…", "正在提交…"],
+  ["Committed", "已提交"],
+  ["New Branch…", "新建分支…"],
+  ["New branch name", "新分支名称"],
+  ["A name like fix-login", "例如 fix-login"],
+  ["Creating the branch…", "正在创建分支…"],
+  ["Switching…", "正在切换…"],
+  ["Pulling…", "正在拉取…"],
+  ["Pulled", "已拉取"],
+  ["Pushing…", "正在推送…"],
+  ["Pushed", "已推送"],
+  ["Creating the pull request…", "正在创建 PR…"],
+  ["Open File", "打开文件"],
+  ["Close the diff", "关闭差异"],
+  ["Modified", "已修改"],
+  ["Added", "已添加"],
+  ["Deleted", "已删除"],
+  ["Renamed", "已重命名"],
+  ["Untracked", "未跟踪"],
+  ["Conflict", "冲突"],
+  ["Type changed", "类型已更改"],
+  ["Unstage", "取消暂存"],
+  ["Discard changes", "放弃更改"],
+  ["Stage", "暂存"],
+  ["Not committed", "未提交"],
+  ["This branch", "此分支"],
+  ["Reading the repository…", "正在读取仓库…"],
+  ["This folder isn’t a git repository.", "此文件夹不是 git 仓库。"],
+  ["Initialize Repository", "初始化仓库"],
+  ["Initializing…", "正在初始化…"],
+  ["The current branch", "当前分支"],
+  ["Switch or create a branch", "切换或新建分支"],
+  ["Pull", "拉取"],
+  ["Push", "推送"],
+  ["Publish this branch (git push --set-upstream origin)", "发布此分支 (git push --set-upstream origin)"],
+  ["Viewing only: this repository is outside the project.", "仅供查看：此仓库位于项目之外。"],
+  ["No main branch to compare with.", "没有可供比较的主分支。"],
+  ["This branch has no commits of its own.", "此分支没有自己的提交。"],
+  ["Commit", "提交"],
+  ["Commit All", "全部提交"],
+  ["Unstage all", "全部取消暂存"],
+  ["Stage all", "全部暂存"],
+  ["Staged", "已暂存"],
+  ["No changes.", "没有更改。"],
+  ["Pull requests", "PR"],
+  ["Create a pull request for this branch (gh pr create --fill)", "为此分支创建 PR (gh pr create --fill)"],
+  ["Loading…", "正在加载…"],
+  ["No open pull requests.", "没有未关闭的 PR。"],
+  ["Recent commits", "最近的提交"],
+  ["Open this chat", "打开此对话"],
+  ["Nothing this chat changed is left uncommitted.", "此对话做出的更改都已提交。"],
+  ["Other changes", "其他更改"],
+  ["Hide these images", "隐藏这些图片"],
+  ["Zoom out (−)", "缩小 (−)"],
+  ["Fit (0)", "适应 (0)"],
+  ["Fit", "适应"],
+  ["Zoom in (+)", "放大 (+)"],
+  ["Copy Image", "复制图片"],
+  ["Copy Path", "复制路径"],
+  ["Could not copy", "无法复制"],
+  ["Nothing to paste", "没有可粘贴的内容"],
+  ["Familiar", "熟悉"],
+  ["Like a desktop code editor: files on the left, tabs on top, the terminal below, a status bar.", "类似桌面代码编辑器：左侧是文件，顶部是标签页，下方是终端，还有状态栏。"],
+  ["Calm", "柔和"],
+  ["Soft: a regular font in the editor, warm colours, rounded corners. Light or dark, as Meridian is.", "柔和：编辑器使用常规字体，暖色调，圆角。浅色或深色跟随 Meridian。"],
+  ["Minimal", "极简"],
+  ["The editor and the agents: no status bar, hairline borders, the file tools on hover.", "只有编辑器和智能体：没有状态栏，细线边框，悬停时显示文件工具。"],
+  ["Your own look", "你的自定义外观"],
+  ["Back to your own look", "恢复你的自定义外观"],
+  ["Safe Mode: customizations are off", "安全模式：自定义内容已关闭"],
+  ["Review…", "查看…"],
+  ["Customize", "自定义"],
+  ["New — approve it to run it", "新增 — 批准后才会运行"],
+  ["Failed to load", "加载失败"],
+  ["Claude looks over your uncommitted changes", "Claude 会检查你未提交的更改"],
+  ["Review changes", "审查更改"],
+  ["Type a command…", "输入命令…"],
+  ["No matching commands", "没有匹配的命令"],
+  ["Hub", "Hub"],
+  ["Secrets", "机密"],
+  ["Edit secret", "编辑机密"],
+  ["Add a secret", "添加机密"],
+  ["Name", "名称"],
+  ["Value", "值"],
+  ["(leave empty to keep the current value)", "（留空则保留当前值）"],
+  ["Available in", "适用范围"],
+  ["This project only", "仅此项目"],
+  ["All projects", "所有项目"],
+  ["Note — where it’s used", "备注 — 用在何处"],
+  ["Pass to sandboxed agents in this project by default", "默认传递给此项目中的沙盒智能体"],
+  ["(project secrets only)", "（仅限项目机密）"],
+  ["Encrypted with your system’s secure storage. It reaches terminals and agents that Meridian starts on this computer as the environment variable of this name — never as text in files or chat. Sandboxes only get the secrets you pick when you start one.", "使用系统的安全存储加密。Meridian 在此电脑上启动的终端和智能体会以同名环境变量的形式获取它 — 绝不会以文本形式出现在文件或对话中。沙盒只会获得你在启动时选择的机密。"],
+  ["Add to vault", "添加到保险库"],
+  ["Secrets vault", "机密保险库"],
+  ["API keys and tokens, encrypted with your system’s secure storage. Terminals and agents started here get them as environment variables; agents never see them as text.", "API 密钥和令牌，使用系统的安全存储加密。在此启动的终端和智能体会以环境变量的形式获取它们；智能体永远看不到其文本。"],
+  ["No secrets yet. Paste a key into a terminal and Meridian will offer to store it, or click Add.", "还没有机密。将机密粘贴到终端中，Meridian 会提示你保存它；也可以点击“添加”。"],
+  ["Reveal", "显示"],
+  ["Show the value for 20 seconds", "显示值 20 秒"],
+  ["Terminals started from now on won’t get it. This can’t be undone.", "此后启动的终端将无法获取它。此操作无法撤销。"],
+  ["Secret files in this project", "此项目中的机密文件"],
+  ["Rescan", "重新扫描"],
+  ["None found (.env, keys, credentials files).", "未找到（.env、密钥、凭据文件）。"],
+  ["Move to vault", "移入保险库"],
+  ["Agents can read this file. Keep it out of the project if you can.", "智能体可以读取此文件。如有可能，请将其移出项目。"],
+  ["New or changed secrets reach terminals started after you save. Claude Code sessions started here also ask you before reading .env, keys or credentials files. File tools are checked by path (symlinks resolved); shell commands only by a name match — a command that reads a secret indirectly isn’t caught.", "新增或更改的机密仅对保存后启动的终端生效。在此启动的 Claude Code 会话在读取 .env、机密或凭据文件前也会先询问你。文件工具按路径检查（会解析符号链接）；shell 命令仅按名称匹配 — 间接读取机密的命令无法被拦截。"],
+  ["No secret files found", "未找到机密文件"],
+  ["This looks like a secret", "这看起来像是机密"],
+  ["Paste anyway", "仍然粘贴"],
+  ["Save &amp; paste reference", "保存并粘贴引用"],
+  ["Replaces the stored value with this name.", "将替换同名的已存储值。"],
+  ["Sandbox network on (needed for Claude Code / Codex to reach their APIs)", "沙盒网络已开启（Claude Code / Codex 需要它来访问其 API）"],
+  ["Sandbox network off — containers start with no network", "沙盒网络已关闭 — 容器启动时没有网络"],
+  ["Checking for Docker…", "正在检查 Docker…"],
+  ["Run agents in a container — install OrbStack or Docker Desktop", "在容器中运行智能体 — 请安装 OrbStack 或 Docker Desktop"],
+  ["Docker is installed but not running", "Docker 已安装但未运行"],
+  ["Run Claude Code, Codex or a shell in a Docker sandbox", "在 Docker 沙盒中运行 Claude Code、Codex 或 shell"],
+  ["Run agents in a sandbox", "在沙盒中运行智能体"],
+  ["Install OrbStack or Docker Desktop to run Claude Code, Codex or a shell in a container that only sees this project — no home folder, no SSH keys, no Docker socket.", "安装 OrbStack 或 Docker Desktop，即可在只能看到此项目的容器中运行 Claude Code、Codex 或 shell — 无法访问主文件夹、SSH 密钥或 Docker socket。"],
+  ["Get OrbStack", "获取 OrbStack"],
+  ["Docker isn’t running", "Docker 未运行"],
+  ["Start OrbStack or Docker Desktop, then check again.", "请启动 OrbStack 或 Docker Desktop，然后重新检查。"],
+  ["Check again", "重新检查"],
+  ["Network access", "网络访问"],
+  ["(on by default: agents need it to reach their API — it also lets them reach any site)", "（默认开启：智能体需要它来访问其 API — 这也会让它们能访问任何网站）"],
+  ["Used by sandboxed agents", "供沙盒智能体使用"],
+  ["New hub", "新建 Hub"],
+  ["A folder for your posts, notes or code that you work on with agents. Meridian creates the structure, AGENTS.md / CLAUDE.md conventions and a git repository.", "一个文件夹，存放你和智能体一起处理的文章、笔记或代码。Meridian 会创建目录结构、AGENTS.md / CLAUDE.md 约定和 git 仓库。"],
+  ["Location", "位置"],
+  ["Not chosen", "未选择"],
+  ["Template", "模板"],
+  ["Initialize a git repository", "初始化 git 仓库"],
+  ["Add a starter Claude Code skill (.claude/skills/)", "添加一个入门 Claude Code 技能 (.claude/skills/)"],
+  ["Create hub", "创建 Hub"],
+  ["Give the hub a name", "为 Hub 命名"],
+  ["Choose where to create it", "选择创建位置"],
+  ["Pin to sidebar", "固定到侧边栏"],
+  ["Pin this workbench tab in the sidebar", "将此 Workbench 标签页固定到侧边栏"],
+  ["Create AGENTS.md + CLAUDE.md", "创建 AGENTS.md + CLAUDE.md"],
+  ["Agents read these conventions before working here. Click a heading to jump to it.", "智能体在此工作前会阅读这些约定。点击标题即可跳转。"],
+  ["Claude Code skills", "Claude Code 技能"],
+  ["Recent files", "最近的文件"],
+  ["No files yet.", "还没有文件。"],
+  ["Start Claude Code here", "在此启动 Claude Code"],
+  ["Refresh", "刷新"],
+  ["Turn off Safe Mode", "关闭安全模式"],
+  ["Claude Code isn’t installed — install it, or edit the files here yourself", "Claude Code 未安装 — 请安装它，或在此自行编辑文件"],
+  ["Safe Mode off — customizations loaded", "安全模式已关闭 — 已加载自定义内容"],
+  ["Safe Mode on — no plugins, user.css or settings.json", "安全模式已开启 — 不加载插件、user.css 或 settings.json"],
+  ["Reload the Workbench to stop plugins?", "要重新加载 Workbench 以停止插件吗？"],
+  ["Reload now", "立即重新加载"],
+  ["Safe Mode on. Reload the Workbench to fully stop plugins that already ran.", "安全模式已开启。重新加载 Workbench 以完全停止已运行的插件。"],
+  ["Safe Mode", "安全模式"],
+  ["Customizations are off (Safe Mode). Click to manage.", "自定义内容已关闭（安全模式）。点击进行管理。"],
+  ["Write yourself a plugin right here…", "直接在这里为自己编写插件…"],
+  ["e.g. a “Run tests” button", "例如一个“运行测试”按钮"],
+  ["e.g. a checklist on the right", "例如右侧的一个清单"],
+  ["e.g. a “Deploy” button: npm run deploy", "例如一个“部署”按钮：npm run deploy"],
+  ["e.g. a colour palette that copies hex", "例如一个可复制十六进制色值的调色板"],
+  ["Plugin", "插件"],
+  ["Style", "样式"],
+  ["Setting", "设置"],
+  ["Your own styles (user.css)", "你的自定义样式 (user.css)"],
+  ["Your own settings (settings.json)", "你的自定义设置 (settings.json)"],
+  ["Meridian example", "Meridian 示例"],
+  ["Customization changed", "自定义已更改"],
+  ["Use it", "使用"],
+  ["Show in Customize", "在自定义中显示"],
+  ["My change", "我的更改"],
+  ["Nothing was added; Claude Code’s answer is in its terminal", "没有添加任何内容；Claude Code 的回答在它的终端中"],
+  ["Example", "示例"],
+  ["Plugin name", "插件名称"],
+  ["Hide what it changes", "隐藏它更改的内容"],
+  ["Show what it changes", "显示它更改的内容"],
+  ["Undo this change", "撤销此更改"],
+  ["Open its code", "打开它的代码"],
+  ["Off — click to turn on", "已关闭 — 点击开启"],
+  ["On — click to turn off", "已开启 — 点击关闭"],
+  ["This plugin didn’t register anything", "此插件未注册任何内容"],
+  ["Allow…", "允许…"],
+  ["New or changed code: Meridian asks you once before it runs", "新的或更改过的代码：Meridian 会在运行前询问你一次"],
+  ["Claude Code is writing it…", "Claude Code 正在编写…"],
+  ["Stop waiting (Claude Code keeps its terminal)", "停止等待（Claude Code 保留其终端）"],
+  ["Write yourself a plugin", "为自己编写一个插件"],
+  ["Customizing is unavailable right now.", "暂时无法自定义。"],
+  ["As it was", "原样"],
+  ["Your changes", "你的更改"],
+  ["Safe Mode is on: none of your changes apply.", "安全模式已开启：你的所有更改均不生效。"],
+  ["Everything lives in one folder: plugins/ (add-ons, one file each), user.css (styles), settings.json (fonts, theme, layout), AGENTS.md (instructions for the AI) and API.md (the reference). You can edit them yourself.", "所有内容都在一个文件夹中：plugins/（附加组件，每个一个文件）、user.css（样式）、settings.json（字体、主题、布局）、AGENTS.md（给 AI 的说明）和 API.md（参考文档）。你可以自行编辑它们。"],
+  ["Open folder", "打开文件夹"],
+  [" — start without plugins, user.css and settings.json. Use it if an add-on breaks the Workbench.", " — 不加载插件、user.css 和 settings.json 启动。如果某个附加组件导致 Workbench 出错，请使用此模式。"],
+  ["Open Customize", "打开自定义"],
+  ["Only this project is visible to it, nothing else on this computer.", "它只能看到此项目，看不到这台电脑上的其他任何内容。"],
+  ["It hit its plan’s limit. When the limit resets, Meridian types “continue” and it goes on.", "已达到其套餐的用量限额。限额重置后，Meridian 会输入“continue”让它继续。"],
+  ["Claude Code asks before it reads .env, keys or credentials files.", "Claude Code 在读取 .env、密钥或凭据文件前会先询问。"],
+  ["Turn it on to continue this session on your phone or at claude.ai/code.", "开启后可在手机上或 claude.ai/code 继续此会话。"],
+  ["Claude Code is connecting it; the tab’s RC fills in when it’s on.", "Claude Code 正在连接；连接后标签页上的 RC 标记会变为实心。"],
+  ["Continue this session on your phone (the Claude app) or at claude.ai/code.", "在手机（Claude 应用）上或 claude.ai/code 继续此会话。"],
+  [" It can be switched after the session’s first answer.", " 会话收到第一个回答后即可切换。"],
+  [" Switching restarts the session where it left off.", " 切换会从中断处重新启动会话。"],
+  ["This session can’t see or use the browser.", "此会话无法查看或使用浏览器。"],
+  ["Session settings: account, browser tools, permissions, secrets", "会话设置：账户、浏览器工具、权限、机密信息"],
+  ["Browser tools: full control, it acts in the browser without asking", "浏览器工具：完全控制，它会直接在浏览器中操作而不询问"],
+  ["Bypass: it runs commands and changes files without asking", "绕过：它会直接运行命令和更改文件而不询问"],
+  ["Session settings", "会话设置"],
+  ["Turn Remote Control on", "开启远程控制"],
+  ["Turn Remote Control off", "关闭远程控制"],
+  ["Usage limit", "用量限额"],
+  ["Guarded", "受保护"],
+  ["Secret files", "机密文件"],
+  ["Vault secrets", "保管库中的机密"],
+  ["Remote Control", "远程控制"],
+  ["Permissions", "权限"],
+  ["Default", "默认"],
+  ["Account", "账户"],
+  ["Screen Recording", "屏幕录制"],
+  ["Accessibility", "辅助功能"],
+  ["Files and Folders", "文件和文件夹"],
+  ["Full Disk Access", "完全磁盘访问权限"],
+  ["Automation", "自动化"],
+  ["Screenshots of other apps or the desktop (screencapture).", "截取其他应用或桌面的屏幕截图（screencapture）。"],
+  ["Clicking and typing in other apps (osascript System Events).", "在其他应用中点击和输入（osascript System Events）。"],
+  ["Your Desktop, Documents and Downloads folders (screenshots, for one). macOS asks for each the first time.", "你的桌面、文稿和下载文件夹（例如截图）。macOS 会在首次访问每个文件夹时询问。"],
+  ["Reading Mail, Messages, Safari data and other protected folders.", "读取邮件、信息、Safari 数据及其他受保护的文件夹。"],
+  ["Telling other apps what to do with AppleScript. macOS asks for each app the first time.", "通过 AppleScript 控制其他应用。macOS 会在首次控制每个应用时询问。"],
+  ["Asks per app", "按应用询问"],
+  ["Agents can", "智能体已允许"],
+  ["Needed now", "现在需要"],
+  ["Asks per folder", "按文件夹询问"],
+  ["Agents can use this browser", "智能体可以使用此浏览器"],
+  ["Show its chats", "显示其对话"],
+  ["Hide its chats", "隐藏其对话"],
+  ["Claude Code’s own list…", "Claude Code 自己的列表…"],
+  ["Don’t continue", "不继续"],
+  ["Enter an http(s) URL, e.g. http://localhost:3000", "请输入 http(s) 网址，例如 http://localhost:3000"],
+  ["Invalid name", "名称无效"],
+  ["Keep it as it is now", "保持当前状态"],
+  ["Keep mine", "保留我的"],
+  ["Load disk version", "加载磁盘上的版本"],
+  ["More in Settings › AI", "更多设置见“设置 › AI”"],
+  ["No sessions in this project yet", "此项目中还没有会话"],
+  ["Pick up a recent Claude Code session in this project", "继续此项目中最近的 Claude Code 会话"],
+  ["Recent", "最近"],
+  ["Restart this session in another permission mode", "以其他权限模式重新启动此会话"],
+  ["Restart with bypass permissions?", "以绕过权限模式重新启动？"],
+  ["Restore as it was", "恢复原样"],
+  ["Resume Claude Code", "恢复 Claude Code"],
+  ["Resume Claude Code…", "恢复 Claude Code…"],
+  ["Resume a recent Claude Code session", "恢复最近的 Claude Code 会话"],
+  ["Start", "开始"],
+  ["Start an agent in this project", "在此项目中启动智能体"],
+  ["Symlink", "符号链接"],
+  ["Symlink to a location outside the project — not opened", "指向项目外部位置的符号链接 — 未打开"],
+  ["The editor failed to load", "编辑器加载失败"],
+  ["This file changed on disk while you have unsaved edits.", "你有未保存的编辑时，此文件在磁盘上被更改了。"],
+  ["This file was deleted on disk. Save to recreate it.", "此文件已在磁盘上被删除。保存即可重新创建。"],
+  ["Checking…", "正在检查…"],
+  ["Installing…", "正在安装…"],
+  ["Install", "安装"],
+  ["OK", "确定"],
+  ["Agents on this computer", "这台电脑上的智能体"],
+  ["The folder and everything in it can be restored from the Trash.", "该文件夹及其中的所有内容都可以从废纸篓中恢复。"],
+  ["You can restore it from the Trash.", "你可以从废纸篓中恢复它。"],
+  ["Switch project", "切换项目"],
+  ["No project", "没有项目"],
+  ["Start an agent", "启动智能体"],
+  ["Plugin buttons", "插件按钮"],
+  ["Open your dev server next to the workbench", "在 Workbench 旁打开你的开发服务器"],
+  ["Preview URL", "预览网址"],
+  ["Preview", "预览"],
+  ["Panels", "面板"],
+  ["Hub: conventions and recent files", "Hub：约定和最近的文件"],
+  ["Your keys, kept safe for agents", "你的密钥，为智能体安全保管"],
+  ["Customize the Workbench", "自定义 Workbench"],
+  ["Your coding agent lives in a browser tab, with your site right next to it.", "你的编程智能体就在浏览器标签页中，你的网站就在它旁边。"],
+  ["Meridian keeps your keys safe and keeps an eye on every agent for you.", "Meridian 会为你妥善保管密钥，并留意每个智能体。"],
+  ["Open a project folder", "打开项目文件夹"],
+  ["Writing notes or posts with agents? A hub is a folder set up for that.", "要和智能体一起写笔记或文章？Hub就是为此设置好的文件夹。"],
+  ["Create one", "创建一个"],
+  ["Files or changes", "文件或更改"],
+  ["Files", "文件"],
+  ["New file", "新建文件"],
+  ["Show hidden folders (.git, node_modules)", "显示隐藏文件夹（.git、node_modules）"],
+  ["Open a file from the tree", "从文件树中打开文件"],
+  ["New shell", "新建 shell"],
+  ["Images in this terminal", "此终端中的图片"],
+  ["Hide terminal", "隐藏终端"],
+  ["Or start any agent or a shell from the toolbar above.", "也可以从上方工具栏启动任意智能体或 shell。"],
+  ["Close panel", "关闭面板"],
+  ["Browser tools", "浏览器工具"],
+  ["Discard unsaved changes?", "放弃未保存的更改？"],
+  ["Switching projects closes the open files.", "切换项目会关闭已打开的文件。"],
+  ["New File…", "新建文件…"],
+  ["New Folder…", "新建文件夹…"],
+  ["New folder", "新建文件夹"],
+  ["In the project root", "在项目根目录中"],
+  ["Your changes will be lost.", "你的更改将会丢失。"],
+  ["Don’t save", "不保存"],
+  ["Stop and close", "停止并关闭"],
+  ["Show terminal", "显示终端"],
+  ["Open site", "打开网站"],
+  ["Another address…", "其他地址…"],
+  ["Open Folder…", "打开文件夹…"],
+  ["New Hub…", "新建Hub…"],
+  ["Open Existing Folder as Hub…", "将现有文件夹作为Hub打开…"],
+  ["Hub: Show Conventions and Recent Files", "Hub：显示约定和最近的文件"],
+  ["Secrets: Open Vault", "机密：打开保管库"],
+  ["Secrets: Add a Secret…", "机密：添加机密…"],
+  ["Secrets: Scan Project for Secret Files", "机密：扫描项目中的机密文件"],
+  ["Customize Workbench with AI", "用 AI 自定义 Workbench"],
+  ["Customize: Looks, Plugins and Safe Mode", "自定义：外观、插件和安全模式"],
+  ["Customize: Reload Customizations", "自定义：重新加载自定义内容"],
+  ["Safe Mode: Turn Off (load customizations)", "安全模式：关闭（加载自定义内容）"],
+  ["Safe Mode: Turn On (no customizations)", "安全模式：开启（不加载自定义内容）"],
+  ["Terminal: New Shell", "终端：新建 shell"],
+  ["Couldn’t open System Settings", "无法打开“系统设置”"],
+  ["What “Allow for agents” does", "“为智能体允许”的作用"],
+  ["macOS gives it to chats as they start: new chats have it, and this one starts again where it left off when you click Done.", "macOS 会在对话启动时授予权限：新对话会拥有它；点击“完成”后，此对话会从中断处重新开始。"],
+  ["Jump to chat", "跳转到对话"],
+  ["Usage limits and Context Insights (the limits show after a Claude Code session’s first answer)", "用量限额和上下文分析（用量限额会在 Claude Code 会话收到第一个回答后显示）"],
+  ["Health", "健康状况"],
+  ["All fine", "一切正常"],
+  ["No checks", "没有检查"],
+  ["Needs permission", "需要权限"],
+  ["Asks you something", "向你提问"],
+  ["Error: the turn failed", "错误：本轮失败"],
+  ["Error: its last step failed", "错误：最后一步失败"],
+  ["Working", "工作中"],
+  ["ru", "ru"],
+  ["e.g. deploy script, Claude in sandbox", "例如：部署脚本、沙盒中的 Claude"],
+  ["project", "项目"],
+  ["all projects", "所有项目"],
+  ["Only <b>this project</b> is mounted (read-write, at /workspace) — except .git, .claude, .vscode and other files your computer runs automatically, which are read-only. No home folder, no Docker socket, non-root user, 2 CPUs / 4 GB. You pick which vault secrets go in each time.", "只挂载<b>此项目</b>（可读写，位于 /workspace）— 但 .git、.claude、.vscode 以及其他会被你的电脑自动运行的文件为只读。不含主文件夹，不含 Docker socket，非 root 用户，2 个 CPU / 4 GB。每次都由你选择要放入哪些保管库机密。"],
+  ["Start sandbox", "启动沙盒"],
+  ["e.g. ⌘⌥T opens a new terminal", "例如：⌘⌥T 打开新终端"],
+  ["e.g. Ctrl+Alt+T opens a new terminal", "例如：Ctrl+Alt+T 打开新终端"],
+  ["Ask before acting", "执行前询问"],
+  ["It asks before it runs commands or changes files.", "它在运行命令或更改文件前会先询问。"],
+  ["Accept file edits", "接受文件编辑"],
+  ["It changes files without asking, and asks before running commands.", "它会直接更改文件，但在运行命令前会询问。"],
+  ["Auto", "自动"],
+  ["Claude Code decides what is safe to run; it asks about the rest.", "Claude Code 判断哪些内容可以安全运行，其余的会询问。"],
+  ["Bypass: never ask", "绕过：从不询问"],
+  ["It runs commands and changes files without asking.", "它会直接运行命令和更改文件，不会询问。"],
+  ["Plan only", "仅计划"],
+  ["It reads and plans, and changes nothing until you approve the plan.", "它只读取和制定计划，在你批准计划前不做任何更改。"],
+  ["Don’t ask", "不询问"],
+  ["It does only what is allowed in advance and skips the rest.", "它只执行预先允许的操作，跳过其余操作。"],
+  ["Open folder…", "打开文件夹…"],
+  ["Off: agents started here can’t see or touch your tabs.", "关闭：在此启动的智能体无法查看或操作你的标签页。"],
+  ["\u001b[2mSecret-file guard: Meridian asks before Claude Code reads .env, keys or credentials (file tools by path; shell commands only by a name match, so it is a safety net, not a wall).\u001b[0m", "\u001b[2m机密文件保护：Claude Code 读取 .env、机密或凭据前，Meridian 会先询问（文件工具按路径判断；shell 命令仅按名称匹配，因此这是一道安全网，而非一堵墙）。\u001b[0m"],
+  ["Last time: ", "上次："],
+]);
+const WB_ZH_PATTERNS = [
+  ["Only the checked secrets are passed into this container (as environment variables of the agent, not visible in <code>docker inspect</code>). Network is <b>{}</b>{}.", "只有勾选的机密会传入此容器（作为智能体的环境变量，在 <code>docker inspect</code> 中不可见）。网络为 <b>{1}</b>{2}。"],
+  ["“{}” tried and macOS said no. Agents in the Workbench run as their own program, so what you allowed Meridian doesn’t reach them; they need their own switch.", "“{1}”尝试过了，但 macOS 拒绝了。Workbench 中的智能体作为独立程序运行，所以你给 Meridian 的授权对它们无效；它们需要单独的开关。"],
+  ["It ran as {} account (now {}; Resume lists each account’s sessions, and a space’s account is set in Settings › AI).", "它上次以 {1} 账户运行（现在为 {2}；“恢复”会列出每个账户的会话，空间的账户可在“设置 › AI”中设置）。"],
+  ["\u001b[2mMeridian browser tools are connected for this session (access: {} — change it in Settings → AI).\u001b[0m", "\u001b[2m此会话已连接 Meridian 浏览器工具（访问权限：{1} — 可在“设置 → AI”中更改）。\u001b[0m"],
+  ["Pasting it into {} puts it in the scrollback{}. Store it in the vault and paste a reference instead?", "粘贴到 {1} 会使其留在滚动记录中{2}。要将其存入保管库并改为粘贴引用吗？"],
+  ["{} One switch covers Claude Code, Codex and the rest, and it survives their updates.", "{1} 一个开关即可涵盖 Claude Code、Codex 及其他智能体，并且在它们更新后依然有效。"],
+  ["Add {} to the vault (Secrets panel) so the CLI can sign in inside the container.", "将 {1} 添加到保管库（机密面板），以便 CLI 可以在容器内登录。"],
+  ["Resumed with {}: the account this session’s history is under, not this space’s.", "已使用 {1} 恢复：这是此会话历史记录所属的账户，而非此空间的账户。"],
+  ["Runs as {}’s own sign-in. A space can pick another account in Settings › AI.", "使用 {1} 自己的登录运行。空间可以在“设置 › AI”中选择其他账户。"],
+  ["{}’s installer needs {}, which isn’t on this computer: opens its install page", "{1} 的安装程序需要 {2}，但这台电脑上没有：将打开其安装页面"],
+  ["git isn’t installed on this computer. Install it{} to use Source Control.", "此电脑上未安装 git。请安装{1}后再使用源代码管理。"],
+  ["\u001b[2mVault: {} {} set in this session’s environment (values hidden).\u001b[0m", "\u001b[2m保管库：已在此会话的环境中设置 {1} {2}（值已隐藏）。\u001b[0m"],
+  ["Runs as your {} account: this space’s choice in Settings › AI.", "以你的 {1} 账户运行：这是此空间在“设置 › AI”中的选择。"],
+  ["Your site from the terminal ({}) — opens next to the Workbench", "来自终端的你的网站（{1}）— 在 Workbench 旁打开"],
+  ["First start builds {} (a few minutes, shown in the terminal).", "首次启动会构建 {1}（需要几分钟，进度显示在终端中）。"],
+  ["Browser tools were “{}” (now “{}”; change it in Settings › AI).", "浏览器工具上次为“{1}”（现在为“{2}”；可在“设置 › AI”中更改）。"],
+  ["System Settings opened · switch on Meridian Agents under {}", "已打开“系统设置” · 请在{1}下开启 Meridian Agents"],
+  ["Passed in as environment variables, values hidden: {}.", "已作为环境变量传入，值已隐藏：{1}。"],
+  ["Opens System Settings › Privacy &amp; Security › {}.", "打开“系统设置” › “隐私与安全性” › {1}。"],
+  ["Restarted the chat with {} on; told it to try again", "已在开启{1}的情况下重新启动对话，并让它重试"],
+  ["Chat closed · copy deleted (branch {} stays in git)", "对话已关闭 · 项目副本已删除（分支 {1} 保留在 git 中）"],
+  ["{} For all agents: change it in Settings › AI.", "{1} 对所有智能体生效：可在“设置 › AI”中更改。"],
+  ["Told the agent: {} is on, try again", "已告知智能体：{1}已开启，请重试"],
+  ["Press {} to switch to this chat", "按 {1} 切换到此对话"],
+  ["Stage the files “{}” changed", "暂存“{1}”更改的文件"],
+  ["Add the example plugin “{}”", "添加示例插件“{1}”"],
+  ["{} check{} running · {} passed", "{1} 项检查{2}正在运行 · {3} 项已通过"],
+  ["Runs {} in a terminal here", "在此处的终端中运行 {1}"],
+  ["Close “{}” without saving?", "不保存就关闭“{1}”？"],
+  ["Pasted into “{}”’s prompt", "已粘贴到“{1}”的提示词中"],
+  ["Session settings ({} on)", "会话设置（已开启 {1}）"],
+  ["Move “{}” to the Trash?", "将“{1}”移到废纸篓？"],
+  ["Merged into {} · {} file{}", "已合并到 {1} · {2} 个文件{3}"],
+  ["Needs permission · {}", "需要权限 · {1}"],
+  ["Opened {} next to “{}”", "已在“{2}”旁打开 {1}"],
+  ["{} of {} check{} failing", "{2} 项检查{3}中有 {1} 项失败"],
+  ["Needs permission: {}", "需要权限：{1}"],
+  ["Show the copy in {}", "在{1}中显示项目副本"],
+  ["{} ready for review", "{1} 待审核"],
+  ["Couldn’t merge: {}", "无法合并：{1}"],
+  ["Image {} is ready.", "镜像 {1} 已就绪。"],
+  ["{} in this session", "此会话中的{1}"],
+  ["An agent needs {}", "智能体需要{1}"],
+  ["Jump to chat ({})", "跳转到对话（{1}）"],
+  ["{}/{} checks passed", "{1}/{2} 项检查已通过"],
+  ["Changed by “{}”", "由“{1}”更改"],
+  ["Open its site{}", "打开其网站{1}"],
+  ["Resumed with {}", "已使用 {1} 恢复"],
+  [" Meridian: {}.", " Meridian：{1}。"],
+  ["Secrets for {}", "{1} 的机密"],
+  ["Installing {}…", "正在安装 {1}…"],
+  ["Changes on {}{}", "{1}{2} 上的更改"],
+  ["Run {} again", "再次运行 {1}"],
+  ["More for {}", "{1} 的更多选项"],
+  ["Ended · {}", "已结束 · {1}"],
+  ["Result: {}{}", "结果：{1}{2}"],
+  ["Delete {}?", "删除 {1}？"],
+  ["Added “{}”", "已添加“{1}”"],
+  ["Asks: {}", "询问：{1}"],
+  ["needs {}", "需要 {1}"],
+  ["Start {}", "启动 {1}"],
+  ["Open {}", "打开 {1}"],
+  ["In {}/", "在 {1}/ 中"],
+].map(([key, zh]) => [new RegExp('^' + key.split('{}').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([\\s\\S]*?)') + '$'), zh]);
+function wbZh(en) {
+  if (!WB_ZH || typeof en !== 'string') return en;
+  const known = WB_ZH_TEXT.get(en);
+  if (known !== undefined) return known;
+  for (const [re, zh] of WB_ZH_PATTERNS) {
+    const m = en.match(re);
+    if (m) return zh.replace(/\{(\d+)\}/g, (_all, i) => m[Number(i)] ?? '');
+  }
+  return en;
+}
+const wbLabel = (label) => WB_KO ? WB_LABELS.get(label) ?? label : wbZh(label);
+if (WB_KO || WB_ZH) {
+  document.documentElement.lang = WB_ZH ? 'zh-CN' : 'ko';
   document.title = wbLabel(document.title);
   for (const el of document.body.querySelectorAll('[title], [aria-label]')) {
     for (const attr of ['title', 'aria-label']) {
@@ -478,7 +1046,7 @@ if (WB_KO) {
   while (walker.nextNode()) {
     const text = walker.currentNode;
     const label = text.data.trim();
-    if (WB_LABELS.has(label)) text.data = text.data.replace(label, wbLabel(label));
+    if (WB_ZH ? WB_ZH_TEXT.has(label) : WB_LABELS.has(label)) text.data = text.data.replace(label, wbLabel(label));
   }
 }
 
@@ -538,12 +1106,12 @@ const ACCESS_DETAIL = WB_KO ? {
 // Claude Code's permission modes: the ones a session can be restarted in (`pick`), and the others
 // its hooks may report.
 const PERMISSION_MODES = {
-  default: { label: (WB_KO ? '동작 전 묻기' : 'Ask before acting'), detail: (WB_KO ? '명령 실행이나 파일 변경 전에 묻습니다.' : 'It asks before it runs commands or changes files.'), pick: true },
-  acceptEdits: { label: (WB_KO ? '파일 수정 허용' : 'Accept file edits'), detail: (WB_KO ? '파일은 묻지 않고 변경하며 명령 실행 전에는 묻습니다.' : 'It changes files without asking, and asks before running commands.'), pick: true },
-  auto: { label: (WB_KO ? '자동' : 'Auto'), detail: (WB_KO ? 'Claude Code가 안전하다고 판단한 작업만 바로 실행하고 나머지는 묻습니다.' : 'Claude Code decides what is safe to run; it asks about the rest.'), pick: true },
-  bypassPermissions: { label: (WB_KO ? '승인 절차 건너뛰기' : 'Bypass: never ask'), detail: (WB_KO ? '묻지 않고 명령을 실행하고 파일을 변경합니다.' : 'It runs commands and changes files without asking.'), pick: true, risky: true },
-  plan: { label: (WB_KO ? '계획만 작성' : 'Plan only'), detail: (WB_KO ? '내용을 읽고 계획을 세웁니다. 계획을 승인할 때까지 변경하지 않습니다.' : 'It reads and plans, and changes nothing until you approve the plan.') },
-  dontAsk: { label: (WB_KO ? '묻지 않기' : 'Don’t ask'), detail: (WB_KO ? '미리 허용한 작업만 수행하고 나머지는 건너뜁니다.' : 'It does only what is allowed in advance and skips the rest.') },
+  default: { label: (WB_KO ? '동작 전 묻기' : wbZh('Ask before acting')), detail: (WB_KO ? '명령 실행이나 파일 변경 전에 묻습니다.' : wbZh('It asks before it runs commands or changes files.')), pick: true },
+  acceptEdits: { label: (WB_KO ? '파일 수정 허용' : wbZh('Accept file edits')), detail: (WB_KO ? '파일은 묻지 않고 변경하며 명령 실행 전에는 묻습니다.' : wbZh('It changes files without asking, and asks before running commands.')), pick: true },
+  auto: { label: (WB_KO ? '자동' : wbZh('Auto')), detail: (WB_KO ? 'Claude Code가 안전하다고 판단한 작업만 바로 실행하고 나머지는 묻습니다.' : wbZh('Claude Code decides what is safe to run; it asks about the rest.')), pick: true },
+  bypassPermissions: { label: (WB_KO ? '승인 절차 건너뛰기' : wbZh('Bypass: never ask')), detail: (WB_KO ? '묻지 않고 명령을 실행하고 파일을 변경합니다.' : wbZh('It runs commands and changes files without asking.')), pick: true, risky: true },
+  plan: { label: (WB_KO ? '계획만 작성' : wbZh('Plan only')), detail: (WB_KO ? '내용을 읽고 계획을 세웁니다. 계획을 승인할 때까지 변경하지 않습니다.' : wbZh('It reads and plans, and changes nothing until you approve the plan.')) },
+  dontAsk: { label: (WB_KO ? '묻지 않기' : wbZh('Don’t ask')), detail: (WB_KO ? '미리 허용한 작업만 수행하고 나머지는 건너뜁니다.' : wbZh('It does only what is allowed in advance and skips the rest.')) },
 };
 
 const S = {
@@ -799,7 +1367,7 @@ async function projectMenu(anchor = null) {
     <h3>${esc(S.project?.name || 'Projects')}</h3>
     ${S.project ? `<p>${esc(S.project.root)}</p>` : ''}
     <div id="pop-recents"></div>
-    <div class="row"><button class="btn small" data-a="reveal" ${S.project ? '' : 'disabled'}>${IS_MAC ? (WB_KO ? 'Finder에서 보기' : 'Show in Finder') : wbLabel('Show in folder')}</button><button class="btn small accent" data-a="open">${WB_KO ? '폴더 열기…' : 'Open folder…'}</button></div>`, (pop, closeIt) => {
+    <div class="row"><button class="btn small" data-a="reveal" ${S.project ? '' : 'disabled'}>${IS_MAC ? (WB_KO ? 'Finder에서 보기' : wbZh('Show in Finder')) : wbLabel('Show in folder')}</button><button class="btn small accent" data-a="open">${WB_KO ? '폴더 열기…' : wbZh('Open folder…')}</button></div>`, (pop, closeIt) => {
     const list = $('#pop-recents', pop);
     for (const r of recents) list.appendChild(recentRow(r, () => { closeIt(); openRecent(r.path); }, false, () => { closeIt(); resumeRecent(r); }));
     pop.addEventListener('click', (e) => {
@@ -1067,7 +1635,7 @@ function drawAccess(box) {
   const on = access !== 'off';
   box.innerHTML = `<label class="am-switch"><span class="am-text"><span class="am-name">${wbLabel("Agents can use this browser")}</span>
     <span class="am-sub"></span></span><span class="switch"><input type="checkbox" id="agent-access"${on ? ' checked' : ''}><span></span></span></label>`;
-  $('.am-sub', box).textContent = WB_KO ? ACCESS_DETAIL[access] : on ? `${ACCESS_LABEL[access]}: ${ACCESS_DETAIL[access].replace(/^Agents /, 'they ')}` : 'Off: agents started here can’t see or touch your tabs.';
+  $('.am-sub', box).textContent = WB_KO ? ACCESS_DETAIL[access] : on ? `${ACCESS_LABEL[access]}: ${ACCESS_DETAIL[access].replace(/^Agents /, 'they ')}` : wbZh('Off: agents started here can’t see or touch your tabs.');
   const more = document.createElement('button');
   more.className = 'link am-settings';
   more.textContent = wbLabel('More in Settings › AI');
@@ -1104,8 +1672,8 @@ function installButton(kind, className, before) {
   b.textContent = a.needs ? wbLabel('Install…') : wbLabel('Install');
   b.title = WB_KO ? (a.needs ?
     `${AGENT_UI[kind].label} 설치에 필요한 ${a.needs}이(가) 없어 설치 페이지를 엽니다` :
-    `터미널에서 ${a.install || '설치 프로그램'} 실행`) : a.needs ? `${AGENT_UI[kind].label}’s installer needs ${a.needs}, which isn’t on this computer: opens its install page`
-    : `Runs ${a.install || 'its installer'} in a terminal here`;
+    `터미널에서 ${a.install || '설치 프로그램'} 실행`) : a.needs ? wbZh(`${AGENT_UI[kind].label}’s installer needs ${a.needs}, which isn’t on this computer: opens its install page`)
+    : wbZh(`Runs ${a.install || 'its installer'} in a terminal here`);
   b.addEventListener('click', (e) => { e.stopPropagation(); before?.(); installAgent(kind); });
   return b;
 }
@@ -1140,7 +1708,7 @@ async function installAgent(kind) {
   head.className = 'install-head';
   const title = document.createElement('span');
   title.className = 'install-title';
-  title.textContent = WB_KO ? `${label} 설치 중…` : `Installing ${label}…`;
+  title.textContent = WB_KO ? `${label} 설치 중…` : wbZh(`Installing ${label}…`);
   const state = document.createElement('span');
   state.className = 'install-state';
   head.append(agentMark(kind), title, state);
@@ -1347,7 +1915,7 @@ function validName(name) {
 }
 
 async function createEntry(dir, kind) {
-  const name = await askText(kind === 'dir' ? wbLabel('New folder') : wbLabel('New file'), '', dir ? (WB_KO ? `${dir}/ 안에 만들기` : `In ${dir}/`) : wbLabel('In the project root'));
+  const name = await askText(kind === 'dir' ? wbLabel('New folder') : wbLabel('New file'), '', dir ? (WB_KO ? `${dir}/ 안에 만들기` : wbZh(`In ${dir}/`)) : wbLabel('In the project root'));
   if (!name) return;
   // Allow "src/utils/new.js" style paths for files: create intermediate folders one by one.
   const parts = name.split('/').filter(Boolean);
@@ -1386,7 +1954,7 @@ async function renameEntry(rel) {
 }
 
 async function deleteEntry(rel, isDir) {
-  if (!(await confirmBox(WB_KO ? `‘${basename(rel)}’ 항목을 휴지통으로 이동할까요?` : `Move “${basename(rel)}” to the Trash?`, isDir ? wbLabel('The folder and everything in it can be restored from the Trash.') : wbLabel('You can restore it from the Trash.'), wbLabel('Move to Trash'), true))) return;
+  if (!(await confirmBox(WB_KO ? `‘${basename(rel)}’ 항목을 휴지통으로 이동할까요?` : wbZh(`Move “${basename(rel)}” to the Trash?`), isDir ? wbLabel('The folder and everything in it can be restored from the Trash.') : wbLabel('You can restore it from the Trash.'), wbLabel('Move to Trash'), true))) return;
   try {
     await wb.remove(rel);
     for (const t of [...S.tabs]) if (t.path === rel || t.path.startsWith(rel + '/')) closeTab(t, { force: true });
@@ -1549,7 +2117,7 @@ function markTreeDirty() { clearTimeout(treeDirtyTimer); treeDirtyTimer = setTim
 
 async function closeTab(tab, { force = false } = {}) {
   if (!force && isDirty(tab)) {
-    if (!(await confirmBox((WB_KO ? `‘${basename(tab.path)}’ 파일을 저장하지 않고 닫을까요?` : `Close “${basename(tab.path)}” without saving?`), wbLabel('Your changes will be lost.'), wbLabel('Don’t save'), true))) return;
+    if (!(await confirmBox((WB_KO ? `‘${basename(tab.path)}’ 파일을 저장하지 않고 닫을까요?` : wbZh(`Close “${basename(tab.path)}” without saving?`)), wbLabel('Your changes will be lost.'), wbLabel('Don’t save'), true))) return;
   }
   const i = S.tabs.indexOf(tab);
   if (i < 0) return;
@@ -2076,7 +2644,7 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     t.sessionId = fork ? '' : resumeId; t.permissionMode = resumeMode || ''; t.model = resumeModel || ''; t.remote = !!resumeRemote;
     // Picked up under another account than the space's, where its history is.
     if (accountId) t.accountId = accountId;
-    if (accountLabel) { t.resumedWith = accountLabel; t.xterm.writeln(`\x1b[2mResumed with ${accountLabel}\x1b[0m`); toast((WB_KO ? `이 세션의 기록이 저장된 ${esc(acct)} 계정으로 재개했습니다. 스페이스 계정과 다릅니다.` : `Resumed with ${accountLabel}`)); }
+    if (accountLabel) { t.resumedWith = accountLabel; t.xterm.writeln(`\x1b[2mResumed with ${accountLabel}\x1b[0m`); toast((WB_KO ? `이 세션의 기록이 저장된 ${esc(acct)} 계정으로 재개했습니다. 스페이스 계정과 다릅니다.` : wbZh(`Resumed with ${accountLabel}`))); }
     // Started with its state already: nothing to offer to restore.
     if (!fork) t.restoredFrom = resumeId;
     // (Claude Code has it already, or got it with --name: no /rename typed.)
@@ -2084,10 +2652,10 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     syncTermMeta(t);
   }
   for (const n of info.notes || []) t.xterm.writeln(`\x1b[2m${n}\x1b[0m`);
-  if (t.secrets.length && !t.sandbox) t.xterm.writeln(WB_KO ? `\x1b[2m보관소의 ${t.secrets.join(", ")} 항목을 세션 환경 변수로 설정했습니다. 값은 숨깁니다.\x1b[0m` : `\x1b[2mVault: ${t.secrets.join(', ')} ${t.secrets.length === 1 ? 'is' : 'are'} set in this session’s environment (values hidden).\x1b[0m`);
+  if (t.secrets.length && !t.sandbox) t.xterm.writeln(WB_KO ? `\x1b[2m보관소의 ${t.secrets.join(", ")} 항목을 세션 환경 변수로 설정했습니다. 값은 숨깁니다.\x1b[0m` : wbZh(`\x1b[2mVault: ${t.secrets.join(', ')} ${t.secrets.length === 1 ? 'is' : 'are'} set in this session’s environment (values hidden).\x1b[0m`));
   // (A shell tab gets them too, for Claude Code started there: no notes in a plain shell.)
-  if (t.guard && kind !== 'shell') t.xterm.writeln(WB_KO ? `\x1b[2mClaude Code가 .env, 키, 인증 정보를 읽기 전에 허용 여부를 묻습니다. 파일 도구는 경로를 검사하지만 셸 명령은 이름만 비교해 일부 접근을 감지하지 못할 수 있습니다.\x1b[0m` : '\x1b[2mSecret-file guard: Meridian asks before Claude Code reads .env, keys or credentials (file tools by path; shell commands only by a name match, so it is a safety net, not a wall).\x1b[0m');
-  if (info.browserTools && kind !== 'shell') t.xterm.writeln(WB_KO ? `\x1b[2m이 세션에 브라우저 도구가 연결되었습니다. 현재 권한은 ${ACCESS_LABEL[S.info?.agentAccess] || "꺼짐"}입니다. 설정 › AI에서 변경할 수 있습니다.\x1b[0m` : `\x1b[2mMeridian browser tools are connected for this session (access: ${ACCESS_LABEL[S.info?.agentAccess] || 'off'} — change it in Settings → AI).\x1b[0m`);
+  if (t.guard && kind !== 'shell') t.xterm.writeln(WB_KO ? `\x1b[2mClaude Code가 .env, 키, 인증 정보를 읽기 전에 허용 여부를 묻습니다. 파일 도구는 경로를 검사하지만 셸 명령은 이름만 비교해 일부 접근을 감지하지 못할 수 있습니다.\x1b[0m` : wbZh('\x1b[2mSecret-file guard: Meridian asks before Claude Code reads .env, keys or credentials (file tools by path; shell commands only by a name match, so it is a safety net, not a wall).\x1b[0m'));
+  if (info.browserTools && kind !== 'shell') t.xterm.writeln(WB_KO ? `\x1b[2m이 세션에 브라우저 도구가 연결되었습니다. 현재 권한은 ${ACCESS_LABEL[S.info?.agentAccess] || "꺼짐"}입니다. 설정 › AI에서 변경할 수 있습니다.\x1b[0m` : wbZh(`\x1b[2mMeridian browser tools are connected for this session (access: ${ACCESS_LABEL[S.info?.agentAccess] || 'off'} — change it in Settings → AI).\x1b[0m`));
   activateTerm(t);
   if (restored) continueAfterRestart(t);
   return t;
@@ -2473,7 +3041,7 @@ function termSettingsButton(t) {
   b.hidden = !termHasSettings(t);
   b.innerHTML = `${icon('sliders', 12)}<span class="risk-dot"></span>`;
   b.title = (risks.length ? `${risks.join('\n')}\n\n` : '') + wbLabel('Session settings: account, browser tools, permissions, secrets');
-  b.setAttribute('aria-label', risks.length ? (WB_KO ? `세션 설정 (위험한 설정 ${risks.length}개 사용 중)` : `Session settings (${risks.length === 1 ? 'one risky setting' : 'risky settings'} on)`) : wbLabel('Session settings'));
+  b.setAttribute('aria-label', risks.length ? (WB_KO ? `세션 설정 (위험한 설정 ${risks.length}개 사용 중)` : wbZh(`Session settings (${risks.length === 1 ? 'one risky setting' : 'risky settings'} on)`)) : wbLabel('Session settings'));
   return b;
 }
 
@@ -2495,12 +3063,12 @@ function termSettings(t, anchor) {
   if (agent) {
     const acct = termAccount(t);
     row('account', wbLabel('Account'), acct || wbLabel('Default'), t.resumedWith
-      ? (WB_KO ? `이 세션의 기록이 저장된 ${esc(acct)} 계정으로 재개했습니다. 스페이스 계정과 다릅니다.` : `Resumed with ${esc(acct)}: the account this session’s history is under, not this space’s.`)
+      ? (WB_KO ? `이 세션의 기록이 저장된 ${esc(acct)} 계정으로 재개했습니다. 스페이스 계정과 다릅니다.` : wbZh(`Resumed with ${esc(acct)}: the account this session’s history is under, not this space’s.`))
       : acct
-        ? (WB_KO ? `설정 › AI에서 이 스페이스에 지정한 ${esc(acct)} 계정으로 실행합니다.` : `Runs as your ${esc(acct)} account: this space’s choice in Settings › AI.`)
-        : (WB_KO ? `${esc(AGENT_UI[t.kind]?.label || "에이전트")}에 로그인한 계정으로 실행합니다. 설정 › AI에서 스페이스별로 다른 계정을 선택할 수 있습니다.` : `Runs as ${esc(AGENT_UI[t.kind]?.label || 'the agent')}’s own sign-in. A space can pick another account in Settings › AI.`));
+        ? (WB_KO ? `설정 › AI에서 이 스페이스에 지정한 ${esc(acct)} 계정으로 실행합니다.` : wbZh(`Runs as your ${esc(acct)} account: this space’s choice in Settings › AI.`))
+        : (WB_KO ? `${esc(AGENT_UI[t.kind]?.label || "에이전트")}에 로그인한 계정으로 실행합니다. 설정 › AI에서 스페이스별로 다른 계정을 선택할 수 있습니다.` : wbZh(`Runs as ${esc(AGENT_UI[t.kind]?.label || 'the agent')}’s own sign-in. A space can pick another account in Settings › AI.`)));
     row('browser', wbLabel('Browser tools'), t.browserTools ? ACCESS_LABEL[access] || access : wbLabel('Not connected'),
-      t.browserTools ? (WB_KO ? `${esc(ACCESS_DETAIL[access] || "")} 설정 › AI에서 모든 에이전트의 권한을 변경할 수 있습니다.` : `${esc(ACCESS_DETAIL[access] || '')} For all agents: change it in Settings › AI.`) : wbLabel('This session can’t see or use the browser.'),
+      t.browserTools ? (WB_KO ? `${esc(ACCESS_DETAIL[access] || "")} 설정 › AI에서 모든 에이전트의 권한을 변경할 수 있습니다.` : wbZh(`${esc(ACCESS_DETAIL[access] || '')} For all agents: change it in Settings › AI.`)) : wbLabel('This session can’t see or use the browser.'),
       { risky: t.browserTools && access === 'full' });
   }
   if (claude) {
@@ -2521,8 +3089,8 @@ function termSettings(t, anchor) {
       { control: `<span class="ts-val">${on ? wbLabel('On') : pending ? wbLabel('Connecting…') : wbLabel('Off')}</span><button class="ts-switch${on || pending ? ' on' : ''}" role="switch" aria-checked="${on || pending}" data-a="rc" title="${on || pending ? wbLabel('Turn Remote Control off') : wbLabel('Turn Remote Control on')}"><i></i></button>` });
   }
   if (t.secrets?.length) {
-    row('secrets', wbLabel('Vault secrets'), (WB_KO ? `이 세션에서 ${t.secrets.length}개 사용 중` : `${t.secrets.length} in this session`),
-      (WB_KO ? `환경 변수로 전달하며 값은 숨깁니다. ${t.secrets.map(esc).join(", ")}` : `Passed in as environment variables, values hidden: ${t.secrets.map(esc).join(', ')}.`),
+    row('secrets', wbLabel('Vault secrets'), (WB_KO ? `이 세션에서 ${t.secrets.length}개 사용 중` : wbZh(`${t.secrets.length} in this session`)),
+      (WB_KO ? `환경 변수로 전달하며 값은 숨깁니다. ${t.secrets.map(esc).join(", ")}` : wbZh(`Passed in as environment variables, values hidden: ${t.secrets.map(esc).join(', ')}.`)),
       { control: `<span class="ts-val">${t.secrets.length}</span><button class="btn small ts-link" data-a="vault">${wbLabel("Manage")}</button>` });
   }
   if (t.guard) row('guard', wbLabel('Secret files'), wbLabel('Guarded'), wbLabel('Claude Code asks before it reads .env, keys or credentials files.'));
@@ -2534,7 +3102,7 @@ function termSettings(t, anchor) {
   if (t.sandbox) row('sandbox', wbLabel('Sandbox'), 'Docker', wbLabel('Only this project is visible to it, nothing else on this computer.'));
   if (t.restoreOffer) {
     const diffs = restoreDiffs(t, t.restoreOffer);
-    if (diffs.length) rows.unshift(`<div class="ts-row ts-restore" data-row="restore"><div class="ts-main"><span class="ts-label">${WB_KO ? '이전 설정 · ' : 'Last time: '}${esc(diffs.map((d) => d.text).join(' · '))}</span><button class="btn small accent" data-a="restore">${wbLabel("Restore as it was")}</button></div>${restoreNotes(t, t.restoreOffer).map((n) => `<div class="ts-detail">${esc(n)}</div>`).join('')}</div>`);
+    if (diffs.length) rows.unshift(`<div class="ts-row ts-restore" data-row="restore"><div class="ts-main"><span class="ts-label">${WB_KO ? '이전 설정 · ' : wbZh('Last time: ')}${esc(diffs.map((d) => d.text).join(' · '))}</span><button class="btn small accent" data-a="restore">${wbLabel("Restore as it was")}</button></div>${restoreNotes(t, t.restoreOffer).map((n) => `<div class="ts-detail">${esc(n)}</div>`).join('')}</div>`);
   }
   const insights = agent && typeof openPanel === 'function';
   const close = popover(anchor, `<div class="ts"><div class="ts-head"><b>${esc(termName(t))}</b><span class="muted">${esc(AGENT_UI[t.kind]?.label || 'Terminal')}${t.model ? ` · ${esc(t.model)}` : ''}</span></div>
@@ -2586,7 +3154,7 @@ function renderTermStart() {
   if (!kind || S.terms.length) return;
   const b = document.createElement('button');
   b.className = 'btn accent big term-start-btn';
-  b.append(agentMark(kind), document.createTextNode(WB_KO ? `${AGENT_UI[kind].label} 시작` : `Start ${AGENT_UI[kind].label}`));
+  b.append(agentMark(kind), document.createTextNode(WB_KO ? `${AGENT_UI[kind].label} 시작` : wbZh(`Start ${AGENT_UI[kind].label}`)));
   b.addEventListener('click', () => launch(kind));
   box.appendChild(b);
   if (kind === 'claude') box.appendChild(resumeButton('btn big term-resume-btn'));
@@ -2912,8 +3480,8 @@ function restoreDiffs(t, h) {
 // What Meridian can't put back from here (the space's account, the browser access level): said, not done.
 function restoreNotes(t, h) {
   const out = [];
-  if ((h.account || '') !== termAccount(t)) out.push((WB_KO ? `이전 계정은 ‘${h.account || "기본 계정"}’, 현재 계정은 ‘${termAccount(t) || "기본 계정"}’입니다. 재개 목록은 계정별로 표시됩니다. 설정 › AI에서 스페이스 계정을 변경할 수 있습니다.` : `It ran as ${h.account || 'the default'} account (now ${termAccount(t) || 'the default'}; Resume lists each account’s sessions, and a space’s account is set in Settings › AI).`));
-  if (h.access && t.browserTools && h.access !== (S.info?.agentAccess || '')) out.push((WB_KO ? `이전 브라우저 도구 권한은 ‘${ACCESS_LABEL[h.access] || h.access}’입니다. 현재 권한은 ‘${ACCESS_LABEL[S.info?.agentAccess] || "꺼짐"}’이며 설정 › AI에서 변경할 수 있습니다.` : `Browser tools were “${ACCESS_LABEL[h.access] || h.access}” (now “${ACCESS_LABEL[S.info?.agentAccess] || 'Off'}”; change it in Settings › AI).`));
+  if ((h.account || '') !== termAccount(t)) out.push((WB_KO ? `이전 계정은 ‘${h.account || "기본 계정"}’, 현재 계정은 ‘${termAccount(t) || "기본 계정"}’입니다. 재개 목록은 계정별로 표시됩니다. 설정 › AI에서 스페이스 계정을 변경할 수 있습니다.` : wbZh(`It ran as ${h.account || 'the default'} account (now ${termAccount(t) || 'the default'}; Resume lists each account’s sessions, and a space’s account is set in Settings › AI).`)));
+  if (h.access && t.browserTools && h.access !== (S.info?.agentAccess || '')) out.push((WB_KO ? `이전 브라우저 도구 권한은 ‘${ACCESS_LABEL[h.access] || h.access}’입니다. 현재 권한은 ‘${ACCESS_LABEL[S.info?.agentAccess] || "꺼짐"}’이며 설정 › AI에서 변경할 수 있습니다.` : wbZh(`Browser tools were “${ACCESS_LABEL[h.access] || h.access}” (now “${ACCESS_LABEL[S.info?.agentAccess] || 'Off'}”; change it in Settings › AI).`)));
   return out;
 }
 
@@ -3128,7 +3696,7 @@ function renderDevSite() {
   box.hidden = !host;
   $('#dev-sep').hidden = !host && $('#preview-form').hidden;
   $('#dev-label').textContent = host ? `${WB_RU ? 'Открыть сайт' : wbLabel('Open site')} · ${host}` : '';
-  $('#dev-open').title = WB_RU ? `Ваш сайт из терминала (${url}) — откроется рядом с Workbench` : WB_KO ? `터미널의 사이트(${url})를 워크벤치 옆에 엽니다` : `Your site from the terminal (${url}) — opens next to the Workbench`;
+  $('#dev-open').title = WB_RU ? `Ваш сайт из терминала (${url}) — откроется рядом с Workbench` : WB_KO ? `터미널의 사이트(${url})를 워크벤치 옆에 엽니다` : wbZh(`Your site from the terminal (${url}) — opens next to the Workbench`);
   $('#dev-more').title = WB_RU ? 'Другой адрес…' : wbLabel('Another address…');
   fitTopbar();
 }

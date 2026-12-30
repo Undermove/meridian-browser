@@ -135,7 +135,7 @@ function copySiteOpen(t) {
   c.siteLater = true;
   let host = c.site;
   try { host = new URL(c.site).host; } catch {}
-  toast(WB_KO ? `‘${copyShown(t)}’ 옆에 ${host} 사이트를 열었습니다` : `Opened ${host} next to “${copyShown(t)}”`);
+  toast(WB_KO ? `‘${copyShown(t)}’ 옆에 ${host} 사이트를 열었습니다` : wbZh(`Opened ${host} next to “${copyShown(t)}”`));
   if (typeof chatBannerRender === 'function') chatBannerRender();
 }
 
@@ -164,8 +164,8 @@ function copyMenuItems(t) {
   if (!c) return [];
   return [
     { a: 'copy-bring', label: wbLabel('Bring changes into the project…') },
-    { a: 'copy-site', label: WB_KO ? `사이트 열기${c.site ? '' : ' (실행 중지됨)'}` : `Open its site${c.site ? '' : ' (not running)'}` },
-    { a: 'copy-reveal', label: WB_KO ? `${copyFolderApp()}에서 복사본 보기` : `Show the copy in ${copyFolderApp()}` },
+    { a: 'copy-site', label: WB_KO ? `사이트 열기${c.site ? '' : ' (실행 중지됨)'}` : wbZh(`Open its site${c.site ? '' : ' (not running)'}`) },
+    { a: 'copy-reveal', label: WB_KO ? `${copyFolderApp()}에서 복사본 보기` : wbZh(`Show the copy in ${copyFolderApp()}`) },
   ];
 }
 
@@ -224,7 +224,7 @@ async function copyBringGo(t, pick, into, count) {
     let r;
     try { r = await wb.chatCopy('merge', { slug: c.slug }); } catch (err) { toast(clean(err), 6000); return; }
     if (r.ok) {
-      toast(WB_KO ? `${into} 브랜치에 병합했습니다 · 파일 ${r.files}개` : `Merged into ${into} · ${r.files} file${r.files === 1 ? '' : 's'}`);
+      toast(WB_KO ? `${into} 브랜치에 병합했습니다 · 파일 ${r.files}개` : wbZh(`Merged into ${into} · ${r.files} file${r.files === 1 ? '' : 's'}`));
       t.copy.merged = true;
       if (typeof scmRefresh === 'function') scmRefresh();
       return;
@@ -235,7 +235,7 @@ async function copyBringGo(t, pick, into, count) {
       toast(`${into} changed too: “${copyShown(t)}” resolves the clash and asks you first`, 5000);
       return;
     }
-    toast(WB_KO ? `병합하지 못했습니다. ${r.error || 'Git 병합 오류'}` : `Couldn’t merge: ${r.error || 'git merge failed'}`, 6000);
+    toast(WB_KO ? `병합하지 못했습니다. ${r.error || 'Git 병합 오류'}` : wbZh(`Couldn’t merge: ${r.error || 'git merge failed'}`), 6000);
     return;
   }
   // A pull request: the branch pushed, then gh.
@@ -279,6 +279,6 @@ async function copyCloseAsk(t) {
 async function copyRemove(t) {
   try {
     await wb.chatCopy('remove', { slug: t.copy.slug });
-    toast(WB_KO ? `채팅을 닫고 복사본을 삭제했습니다. ${t.copy.branch} 브랜치는 Git에 남아 있습니다.` : `Chat closed · copy deleted (branch ${t.copy.branch} stays in git)`);
+    toast(WB_KO ? `채팅을 닫고 복사본을 삭제했습니다. ${t.copy.branch} 브랜치는 Git에 남아 있습니다.` : wbZh(`Chat closed · copy deleted (branch ${t.copy.branch} stays in git)`));
   } catch (err) { toast(`Couldn’t delete the copy: ${String(err.message).replace(/^Error: /, '')}`, 6000); }
 }

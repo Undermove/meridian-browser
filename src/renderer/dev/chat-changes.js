@@ -118,7 +118,7 @@ function chatTreeMark(row, path) {
   if (!c) return;
   const d = document.createElement('span');
   d.className = 'chg-tree-dot';
-  d.title = WB_KO ? `‘${termName(c.t)}’에서 변경함` : `Changed by “${termName(c.t)}”`;
+  d.title = WB_KO ? `‘${termName(c.t)}’에서 변경함` : wbZh(`Changed by “${termName(c.t)}”`);
   row.querySelector('.label')?.after(d);
 }
 

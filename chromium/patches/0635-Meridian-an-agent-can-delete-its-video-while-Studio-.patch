@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Wed, 30 Dec 2026 07:02:13 +0400
-Subject: [PATCH] Meridian: an agent can delete its video while Studio shows it
- (Windows)
+Subject: [PATCH 635/637] Meridian: an agent can delete its video while Studio
+ shows it (Windows)
 
 Studio keeps the newest 20 videos of its answers open, so that a name always
 reads the file it was given for. On Windows that kept the file, and the folder
