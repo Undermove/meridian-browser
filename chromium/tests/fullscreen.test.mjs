@@ -6,6 +6,7 @@
 // also when the window already is full screen.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { launch, SB, NEEDS_SCREEN } from './harness.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -175,3 +176,129 @@ for (const fromFullscreen of [false, true]) {
     } finally { await b.close(); }
   });
 }
+
+// Windows, browser full screen (F11): the page from the top of the screen; the top bar waits above
+// it and comes down over the page when the pointer rests at the top edge (150 ms), not on a pass,
+// not with a button held, not while the page holds the pointer; it goes back up when the pointer
+// leaves it, unless its menu is open. Its Maximize button leaves full screen, as in Chrome.
+const WIN = { skip: process.platform !== 'win32' ? 'Windows only' : NEEDS_SCREEN };
+const bar = (b) => b.eval(`(() => { const e = app.shadowRoot.getElementById('winTopBar'); const r = e.getBoundingClientRect();
+  const cap = app.shadowRoot.querySelector('.win-cap[title]'); const c = cap.getBoundingClientRect();
+  return { peek: app.hasAttribute('top-peek'), seen: getComputedStyle(e).visibility === 'visible' && r.bottom > 0,
+    top: Math.round(r.top), bottom: Math.round(r.bottom), capSeen: getComputedStyle(cap).visibility === 'visible' && c.top >= 0 && c.bottom > 0 };
+})()`);
+async function browserFullscreen(b) {
+  await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+  await toggleFullscreen(b);
+  return settled(b, () => layout(b), (l) => l.mode === 'browser' && l.win === l.screen, 'browser full screen');
+}
+const mouse = (b, type, x, y, buttons = 0) => b.cdp.send('Input.dispatchMouseEvent',
+    { type, x, y, button: type === 'mouseMoved' ? (buttons ? 'left' : 'none') : 'left', buttons, clickCount: 1 });
+// The pointer goes up to the top edge on its way, as a person's does, and rests there.
+async function toTop(b, x, buttons = 0) {
+  for (const y of [200, 60, 20, 1]) { await mouse(b, 'mouseMoved', x, y, buttons); await sleep(16); }
+}
+
+test('Windows F11: the page from the top, the bar comes down at the top edge and goes back up', WIN, async () => {
+  const b = await launch(['data:text/html,<title>P</title><body style="background:%23e4e4e4"><h1>Page</h1>'], { args: ARGS });
+  try {
+    await mouse(b, 'mouseMoved', 700, 500);
+    const full = await browserFullscreen(b);
+    // The page from the top of the screen, the gap above it as below it (macOS's full screen too).
+    assert.equal(full.page.y, full.winH - full.page.y - full.page.h, `as much room above the page as below: ${JSON.stringify(full)}`);
+    assert.ok(full.page.y <= 8, `no room kept for the bar: ${JSON.stringify(full)}`);
+    await settled(b, () => bar(b), (x) => !x.peek && !x.seen && x.bottom <= 0, 'the bar is above the screen');
+    // Rest at the top edge: it comes down over the page, the page stays where it is.
+    await toTop(b, full.win / 2);
+    const down = await settled(b, () => bar(b), (x) => x.peek && x.seen && x.top === 0 && x.capSeen, 'the bar came down');
+    assert.equal((await layout(b)).page.y, full.page.y, 'over the page: the page does not move');
+    assert.ok(down.bottom >= 30, JSON.stringify(down));
+    if (process.env.MERIDIAN_SHOTS) {
+      for (const value of ['light', 'dark']) {
+        await b.cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+        await sleep(400);
+        await b.screenshot(path.join(process.env.MERIDIAN_SHOTS, `f11-bar-${value}.png`));
+      }
+      await b.cdp.send('Emulation.setEmulatedMedia', { features: [] });
+    }
+    // The pointer back on the page: it goes up again.
+    await mouse(b, 'mouseMoved', full.win / 2, 500);
+    await settled(b, () => bar(b), (x) => !x.peek && !x.seen, 'and goes back up');
+    // Without motion, it comes and goes without sliding.
+    await b.cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    assert.equal(await b.eval(`getComputedStyle(app.shadowRoot.getElementById('winTopBar')).transitionDuration`), '0s');
+    await b.cdp.send('Emulation.setEmulatedMedia', { features: [] });
+    await toggleFullscreen(b);
+    const back = await settled(b, () => layout(b), (l) => l.mode === '', 'out of full screen');
+    assert.ok(back.page.y > 30, `windowed, the bar takes its room again: ${JSON.stringify(back)}`);
+    assert.ok((await bar(b)).seen);
+  } finally { await b.close(); }
+});
+
+test('Windows F11: a pass over the top edge, or a held button, does not bring the bar', WIN, async () => {
+  const b = await launch(['data:text/html,<title>P</title><body style="height:3000px"><h1>Page</h1>'], { args: ARGS });
+  try {
+    await mouse(b, 'mouseMoved', 700, 500);
+    const full = await browserFullscreen(b);
+    // On its way somewhere else (a site's own menu at the top): through the edge and away.
+    await toTop(b, full.win / 2);
+    await sleep(40);
+    await mouse(b, 'mouseMoved', full.win / 2, 60);
+    await sleep(700);
+    assert.equal((await bar(b)).peek, false, 'a pass does not bring it');
+    // A selection dragged up to the edge.
+    await mouse(b, 'mousePressed', full.win / 2, 400, 1);
+    await toTop(b, full.win / 2, 1);
+    await sleep(700);
+    assert.equal((await bar(b)).peek, false, 'not with the button held');
+    await mouse(b, 'mouseReleased', full.win / 2, 1, 0);
+  } finally { await b.close(); }
+});
+
+test('Windows F11: while the page holds the pointer (a game), the top edge does not bring the bar', WIN, async () => {
+  const b = await launch(['data:text/html,<title>Game</title><body style="margin:0;height:100vh;background:%23234"><h1>Game</h1>'], { args: ARGS });
+  try {
+    await mouse(b, 'mouseMoved', 700, 500);
+    const full = await browserFullscreen(b);
+    const page = await b.page('data:text/html');
+    await mouse(b, 'mousePressed', full.win / 2, 400);
+    await mouse(b, 'mouseReleased', full.win / 2, 400);
+    const locked = await page.cdp.send('Runtime.evaluate', { userGesture: true, awaitPromise: true, returnByValue: true,
+      expression: `document.body.requestPointerLock().then(() => !!document.pointerLockElement, (e) => String(e))` });
+    assert.equal(locked.result.value, true, `the page holds the pointer: ${JSON.stringify(locked.result)}`);
+    await toTop(b, full.win / 2);
+    await sleep(700);
+    assert.equal((await bar(b)).peek, false, 'the edge hears nothing');
+    await page.eval('document.exitPointerLock()');
+  } finally { await b.close(); }
+});
+
+test('Windows F11: the bar stays while its menu is open; Maximize leaves full screen, F11 still works', WIN, async () => {
+  const b = await launch(['data:text/html,<title>P</title><h1>Page</h1>'], { args: ARGS });
+  try {
+    await mouse(b, 'mouseMoved', 700, 500);
+    const windowed = await layout(b);
+    const full = await browserFullscreen(b);
+    await toTop(b, full.win / 2);
+    await settled(b, () => bar(b), (x) => x.peek && x.seen, 'the bar came down');
+    await b.eval(`app.shadowRoot.getElementById('meridianMenuButton').click()`);
+    await b.waitFor(`app.$.tabstrip.menuOpen()`);
+    await mouse(b, 'mouseMoved', full.win / 2, 600);
+    await sleep(1200);
+    assert.equal((await bar(b)).peek, true, 'its menu open: it stays');
+    await b.eval(`app.shadowRoot.getElementById('meridianMenuButton').click()`);  // the button again closes it
+    await b.waitFor(`!app.$.tabstrip.menuOpen()`);
+    await settled(b, () => bar(b), (x) => !x.peek, 'the menu closed: it goes back up');
+    // Maximize in full screen: says so, and leaves it for the window as it was.
+    await toTop(b, full.win / 2);
+    await settled(b, () => bar(b), (x) => x.peek && x.capSeen, 'down again');
+    assert.equal(await b.eval(`app.shadowRoot.querySelectorAll('.win-cap')[1].title`), 'Exit full screen');
+    await b.eval(`app.shadowRoot.querySelectorAll('.win-cap')[1].click()`);
+    const back = await settled(b, () => layout(b), (l) => l.mode === '' && l.win === windowed.win, 'Maximize: out of full screen, the window as it was');
+    assert.ok(back.page.y > 30);
+    assert.equal(await b.eval(`app.shadowRoot.querySelectorAll('.win-cap')[1].title`), 'Maximize');
+    await toggleFullscreen(b);
+    await settled(b, () => layout(b), (l) => l.mode === 'browser' && l.page.y <= 8, 'F11 again: full screen, the page from the top');
+    await toggleFullscreen(b);
+  } finally { await b.close(); }
+});
