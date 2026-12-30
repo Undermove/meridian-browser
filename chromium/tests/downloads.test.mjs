@@ -65,8 +65,12 @@ test('Downloads: progress, cancel, done, Clear; ⇧⌘J toggles the popover', as
 
     // A slow one: listed while it downloads, with a progress ring on the button.
     const page = await b.page(url);
+    await b.eval(`(() => { window.__said = []; app.$.tabstrip.addEventListener('meridian-mission-toast', (e) => window.__said.push(e.detail.title)); return true; })()`);
     await page.eval(`document.getElementById('b').click()`);
     await b.waitFor(`!!${SB}.getElementById('downloadsButton')?.querySelector('.ring')`, 15000);
+    // It says that the download began (#134), once however far it gets.
+    await b.waitFor(`app.shadowRoot.querySelector('#missionToast .mt-title')?.textContent === 'Downloading big.bin'`, 5000);
+    if (process.env.MERIDIAN_SHOTS) { await sleep(300); await b.screenshot(`${process.env.MERIDIAN_SHOTS}/download-began.png`); }
     // Hovering the corner (the Library's button) shows the latest downloads.
     await b.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...(await b.point(`${SB}.getElementById('downloadsButton')`)) });
     await b.waitFor(`!${SB}.getElementById('downloads').hidden`);
@@ -77,6 +81,10 @@ test('Downloads: progress, cancel, done, Clear; ⇧⌘J toggles the popover', as
     await b.eval(`app.$.tabstrip.openUrl(${JSON.stringify(url + 'report.txt')})`);
     await b.waitFor(`(${rows})[0]?.name === 'report.txt' && (${rows})[0].state === 'completed'`, 15000);
     assert.equal((await b.eval(rows))[0].status, '2.0 KB');
+    await b.waitFor(`window.__said.length === 2`, 5000);
+    const said = await b.eval('window.__said');
+    assert.equal(said[0], 'Downloading big.bin');
+    assert.match(said[1], /^Download(ing|ed) report\.txt$/);
     for (let i = 0; i < 50 && !fs.existsSync(path.join(dir, 'report.txt')); i++) await sleep(100);
     assert.equal(fs.readFileSync(path.join(dir, 'report.txt'), 'utf8').length, 2048);
 

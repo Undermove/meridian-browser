@@ -1,6 +1,6 @@
 /* Meridian Studio — the helpers an agent called: under the answer, a line for each (what it does now, for
  * how long, done or not); a click opens its work in the panel on the right, to read. From the helpers' own
- * records (Claude Code's; workbench/studio.h, ListStudioHelpers). Without a record: what the chat itself says.
+ * records (Claude Code's and Codex's; workbench/studio.h, ListStudioHelpers). Without a record: what the chat itself says.
  */
 /* global ST, STP, STW, wb, esc, icon, stRender, stPanel, stTask, stCurrent, stText, stStatus, stStepHtml, stNowText, stpw, StudioTranscript */
 const STH_WORDS = {
@@ -14,7 +14,8 @@ const STH_QUIET = 3 * 60 * 1000, STH_EVERY = 2000;
 const stHelperSteps = (turn) => turn.items.flatMap((i) => (i.type === 'steps' ? i.steps : [])).filter((s) => /^(Task|Agent)$/.test(s.tool));
 const stHelperName = (s) => String(s.input.description || s.input.subagent_type || '').replace(/\s+/g, ' ').trim().slice(0, 90);
 // The record of the helper a step called.
-const stHelperOf = (k, s) => (k.helpers || []).find((h) => h.step === s.id) || null;
+// (Codex: by the helper's id, or the name it was given, «look_around» for «/root/look_around».)
+const stHelperOf = (k, s) => (k.helpers || []).find((h) => h.step === s.id || (s.helper && (h.id === s.helper || (h.task && (h.task === s.helper || h.task.endsWith(`/${s.helper}`)))))) || null;
 
 // How it goes: 'work', 'quiet', 'done', 'failed' or 'stopped'. A helper sent to the background answers its
 // step at once and works on: its own record says when it is done. Pure.
@@ -59,7 +60,7 @@ async function stHelpersRead(t, k, steps, live) {
 async function stHelperFeed(t, k, h) {
   let x = k.helperWork.get(h.id);
   if (x && x.offset >= h.size) return false;
-  const opts = { root: t.root || '', side: true };
+  const opts = { root: t.root || '', side: true, ...(t.kind === 'codex' ? { format: 'codex' } : {}) };
   let changed = false;
   if (!x) {
     const tail = await wb.studioHelpers(t.id, h.id, 0, 'tail');

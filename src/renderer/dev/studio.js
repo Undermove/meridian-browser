@@ -86,7 +86,7 @@ const stReports = (t) => !!StudioAgents.AGENTS[t.kind]?.hooks || (typeof Session
 function stStatusNow(t) {
   // A question on screen is the task waiting for the person, whatever else says otherwise: the row's
   // dot and the card always agree.
-  if (!t.exited && ST.mission[t.id]?.asks?.length) return 'needs';
+  if (!t.exited && (ST.mission[t.id]?.asks?.length || stPlanOnScreen(t))) return 'needs';
   // An agent whose hooks haven't reported: what its screen shows (a turn running, a question).
   if (!stReports(t)) return stScreenStatus(t);
   // Stopped with ■: Claude Code fires no Stop hook on an interrupt, so the hooks would say «working»
@@ -945,9 +945,11 @@ function stRenderFeed(t) {
       <div class="st-ask-btns"><button class="st-btn pri" data-trust="yes">${esc(w.allow)}</button><button class="st-btn" data-trust="no">${esc(w.no)}</button></div></div>`);
   }
   for (const ask of mission.asks || []) parts.push(ask.tool === 'AskUserQuestion' ? stQuestionHtml(ask, k) : ask.tool === 'ExitPlanMode' ? stPlanCardHtml(ask, k) : stAskHtml(ask, k));
+  const planned = !(mission.asks || []).length && stPlanOnScreen(t);
+  if (planned) parts.push(stPlanCardHtml(planned, k));
   // Waiting for the person and no question came through the hooks (an MCP tool's prompt, any
   // other): what its screen asks, with buttons, never a silent orange dot.
-  if (status === 'needs' && !(mission.asks || []).length && !k.trust && !t.exited) parts.push(stScreenAskHtml(t, k));
+  if (status === 'needs' && !planned && !(mission.asks || []).length && !k.trust && !t.exited) parts.push(stScreenAskHtml(t, k));
   else if (k.answerFirst && status === 'needs') parts.push(`<div class="st-note st-ask-note" data-key="answerfirst" role="alert">${icon('info', 12)}<span>${esc(w.cc.answerFirst)}</span></div>`);
   if (status !== 'needs') k.answerFirst = 0;
   if (status === 'work' && !(mission.asks || []).length && !stHasRunningStep(m) && !stWorkSaysNow(k, m.turns.length - 1)) {

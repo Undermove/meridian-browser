@@ -77,3 +77,26 @@ test('the card: a line for each, names as text, no button without a record', asy
   assert.match(panel, /\(Grep\)/);
   assert.equal(panel.match(/Find it/g).length, 1);
 });
+
+test('Codex’s helpers: found by the id or the name the call was answered with, done when their turn ends', () => {
+  const c = page(), of = require('node:vm').runInContext('({ stHelperSteps, stHelperName, stHelperOf })', c), at = new Date(now - 10 * MIN).toISOString();
+  const j = (type, payload, n) => `${JSON.stringify({ timestamp: at, ordinal: n, type, payload })}\n`;
+  const m = StudioTranscript.newModel();
+  StudioTranscript.feed(m, j('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Go' }] }, 1)
+    + j('response_item', { type: 'function_call', call_id: 'c1', name: 'spawn_agent', arguments: JSON.stringify({ task_name: 'look_around', message: 'Find it' }) }, 2)
+    + j('response_item', { type: 'function_call_output', call_id: 'c1', output: JSON.stringify({ task_name: 'look_around' }) }, 3)
+    + j('response_item', { type: 'function_call', call_id: 'c2', name: 'spawn_agent', arguments: JSON.stringify({ message: 'Read the docs\nall of them', agent_type: 'explorer' }) }, 4)
+    + j('response_item', { type: 'function_call_output', call_id: 'c2', output: JSON.stringify({ agent_id: 'b-2', nickname: 'Ada' }) }, 5)
+    + j('event_msg', { type: 'task_complete' }, 6), { format: 'codex' });
+  const [one, two] = of.stHelperSteps(m.turns[0]);
+  assert.equal(of.stHelperName(one), 'look around');
+  assert.equal(of.stHelperName(two), 'Read the docs');
+  const k = { helpers: [{ id: 'b-2', task: '', at: now - 1000 }, { id: 'a-1', task: '/root/look_around', at: now - 1000 }, { id: 'x', task: '/root/dont_look_around', at: now }] };
+  assert.equal(of.stHelperOf(k, one).id, 'a-1');
+  assert.equal(of.stHelperOf(k, two).id, 'b-2');
+  const own = StudioTranscript.newModel(), read = (t) => StudioTranscript.feed(own, t, { side: true, format: 'codex' });
+  read(j('response_item', { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Found' }] }, 1));
+  assert.equal(c.stHelperState(two, k.helpers[0], own, true, now), 'work');
+  read(j('event_msg', { type: 'task_complete' }, 2));
+  assert.equal(c.stHelperState(two, k.helpers[0], own, true, now), 'done');
+});

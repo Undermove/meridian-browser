@@ -201,6 +201,15 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
     await wb.waitFor(has('#st-pbody', 'Did: Hello beside'), 15000);
     assert.equal(await wb.eval(has('#st-feed', 'Hello beside')), false);
     await shot(wb, 'beside');
+    // Under the first chat, and back.
+    const at = (sel) => wb.eval(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+    await click(wb, '[data-sideplace]');
+    let [top, low] = [await at('.st-chat'), await at('.st-stage')];
+    assert.ok(low.y >= top.y + top.h - 2 && low.h > 100 && Math.abs(low.x - top.x) < 2 && Math.abs(low.w - top.w) < 3, JSON.stringify([top, low]));
+    await shot(wb, 'below');
+    await click(wb, '[data-sideplace]');
+    [top, low] = [await at('.st-chat'), await at('.st-stage')];
+    assert.ok(low.x >= top.x + top.w - 2, JSON.stringify([top, low]));
     await click(wb, '[data-sidemain]');
     await wb.waitFor(has('#st-feed', 'Did: Hello beside'), 5000);
     await wb.waitFor(has('#st-pbody', 'Did: First job'), 5000);
@@ -231,7 +240,25 @@ test('Studio: overview, commands, a side question, two chats, settings, automati
     await click(wb, '#st-prefs-btn');
     await click(wb, '[data-pref="send"][data-v="mod"]');
     await wb.waitFor(`document.querySelector('.st-ps-project h3')`, 10000);
+    // The project's rules and variables: made here, their values never shown.
+    await click(wb, '[data-part="rules"] summary');
+    await click(wb, '[data-mkrules]');
+    await wb.waitFor(`['CLAUDE.md', 'AGENTS.md'].every((f) => document.querySelector('[data-rule="' + f + '"]'))`, 10000);
+    await click(wb, '[data-part="vars"] summary');
+    await click(wb, '[data-var=""]');
+    await wb.waitFor(`document.activeElement?.id === 'sec-name'`, 5000);
+    await type(wb, 'SHOP_KEY');
+    await click(wb, '#sec-value');
+    await type(wb, 'cart-value-9');
+    await key(wb, 'Enter', 'Enter', 13);
+    await wb.waitFor(has('[data-part="vars"]', 'SHOP_KEY'), 10000);
+    assert.equal(await wb.eval(`document.querySelector('#st-prefs').innerHTML.includes('cart-value-9')`), false);
     await shot(wb, 'settings');
+    await click(wb, '[data-rule="AGENTS.md"]');
+    await wb.waitFor(`!document.querySelector('#st-prefs') && STP.tab === 'files' && stfPlace().active === 'AGENTS.md' && stfPlace().tabs.find((x) => x.rel === 'AGENTS.md').state === 'text'`, 10000);
+    await wb.eval(`stPanel('')`);
+    await click(wb, '#st-prefs-btn');
+    await wb.waitFor(`document.querySelector('[data-plugins]')`, 10000);
     // Plugins: found, asked about, installed, switched off; one that wants a command run isn't.
     await click(wb, '[data-plugins]');
     await wb.waitFor(has('#st-plugins', 'Draws maps'), 30000);

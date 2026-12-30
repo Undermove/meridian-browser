@@ -43,7 +43,7 @@ function stPanel(tab) {
   STP.tab = tab;
   STP.line = null;
   if (!tab) STP.wide = false;
-  if (ST.el) { ST.el.classList.toggle('st-panel-open', !!tab); ST.el.classList.toggle('st-panel-wide', !!STP.wide); stColumnsFit(); }
+  if (ST.el) { ST.el.classList.toggle('st-panel-open', !!tab); ST.el.classList.toggle('st-panel-wide', !!STP.wide); ST.el.classList.toggle('st-side-below', stSideBelow()); stColumnsFit(); }
   stRender();
 }
 // Over the whole Studio but the list of chats, and back.
@@ -307,6 +307,7 @@ function stPanelRender(t) {
   body.hidden = own;
   if (STP.tab === 'files') return stfRender();
   if (own) return;
+  ST.el.classList.toggle('st-side-below', stSideBelow());
   const html = STP.tab === 'over' ? stOverviewHtml(t, k) : STP.tab === 'side' ? stSideHtml() : STP.tab === 'helper' ? stHelperPanelHtml(t, k) : STP.tab === 'aside' ? stAsideHtml(t, k) : STP.tab === 'plan' ? stPlanHtml(t, k) : STP.tab === 'diff' ? (k ? stDiffHtml(k) : `<p class="st-p-none">${esc(w.noDiff)}</p>`)
     : t ? `<div class="st-p-term"><button type="button" class="st-btn" data-go="workbench">${icon('code', 13)}<span>${esc(w.openWb)}</span></button><pre>${esc(stScreen(t, 400))}</pre></div>` : `<p class="st-p-none">${esc(w.noTerm)}</p>`;
   if (body.dataset.html === html) return;

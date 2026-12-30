@@ -1,0 +1,470 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 30 Dec 2026 22:04:52 +0400
+Subject: [PATCH] Meridian: a download says it began, loading is easier to see,
+ sleeping tabs may be faded
+
+From #134. A download that begins is named in a short notice. The loading line
+of the address pill is thicker and darker; with the sidebar hidden it runs
+along the top of the page once loading has taken a moment. Settings > General >
+Fade sleeping tabs (off) draws tabs that aren't loaded pale.
+---
+ chrome/browser/meridian/prefs.cc              |  1 +
+ chrome/browser/meridian/prefs.h               |  3 ++
+ chrome/browser/meridian/sidebar.mojom         |  4 ++
+ chrome/browser/meridian/sidebar_handler.cc    |  7 +++
+ .../browser/resources/webui_browser/app.css   | 42 ++++++++++++++++--
+ .../resources/webui_browser/app.html.ts       |  3 ++
+ chrome/browser/resources/webui_browser/app.ts |  5 ++-
+ .../webui_browser/meridian/item.html.ts       |  3 +-
+ .../resources/webui_browser/meridian/rows.css | 10 +++++
+ .../webui_browser/meridian/settings.html.ts   | 10 +++++
+ .../webui_browser/meridian/settings.ts        |  4 ++
+ .../webui_browser/meridian/settings_index.ts  |  2 +
+ .../webui_browser/meridian/sidebar.html.ts    |  6 +++
+ .../webui_browser/meridian/sidebar.ts         | 44 +++++++++++++++++--
+ .../webui_browser/meridian/tab_row.html.ts    |  2 +-
+ .../webui_browser/meridian/tab_row.ts         |  3 ++
+ .../webui_browser/meridian/zh_words.ts        |  1 +
+ 17 files changed, 139 insertions(+), 11 deletions(-)
+
+diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
+index ef3ca8ca0ed..bcb5a37b3e1 100644
+--- a/chrome/browser/meridian/prefs.cc
++++ b/chrome/browser/meridian/prefs.cc
+@@ -74,6 +74,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterStringPref(kAiAccountsHint, std::string());
+   registry->RegisterIntegerPref(kSleepAfterMinutes, 0);
+   registry->RegisterBooleanPref(kSleepNeverMigrated, false);
++  registry->RegisterBooleanPref(kDimSleepingTabs, false);
+   registry->RegisterBooleanPref(kCleanLinks, true);
+   registry->RegisterDoublePref(kStudioSplitRatio, 0.0);
+   registry->RegisterStringPref(kStudioPersona, std::string());
+diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
+index 0a082dfe6e3..53c074f21a4 100644
+--- a/chrome/browser/meridian/prefs.h
++++ b/chrome/browser/meridian/prefs.h
+@@ -152,6 +152,9 @@ inline constexpr char kSleepAfterMinutes[] = "meridian.sleep_after_minutes";
+ // turned to Never (once).
+ inline constexpr char kSleepNeverMigrated[] = "meridian.sleep_never_migrated";
+ // Links copied without tracking parameters (utm_*, fbclid…).
++// Sleeping tabs are drawn faded in the sidebar.
++inline constexpr char kDimSleepingTabs[] = "meridian.dim_sleeping_tabs";
++
+ inline constexpr char kCleanLinks[] = "meridian.clean_links";
+ // The share of the window Studio keeps when a site opens beside it (the
+ // split's start ratio, as the person last dragged it); 0 = not set yet.
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 41047f38f74..8b543b75b97 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -211,6 +211,8 @@ struct SidebarState {
+   bool designer_tools;
+   // The sidebar's one-time card for the new Studio is up.
+   bool studio_intro;
++  // Sleeping tabs are drawn faded (Settings > General; off: as any other).
++  bool dim_sleeping_tabs;
+ };
+ 
+ // Something Meridian showed by itself (shown_log.h).
+@@ -533,6 +535,8 @@ struct Settings {
+   // Background tabs fall asleep after this many minutes unused: 0 (never,
+   // the default), 30, 60 or 240.
+   int32 sleep_after_minutes;
++  // Sleeping tabs are drawn faded in the sidebar.
++  bool dim_sleeping_tabs;
+   // Copy Link and ⇧⌘C leave out tracking parameters (utm_*, fbclid…).
+   bool clean_links;
+   // Cookie notices hidden (EasyList Cookie List).
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 5b55b444fa0..3ff306e9504 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -387,6 +387,9 @@ SidebarHandler::SidebarHandler(
+   prefs_.Add(prefs::kSleepAfterMinutes,
+              base::BindRepeating(&SidebarHandler::StartSleepTimer,
+                                  base::Unretained(this)));
++  prefs_.Add(prefs::kDimSleepingTabs,
++             base::BindRepeating(&SidebarHandler::ScheduleNotify,
++                                 base::Unretained(this)));
+   model()->AddObserver(this);
+   Handlers()[browser_] = this;
+ #if BUILDFLAG(IS_POSIX)
+@@ -3995,6 +3998,7 @@ void SidebarHandler::GetSettings(GetSettingsCallback callback) {
+                                ->GetCreationTime()
+                                .InMillisecondsFSinceUnixEpoch();
+   settings->sleep_after_minutes = prefs->GetInteger(prefs::kSleepAfterMinutes);
++  settings->dim_sleeping_tabs = prefs->GetBoolean(prefs::kDimSleepingTabs);
+   settings->clean_links = prefs->GetBoolean(prefs::kCleanLinks);
+   settings->hide_cookie_banners = prefs->GetBoolean(prefs::kHideCookieBanners);
+   settings->adblock =
+@@ -4050,6 +4054,7 @@ void SidebarHandler::SetSettings(mojom::SettingsPtr settings) {
+       sleep != prefs->GetInteger(prefs::kSleepAfterMinutes)) {
+     prefs->SetInteger(prefs::kSleepAfterMinutes, sleep);
+   }
++  prefs->SetBoolean(prefs::kDimSleepingTabs, settings->dim_sleeping_tabs);
+   prefs->SetBoolean(prefs::kCleanLinks, settings->clean_links);
+   prefs->SetBoolean(prefs::kHideCookieBanners, settings->hide_cookie_banners);
+   // Agents answer to the main profile, whichever space this window shows.
+@@ -4597,6 +4602,8 @@ mojom::WindowLookPtr LookFor(const base::DictValue& parts) {
+ 
+ mojom::SidebarStatePtr SidebarHandler::BuildState() {
+   auto state = mojom::SidebarState::New();
++  state->dim_sleeping_tabs =
++      browser_->GetProfile()->GetPrefs()->GetBoolean(prefs::kDimSleepingTabs);
+   const PrefService* agent_prefs =
+       MainProfileFor(browser_->GetProfile())->GetPrefs();
+   for (const Space& space : service_->spaces()) {
+diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
+index bf62390a408..7a9a5d3ec96 100644
+--- a/chrome/browser/resources/webui_browser/app.css
++++ b/chrome/browser/resources/webui_browser/app.css
+@@ -255,13 +255,49 @@ cr-icon-button {
+   position: absolute;
+   left: 0;
+   bottom: 0;
+-  height: 2px;
++  height: 3px;
+   width: 40%;
+-  border-radius: 2px;
+-  background: var(--meridian-space);
++  border-radius: 3px;
++  background: color-mix(in srgb, var(--meridian-space) 75%, var(--meridian-text));
+   animation: loadbar 1.1s ease-in-out infinite;
+ }
+ 
++/* The sidebar is away, and the pill with it: the line runs along the top of
++   the page, once loading has taken a moment. */
++#pageLoading {
++  display: none;
++}
++
++:host([sidebar-hidden]:not([top-bar])) #pageLoading {
++  display: block;
++  position: absolute;
++  z-index: 5;
++  top: var(--meridian-gap);
++  left: calc(var(--meridian-gap) + 8px);
++  right: calc(var(--meridian-gap) + 8px);
++  height: 3px;
++  overflow: hidden;
++  border-radius: 3px;
++  pointer-events: none;
++  animation: page-loading-in 150ms 400ms ease-out both;
++}
++
++#pageLoading::after {
++  content: '';
++  display: block;
++  height: 100%;
++  width: 40%;
++  border-radius: 3px;
++  background: color-mix(in srgb, var(--meridian-space) 75%, var(--meridian-text));
++  animation: loadbar 1.1s ease-in-out infinite;
++}
++
++@keyframes page-loading-in {
++  from {
++    opacity: 0;
++  }
++}
++
+ @keyframes loadbar {
+   from {
+     transform: translateX(-100%);
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index ebb17b9e897..223efcd64d3 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -331,6 +331,9 @@ export function getHtml(this: WebuiBrowserAppElement) {
+         @split-pane-focused="${this.onSplitPaneFocused_}"
+         @peek-action="${this.onPeekAction_}">
+     </content-region>
++    ${this.reloadOrStopIcon_ === 'icon-clear' ? html`
++      <div id="pageLoading" role="progressbar" aria-label="${
++          tr('Страница загружается', 'Loading the page')}"></div>` : ''}
+     <div id="splitGhost" aria-hidden="true"><span></span></div>
+     <meridian-ask id="ask"
+         @meridian-show-settings="${this.onMeridianShowSettings_}"
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index e94675bbf46..30dc6d0fd40 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -1408,14 +1408,15 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   }
+ 
+   protected onMeridianMissionToast_(
+-      e: CustomEvent<{nodeId: string, title: string}>) {
++      e: CustomEvent<{nodeId: string, title: string, ms?: number}>) {
+     this.missionToast_ = e.detail;
+     if (this.missionToastTimer_ !== null) {
+       clearTimeout(this.missionToastTimer_);
+     }
+     // A plain confirmation ("Copied link") goes sooner than an agent's news.
+     this.missionToastTimer_ = setTimeout(
+-        () => this.missionToast_ = null, e.detail.nodeId ? 8000 : 1500);
++        () => this.missionToast_ = null, 
++        e.detail.ms || (e.detail.nodeId ? 8000 : 1500));
+   }
+ 
+   // A session whose question already shows as a card: no second notice.
+diff --git a/chrome/browser/resources/webui_browser/meridian/item.html.ts b/chrome/browser/resources/webui_browser/meridian/item.html.ts
+index 82753deec0f..b4b445661cf 100644
+--- a/chrome/browser/resources/webui_browser/meridian/item.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/item.html.ts
+@@ -54,7 +54,8 @@ ${this.item && !this.item.isFolder ? html`
+   <div class="row pinned ${this.sharing_ ? 'sharing' : ''} ${
+       this.call_ ? 'calling' : ''} ${
+       this.tab_ ? '' : 'unloaded'} ${
+-      this.tab_?.isActive ? 'active' : ''} ${this.loading_ ? 'loading' : ''}"
++      this.tab_?.isActive ? 'active' : ''} ${this.loading_ ? 'loading' : ''} ${
++      this.host?.isFaded(this.tab_) ? 'faded' : ''}"
+       style="--depth:${this.depth}"
+       draggable="true" data-item="${this.item.id}"
+       data-parent="${this.parentId}" title="${this.title_}"
+diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
+index 9c51fdc9cfd..15043ead483 100644
+--- a/chrome/browser/resources/webui_browser/meridian/rows.css
++++ b/chrome/browser/resources/webui_browser/meridian/rows.css
+@@ -396,6 +396,16 @@ input.rename {
+   }
+ }
+ 
++/* Not loaded (Settings > General > Fade sleeping tabs). */
++.row.faded .favicon img {
++  filter: grayscale(1);
++  opacity: 0.5;
++}
++
++.row.faded .title {
++  opacity: 0.55;
++}
++
+ /* An agent is working in this tab. */
+ :host([agent]) .row {
+   box-shadow: inset 0 0 0 1.5px #8b6cff, 0 0 12px rgba(139, 108, 255, 0.35);
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+index d1b1fa3cbae..41bb18d25aa 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+@@ -310,6 +310,16 @@ export function getHtml(this: MeridianSettingsElement) {
+                       ${c.label}</option>`)}
+                 </select>
+               </div>
++              <div class="row">
++                <div class="row-text">
++                  <div class="row-label">${settingLabel('Fade sleeping tabs')}</div>
++                  <div class="row-desc">${ko('Tabs that aren’t loaded are pale in the sidebar, so you can tell them from the loaded ones.',
++                    '불러오지 않은 탭을 사이드바에서 흐리게 표시하여 불러온 탭과 구분합니다.')}</div>
++                </div>
++                <label class="switch"><input type="checkbox" id="dimSleeping"
++                    .checked="${this.settings_?.dimSleepingTabs ?? false}"
++                    @change="${this.onDimSleepingChange_}"><span></span></label>
++              </div>
+             </div>
+           </div>
+           <div class="group">
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
+index 41bdcaebb12..96c81b1af9b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
+@@ -2141,6 +2141,10 @@ export class MeridianSettingsElement extends CrLitElement {
+         {sleepAfterMinutes: Number((e.target as HTMLSelectElement).value)});
+   }
+ 
++  protected onDimSleepingChange_(e: Event) {
++    this.save_({dimSleepingTabs: (e.target as HTMLInputElement).checked});
++  }
++
+   protected onCleanLinksChange_(e: Event) {
+     this.save_({cleanLinks: (e.target as HTMLInputElement).checked});
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings_index.ts b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
+index 27289dc9f30..f9bcaf12866 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings_index.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
+@@ -96,6 +96,8 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
+   option('sleep-after', 'general', 'General', 'Put Tabs to Sleep After',
+          'Put tabs to sleep after', ['sleeping tabs', 'memory saver',
+                                      'discard', 'auto sleep']),
++  option('dim-sleeping', 'general', 'General', 'Fade Sleeping Tabs',
++         'Fade sleeping tabs', ['unloaded tabs', 'pale tabs', 'dim tabs']),
+   option('updates', 'general', 'General', 'Updates', 'Updates',
+          ['version', 'check for updates', 'new version']),
+ 
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+index 20e4b782941..6143cb3f844 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+@@ -74,11 +74,13 @@ export function getHtml(this: MeridianSidebarElement) {
+         <meridian-tab-row half .tab="${this.pinnedSplitTab_(i)}" .host="${this}"
+             .agentTab="${this.agentTab_}" .renaming="${this.renaming_}"
+             ?call="${this.isCallTab(this.pinnedSplitTab_(i))}"
++            ?faded="${this.isFaded(this.pinnedSplitTab_(i))}"
+             ?selected="${this.selected_.includes(this.pinnedSplitTab_(i)!.id)}">
+         </meridian-tab-row>` : html`
+         <meridian-tab-row half .tab="${this.pinnedSplitTab_(i)}" .host="${this}"
+             .agentTab="${this.agentTab_}" .renaming="${this.renaming_}"
+             ?call="${this.isCallTab(this.pinnedSplitTab_(i))}"
++            ?faded="${this.isFaded(this.pinnedSplitTab_(i))}"
+             ?selected="${this.selected_.includes(this.pinnedSplitTab_(i)!.id)}">
+         </meridian-tab-row>
+         <meridian-item .item="${i}" .depth="${0}" .container="${this.space_!.id}" half
+@@ -109,17 +111,20 @@ export function getHtml(this: MeridianSidebarElement) {
+           <meridian-tab-row half .tab="${r.start}" .host="${this}"
+               .agentTab="${this.agentTab_}" .renaming="${this.renaming_}"
+               ?call="${this.isCallTab(r.start)}"
++              ?faded="${this.isFaded(r.start)}"
+               ?selected="${this.selected_.includes(r.start.id)}">
+           </meridian-tab-row>
+           <meridian-tab-row half .tab="${r.end}" .host="${this}"
+               .agentTab="${this.agentTab_}" .renaming="${this.renaming_}"
+               ?call="${this.isCallTab(r.end)}"
++              ?faded="${this.isFaded(r.end)}"
+               ?selected="${this.selected_.includes(r.end.id)}">
+           </meridian-tab-row>
+         </div>` : html`
+         <meridian-tab-row .tab="${r.start}" .host="${this}"
+             .agentTab="${this.agentTab_}" .renaming="${this.renaming_}"
+               ?call="${this.isCallTab(r.start)}"
++              ?faded="${this.isFaded(r.start)}"
+             ?selected="${this.selected_.includes(r.start.id)}">
+         </meridian-tab-row>`}`)}
+       ${repeat(this.agentGroups_(), g => g.work.id, g => html`
+@@ -135,6 +140,7 @@ export function getHtml(this: MeridianSidebarElement) {
+                 .agentTab="${this.agentTab_}" .renaming="${this.renaming_}"
+                 .agentMark="${g.work.client}"
+                 ?call="${this.isCallTab(t)}"
++                ?faded="${this.isFaded(t)}"
+                 ?selected="${this.selected_.includes(t.id)}">
+             </meridian-tab-row>`)}
+         </div>`)}
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index d172e9692ec..fdd38e37f0a 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -233,6 +233,8 @@ export class MeridianSidebarElement extends CrLitElement implements
+   protected accessor today_: Tab[] = [];
+   // This session's downloads (the Downloads popover, ⇧⌘J).
+   protected accessor downloads_: Download[] = [];
++  // The ones already told about (or there before this window).
++  private downloadsSaid_: Set<string> = new Set();
+   protected accessor downloadsOpen_: boolean = false;
+   // Meridian's updater: a "Restart to update" pill when one is ready.
+   protected accessor update_: UpdateState|null = null;
+@@ -360,7 +362,10 @@ export class MeridianSidebarElement extends CrLitElement implements
+     this.commandListenerId_ = proxy.callbackRouter.runCommand.addListener(
+         (command: Command, arg: number) => this.runCommand(command, arg));
+     this.downloadsListenerId_ = proxy.callbackRouter.onDownloads.addListener(
+-        (downloads: Download[]) => this.downloads_ = downloads);
++        (downloads: Download[]) => {
++          this.sayDownloadBegan_(downloads);
++          this.downloads_ = downloads;
++        });
+     this.updateListenerId_ = proxy.callbackRouter.onUpdateState.addListener(
+         (state: UpdateState) => this.update_ = state);
+   }
+@@ -373,7 +378,10 @@ export class MeridianSidebarElement extends CrLitElement implements
+     this.observation_ = new TabStripObservation(this);
+     this.load_(this.observation_);
+     this.handler_.getState().then(({state}) => this.setState_(state));
+-    this.handler_.getDownloads().then(({downloads}) => this.downloads_ = downloads);
++    this.handler_.getDownloads().then(({downloads}) => {
++      downloads.forEach(d => this.downloadsSaid_.add(d.id));
++      this.downloads_ = downloads;
++    });
+     // The reply and the page's own updates come on different pipes: an
+     // update that came first wins.
+     this.handler_.getUpdateState().then(({state}) => this.update_ ??= state);
+@@ -628,8 +636,13 @@ export class MeridianSidebarElement extends CrLitElement implements
+     }
+   }
+ 
+-  // Put to sleep and not loaded again. Not shown: a sleeping tab looks
+-  // like any other, as in Arc (it reloads when opened).
++  // A tab that isn't loaded is drawn faded, when Settings says so; otherwise
++  // it looks like any other, as in Arc. (null: a pinned page with no tab.)
++  isFaded(tab: Tab|null): boolean {
++    return !!this.state_?.dimSleepingTabs && (!tab || this.isAsleep(tab));
++  }
++
++  // Put to sleep and not loaded again.
+   isAsleep(tab: Tab|null): boolean {
+     return !!tab && !!this.state_?.tabs.find(t => t.tabId === tab.id)?.asleep;
+   }
+@@ -1889,6 +1902,29 @@ export class MeridianSidebarElement extends CrLitElement implements
+     }
+   }
+ 
++  // A download began: said once, by its name. (One that waits for Keep or
++  // Discard asks for itself.)
++  private sayDownloadBegan_(downloads: Download[]) {
++    for (const d of downloads) {
++      if (this.downloadsSaid_.has(d.id) || !d.name) {
++        continue;
++      }
++      if (d.state !== 'progressing' && d.state !== 'completed') {
++        continue;
++      }
++      this.downloadsSaid_.add(d.id);
++      const name = d.name.length > 60 ?
++          `${d.name.slice(0, 40)}…${d.name.slice(-16)}` : d.name;
++      this.fire('meridian-mission-toast', {
++        nodeId: '',
++        ms: 3000,
++        title: d.state === 'completed' ?
++            tr(`Скачано: ${name}`, `Downloaded ${name}`, `다운로드 완료: ${name}`) :
++            tr(`Скачивается: ${name}`, `Downloading ${name}`, `다운로드 중: ${name}`),
++      });
++    }
++  }
++
+   // The fraction done of what is still downloading (the button's ring).
+   protected downloadsProgress_(): number|null {
+     const live = this.downloads_.filter(d => d.state === 'progressing');
+diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
+index b6961c84a77..057ba2badd2 100644
+--- a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
+@@ -15,7 +15,7 @@ ${this.tab ? html`
+   <div class="row tab ${this.sharing_ ? 'sharing' : ''} ${
+       this.call ? 'calling' : ''} ${
+       this.tab.isActive ? 'active' : ''} ${
+-      this.loading_ ? 'loading' : ''}" draggable="true"
++      this.loading_ ? 'loading' : ''} ${this.faded ? 'faded' : ''}" draggable="true"
+       data-tab="${this.tab.id}" title="${this.tab.title}"
+       @pointerenter="${this.onRowPointerenter_}"
+       @mousedown="${this.onRowMousedown_}"
+diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
+index b4aabcac3e0..c4c5a920384 100644
+--- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
++++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
+@@ -46,6 +46,8 @@ export class MeridianTabRowElement extends CrLitElement {
+       // Picked with ⌘-click / ⇧-click, with others.
+       selected: {type: Boolean, reflect: true},
+       call: {type: Boolean},
++      // Not loaded, and Settings has those faded.
++      faded: {type: Boolean},
+       // What the sidebar is renaming in place ('tab:<id>' when it's this).
+       renaming: {type: String},
+       favicon_: {state: true, type: String},
+@@ -67,6 +69,7 @@ export class MeridianTabRowElement extends CrLitElement {
+   accessor selected: boolean = false;
+   // The tab of a call that shares another tab.
+   accessor call: boolean = false;
++  accessor faded: boolean = false;
+   accessor renaming: string = '';
+   accessor host: MeridianSidebarElement|null = null;
+   protected accessor favicon_: string = '';
+diff --git a/chrome/browser/resources/webui_browser/meridian/zh_words.ts b/chrome/browser/resources/webui_browser/meridian/zh_words.ts
+index ecd6aabe00b..490361e052e 100644
+--- a/chrome/browser/resources/webui_browser/meridian/zh_words.ts
++++ b/chrome/browser/resources/webui_browser/meridian/zh_words.ts
+@@ -976,6 +976,7 @@ export const ZH: Record<string, string> = {
+   "Tabs": "标签页",
+   "Archive Today tabs after": "“今日”标签页自动归档时间",
+   "Put tabs to sleep after": "标签页自动休眠时间",
++  "Fade sleeping tabs": "淡化休眠标签页",
+   "Updates": "更新",
+   "Help": "帮助",
+   "Something not working?": "遇到问题了？",

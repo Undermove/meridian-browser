@@ -72,6 +72,14 @@ test('Put to Sleep discards a quiet tab and says why it keeps a typed-in, playin
     assert.equal(await b.eval(rowLook(row('quiet'))), awake);
     assert.equal(await b.eval(rowLook(row('agent'))), awake);
     if (SHOTS) { await new Promise((r) => setTimeout(r, 300)); await b.screenshot(path.join(SHOTS, 'sleep-mark.png')); }
+    // Settings › General › Fade sleeping tabs (#134, off at first): pale while it isn't loaded.
+    const fade = (on) => b.eval(`${T}.handler_.getSettings().then(({settings}) => ${T}.handler_.setSettings({...settings, dimSleepingTabs: ${on}}))`);
+    const opacity = (title) => `getComputedStyle(${row(title)}.shadowRoot.querySelector('.favicon img')).opacity`;
+    assert.equal(await b.eval(`${T}.handler_.getSettings().then(({settings}) => settings.dimSleepingTabs)`), false);
+    await fade(true);
+    await b.waitFor(`${opacity('quiet')} === '0.5' && ${opacity('agent')} === '0.5'`, 5000);
+    assert.equal(await b.eval(opacity('Tone')), '1', 'a loaded one stays as it is');
+    if (SHOTS) { await new Promise((r) => setTimeout(r, 300)); await b.screenshot(path.join(SHOTS, 'sleep-faded.png')); }
     // Opened again: it loads.
     await b.eval(`${T}.activateTab(${JSON.stringify(await idOf('quiet'))})`);
     const back = await b.page(url('/quiet'), 15000);
@@ -79,5 +87,8 @@ test('Put to Sleep discards a quiet tab and says why it keeps a typed-in, playin
     back.close();
     await b.waitFor(`!${asleep('quiet')}`, 10000);
     assert.ok(await b.eval(asleep('agent')), 'the other sleeping tab stays asleep');
+    await b.waitFor(`${opacity('quiet')} === '1'`, 5000);
+    await fade(false);
+    await b.waitFor(`${opacity('agent')} === '1'`, 5000);
   } finally { await b.close(); server.close(); }
 });

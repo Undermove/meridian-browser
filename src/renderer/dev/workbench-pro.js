@@ -2020,7 +2020,7 @@ async function proBoot() {
   bus.addEventListener('file-save', () => { if (S.project?.root && S.project.root === PRO.custom?.root) PRO.lastCustomSave = Date.now(); });
   $('#status-vault').addEventListener('click', () => openPanel('secrets'));
   wb.onCustomChange((p) => { if (p?.safeMode === true) reloadCustom({ quiet: true }).then(reloadForSafeMode); else reloadCustom(); });
-  wb.onVaultChange(() => refreshVault());
+  wb.onVaultChange(() => refreshVault().then(() => stsVaultChanged()));
   bus.addEventListener('info', (e) => { PRO.info = e.detail; });
   bus.addEventListener('editor-ready', () => applySettings(PRO.settings)); // editor options only; keep the dragged layout
   bus.addEventListener('project', () => { refreshVault(); scanSecrets(); refreshHub(); hideNotice(PRO.noticeKey?.startsWith('pasted:') ? PRO.noticeKey : null); });
