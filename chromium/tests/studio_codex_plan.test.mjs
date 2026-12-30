@@ -40,6 +40,17 @@ def draw():
 def message(text):
     global menu, version
     state('working'); said('user', text)
+    if text == 'Use a helper':
+        kid = str(uuid.uuid4())
+        with open(rec.replace(sid, kid), 'a') as f:
+            line = lambda kind, p, i: f.write(json.dumps({'timestamp': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime()), 'ordinal': i, 'type': kind, 'payload': p}) + chr(10))
+            line('session_meta', {'id': kid, 'cwd': cwd, 'parent_thread_id': sid, 'agent_path': '/root/count_files'}, 1)
+            line('response_item', {'type': 'message', 'role': 'assistant', 'content': [{'type': 'output_text', 'text': 'There are three files.'}]}, 2)
+            line('event_msg', {'type': 'task_complete'}, 3)
+        put('response_item', {'type': 'function_call', 'call_id': 'h1', 'name': 'spawn_agent', 'arguments': json.dumps({'task_name': 'count_files', 'message': 'Count the files'})})
+        put('response_item', {'type': 'function_call_output', 'call_id': 'h1', 'output': json.dumps({'task_name': 'count_files'})})
+        said('assistant', 'The helper counted.')
+        state('idle'); draw(); return
     if text == 'Implement the plan.':
         said('assistant', 'Built the cart.')
     else:
@@ -64,7 +75,7 @@ while True:
         if text: message(text)
 `;
 
-test('Studio: Codex’s plan as a document, notes on it, a new version, and the start', { skip: process.platform === 'win32' && 'the stand-in agent is a Python script' }, async () => {
+test('Studio: Codex’s plan as a document, notes on it, a new version, the start; its helper’s work', { skip: process.platform === 'win32' && 'the stand-in agent is a Python script' }, async () => {
   const tmp = (p) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), p)));
   const project = tmp('meridian-cp-'), home = tmp('meridian-e2e-agent-home-'), bin = tmp('meridian-e2e-bin-');
   fs.writeFileSync(path.join(bin, 'codex'), FAKE.replace("os.environ['HOME']", JSON.stringify(home)), { mode: 0o755 });
@@ -110,6 +121,16 @@ test('Studio: Codex’s plan as a document, notes on it, a new version, and the 
     await click('.st-plan-card [data-plan="edits"]');
     await wb.waitFor(`${feed}.includes('Built the cart.')`, 20000);
     await wb.waitFor(`!document.querySelector('.st-plan-card') && stTask(S.terms[0]).model.planDoc.state === 'ok'`, 5000);
+    // A helper: its row under the answer, its work in the panel.
+    await say('Use a helper');
+    await wb.waitFor(`${feed}.includes('The helper counted.')`, 20000);
+    await wb.waitFor(`/count files[^]*done/.test(document.querySelector('.st-hps')?.innerText || '')`, 15000);
+    await click('.st-hps [data-helper]');
+    await wb.waitFor(`document.querySelector('#st-pbody')?.innerText.includes('There are three files.')`, 10000);
+    if (process.env.MERIDIAN_SHOTS) {
+      const r = await wb.cdp.send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(path.join(process.env.MERIDIAN_SHOTS, 'codex-helper.png'), Buffer.from(r.data, 'base64'));
+    }
   } finally {
     try { wb?.close(); } catch {}
     await b.close();

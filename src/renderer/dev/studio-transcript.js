@@ -132,6 +132,13 @@
         m.turns.splice(i);
         return true;
       }
+      // A helper's turn ended: its last words are its answer. (Only read in a helper's own record.)
+      if (ev.type === 'meridian-done') {
+        const last = m.turns.at(-1)?.items.at(-1);
+        if (!side || last?.type !== 'text' || last.reply) return false;
+        last.reply = true;
+        return true;
+      }
       if (ev.type === 'meridian-llm' && typeof ev.model === 'string') { const was = m.llm; m.llm = ev.model; return was !== m.llm; }
       const at = Date.parse(ev.timestamp || '') || 0;
       const msg = ev.message;
@@ -170,6 +177,7 @@
             if (m.planDoc?.id === b.tool_use_id) { if (!m.planDoc.onScreen) m.planDoc.state = b.is_error ? 'notes' : 'ok'; if (step) { step.state = 'ok'; m.pending.delete(b.tool_use_id); } changed = true; continue; }
             if (!step) continue;
             m.pending.delete(b.tool_use_id);
+            if (b.helper) step.helper = b.helper;
             const out = resultText(b);
             if (!b.is_error && !step.place) step.place = placeIn(step.tool, out);
             // A server Claude checked is up (curl http://localhost:5173 answered): that's the app.
@@ -351,6 +359,11 @@
       const list = Array.isArray(a.plan) ? a.plan : Array.isArray(a.todos) ? a.todos : [];
       return { name: 'TodoWrite', input: { todos: list.map((t) => ({ content: String(t?.step || t?.content || t?.description || ''), status: t?.status === 'cancelled' ? 'completed' : String(t?.status || 'pending') })).filter((t) => t.content) } };
     }
+    // (Codex's helper works on by itself: the call is answered as soon as it is started.)
+    if (/^spawn_agent$/i.test(n)) {
+      const task = String(a.message || (Array.isArray(a.items) ? a.items.map((x) => x?.text || '').join('\n') : '')).trim();
+      return { name: 'Agent', input: { description: String(a.task_name || '').replace(/[_-]+/g, ' ').trim() || task.split('\n')[0].slice(0, 90), prompt: task, subagent_type: String(a.agent_type || ''), run_in_background: true } };
+    }
     if (/^(glob|list_directory|ls|grep|search_file_content|find)$/i.test(n)) return { name: /grep|search/i.test(n) ? 'Grep' : 'Glob', input: { pattern: a.pattern || a.path || '' } };
     return { name: n, input: a };
   }
@@ -395,6 +408,7 @@
       const id = `${e.timestamp || ''}|${e.ordinal ?? ''}|${p.id || p.call_id || ''}|${p.type || e.type}`;
       if (e.type === 'session_meta') { st.cwd = String(p.cwd || ''); return [{ type: 'meta', sessionId: String(p.id || p.session_id || '') }]; }
       if (e.type === 'turn_context') return p.model ? [LLM(p.model)] : [];
+      if (e.type === 'event_msg' && /^(task|turn)_complete$/.test(p.type)) return [{ type: 'meridian-done' }];
       if (e.type !== 'response_item') return [];
       if (p.type === 'message' && Array.isArray(p.content)) {
         const text = p.content.filter((c) => c?.type === 'input_text' || c?.type === 'output_text' || c?.type === 'text').map((c) => c.text || '').join('\n');
@@ -412,7 +426,11 @@
         const list = Array.isArray(p.output) ? p.output : Array.isArray(p.output?.content) ? p.output.content : null;
         const out = list ? list.filter((c) => typeof c?.text === 'string').map((c) => c.text).join('') : typeof p.output === 'string' ? p.output : p.output?.content ?? p.output;
         const failed = /^Process exited with code [1-9]|\bexited with code [1-9]|^Script failed|^error:/im.test(String(out || '').slice(0, 400)) || (/^\{"output":/.test(out) && /"exit_code":-?[1-9]/.test(out.slice(-200)));
-        return [R(id, at, String(p.call_id), out, failed)];
+        const done = R(id, at, String(p.call_id), out, failed);
+        // Which helper it started: its session's id, or the name it was called by.
+        const helper = !failed && /^\s*\{[^]*"(?:agent_id|task_name)"/.exec(String(out || ''));
+        if (helper) { try { const x = JSON.parse(out); done.message.content[0].helper = String(x.agent_id || x.task_name || ''); } catch {} }
+        return [done];
       }
       return [];
     },

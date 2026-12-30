@@ -1,0 +1,318 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 30 Dec 2026 22:20:58 +0400
+Subject: [PATCH] Meridian: Studio reads the helpers of a Codex chat
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/studio.cc   |  28 ++--
+ chrome/browser/meridian/workbench/studio.h    |   6 +
+ .../browser/meridian/workbench/studio_core.cc | 143 ++++++++++++++++++
+ .../meridian/workbench/studio_unittest.cc     |  42 +++++
+ 4 files changed, 210 insertions(+), 9 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index a44d89f9e01..8152dcd3e22 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -474,22 +474,32 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+         params.size() > 2 ? TranscriptOffsetParam(params[2]) : 0;
+     const bool tail = str(3) == "tail";
+     auto found = terms_.find(term);
+-    const std::string path =
+-        found != terms_.end() && found->second.kind == "claude" && mission
+-            ? mission->TranscriptOf(self, term)
+-            : std::string();
++    std::string path;
++    bool codex = false;
++    if (found != terms_.end() && found->second.kind == "claude" && mission) {
++      path = mission->TranscriptOf(self, term);
++    } else if (auto it = studio_sessions_.find(term);
++               found != terms_.end() && found->second.kind == "codex" &&
++               it != studio_sessions_.end()) {
++      // (Its chat was read first: studioTranscript found its session.)
++      path = it->second.path.AsUTF8Unsafe();
++      codex = true;
++    }
+     if (path.empty()) {
+       return std::move(reply).Run(base::Value(base::ListValue()));
+     }
+     base::ThreadPool::PostTaskAndReplyWithResult(
+         FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+         base::BindOnce(
+-            [](base::FilePath transcript, std::string id, int64_t offset,
+-               bool tail) -> Result {
++            [](base::FilePath transcript, bool codex, std::string id,
++               int64_t offset, bool tail) -> Result {
+               if (id.empty()) {
+-                return base::Value(ListStudioHelpers(transcript));
++                return base::Value(codex ? ListCodexHelpers(transcript)
++                                         : ListStudioHelpers(transcript));
+               }
+-              const base::FilePath record = StudioHelperRecord(transcript, id);
++              const base::FilePath record =
++                  codex ? CodexHelperRecord(transcript, id)
++                        : StudioHelperRecord(transcript, id);
+               if (record.empty()) {
+                 return base::unexpected("No such helper.");
+               }
+@@ -497,7 +507,7 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+                                      ? ReadTranscriptTail(record, 1024 * 1024)
+                                      : ReadTranscriptChunk(record, offset));
+             },
+-            base::FilePath::FromUTF8Unsafe(path), id, offset, tail),
++            base::FilePath::FromUTF8Unsafe(path), codex, id, offset, tail),
+         std::move(reply));
+     return;
+   }
+diff --git a/chrome/browser/meridian/workbench/studio.h b/chrome/browser/meridian/workbench/studio.h
+index 82b7833ca40..06838e23843 100644
+--- a/chrome/browser/meridian/workbench/studio.h
++++ b/chrome/browser/meridian/workbench/studio.h
+@@ -90,6 +90,12 @@ base::DictValue ReadTranscriptBefore(const base::FilePath& path,
+ // first, at most 200: {id, step (the call's id), name, type, model, at (last
+ // written, ms), size, finished}. Blocking.
+ base::ListValue ListStudioHelpers(const base::FilePath& transcript);
++// The same of a Codex chat, whose helpers are sessions of their own beside it
++// (sessions/YYYY/MM/DD/rollout-*.jsonl, their first line naming the chat):
++// {id, task (the name it was called by), type, at, size}.
++base::ListValue ListCodexHelpers(const base::FilePath& rollout);
++base::FilePath CodexHelperRecord(const base::FilePath& rollout,
++                                 const std::string& id);
+ 
+ // The record of one of them; empty when `id` isn't one's name or the record
+ // isn't a file of that folder (a link out of it). Blocking.
+diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
+index f39d87a5141..7db7a68df24 100644
+--- a/chrome/browser/meridian/workbench/studio_core.cc
++++ b/chrome/browser/meridian/workbench/studio_core.cc
+@@ -19,12 +19,16 @@
+ #include "base/files/file_util.h"
+ #include "base/json/json_reader.h"
+ #include "base/json/json_writer.h"
++#include "base/no_destructor.h"
+ #include "base/numerics/safe_conversions.h"
+ #include "base/path_service.h"
++#include "base/strings/string_number_conversions.h"
+ #include "base/strings/stringprintf.h"
++#include "base/synchronization/lock.h"
+ #include "base/third_party/icu/icu_utf.h"
+ #include "base/time/time.h"
+ #include "chrome/browser/meridian/test_switches.h"
++#include "chrome/browser/meridian/workbench/agent_insights.h"
+ #include "chrome/browser/meridian/workbench/opencode_db.h"
+ #include "chrome/common/chrome_paths.h"
+ #include "base/strings/string_util.h"
+@@ -310,6 +314,145 @@ base::FilePath StudioHelperRecord(const base::FilePath& transcript,
+   return file;
+ }
+ 
++namespace {
++
++// What a Codex session's first line says of it. It never changes: read once.
++struct CodexHeader {
++  std::string id;
++  std::string parent;
++  std::string task;
++  std::string type;
++};
++
++CodexHeader CodexHeaderOf(const base::FilePath& rollout) {
++  static base::NoDestructor<base::Lock> lock;
++  static base::NoDestructor<std::map<base::FilePath, CodexHeader>> known;
++  {
++    base::AutoLock hold(*lock);
++    if (auto it = known->find(rollout); it != known->end()) {
++      return it->second;
++    }
++  }
++  CodexHeader out;
++  std::optional<base::DictValue> first = ReadSessionHeader(rollout);
++  const std::string* kind = first ? first->FindString("type") : nullptr;
++  const base::DictValue* meta = first ? first->FindDict("payload") : nullptr;
++  if (!kind || *kind != "session_meta" || !meta) {
++    return out;  // Not written yet: asked again.
++  }
++  const base::DictValue* spawn =
++      meta->FindDictByDottedPath("source.subagent.thread_spawn");
++  const auto text = [&](const char* key) {
++    const std::string* s = meta->FindString(key);
++    if (!s && spawn) {
++      s = spawn->FindString(key);
++    }
++    return s ? *s : std::string();
++  };
++  out.id = text("id");
++  // (Only a helper's: a review or a summary of its own is not one.)
++  out.parent = spawn || meta->FindString("agent_path") ||
++                       meta->FindString("agent_nickname")
++                   ? text("parent_thread_id")
++                   : std::string();
++  out.task = text("agent_path");
++  out.type = text("agent_role");
++  base::AutoLock hold(*lock);
++  if (known->size() > 4000) {
++    known->clear();
++  }
++  known->emplace(rollout, out);
++  return out;
++}
++
++struct CodexHelper {
++  base::FilePath path;
++  CodexHeader header;
++  base::Time at;
++  int64_t size;
++};
++
++std::vector<CodexHelper> CodexHelpersOf(const base::FilePath& rollout) {
++  constexpr int kDays = 31;
++  constexpr size_t kMost = 200;
++  std::vector<CodexHelper> out;
++  const std::string id = CodexHeaderOf(rollout).id;
++  const base::FilePath day = rollout.DirName();
++  const base::FilePath month = day.DirName();
++  const base::FilePath sessions = month.DirName().DirName();
++  base::Time::Exploded date = {};
++  if (id.empty() ||
++      !base::StringToInt(day.BaseName().AsUTF8Unsafe(), &date.day_of_month) ||
++      !base::StringToInt(month.BaseName().AsUTF8Unsafe(), &date.month) ||
++      !base::StringToInt(month.DirName().BaseName().AsUTF8Unsafe(),
++                         &date.year)) {
++    return out;
++  }
++  date.hour = 12;
++  base::Time at;
++  if (!base::Time::FromUTCExploded(date, &at)) {
++    return out;
++  }
++  // «rollout-2026-12-30T10-00-00» of its name: the rest is the session's id.
++  const auto started = [](const base::FilePath& p) {
++    return p.BaseName().AsUTF8Unsafe().substr(0, 27);
++  };
++  // A helper starts after its chat: from the chat's day on.
++  const base::Time end = base::Time::Now() + base::Days(1);
++  for (int i = 0; i < kDays && at <= end; ++i, at += base::Days(1)) {
++    at.UTCExplode(&date);
++    base::FileEnumerator files(
++        sessions.AppendASCII(base::NumberToString(date.year))
++            .AppendASCII(base::StringPrintf("%02d", date.month))
++            .AppendASCII(base::StringPrintf("%02d", date.day_of_month)),
++        false, base::FileEnumerator::FILES,
++        FILE_PATH_LITERAL("rollout-*.jsonl"));
++    for (base::FilePath p = files.Next(); !p.empty(); p = files.Next()) {
++      if (p == rollout || started(p) < started(rollout)) {
++        continue;
++      }
++      CodexHeader header = CodexHeaderOf(p);
++      if (header.parent == id && IsHelperId(header.id)) {
++        out.push_back({p, std::move(header),
++                       files.GetInfo().GetLastModifiedTime(),
++                       files.GetInfo().GetSize()});
++      }
++    }
++  }
++  std::ranges::sort(out, [](const CodexHelper& a, const CodexHelper& b) {
++    return a.at != b.at ? a.at > b.at : a.path < b.path;
++  });
++  if (out.size() > kMost) {
++    out.erase(out.begin() + kMost, out.end());
++  }
++  return out;
++}
++
++}  // namespace
++
++base::ListValue ListCodexHelpers(const base::FilePath& rollout) {
++  base::ListValue out;
++  for (const CodexHelper& h : CodexHelpersOf(rollout)) {
++    out.Append(base::DictValue()
++                   .Set("id", h.header.id)
++                   .Set("task", h.header.task)
++                   .Set("type", h.header.type)
++                   .Set("at", h.at.InMillisecondsFSinceUnixEpoch())
++                   .Set("size", static_cast<double>(h.size)));
++  }
++  return out;
++}
++
++base::FilePath CodexHelperRecord(const base::FilePath& rollout,
++                                 const std::string& id) {
++  for (const CodexHelper& h : CodexHelpersOf(rollout)) {
++    if (h.header.id == id) {
++      return h.path;
++    }
++  }
++  return base::FilePath();
++}
++
+ bool StudioFigmaReachable() {
+ #if BUILDFLAG(IS_POSIX)
+   const int fd = socket(AF_INET, SOCK_STREAM, 0);
+diff --git a/chrome/browser/meridian/workbench/studio_unittest.cc b/chrome/browser/meridian/workbench/studio_unittest.cc
+index cf0f40b9edf..4b9f92bfbd8 100644
+--- a/chrome/browser/meridian/workbench/studio_unittest.cc
++++ b/chrome/browser/meridian/workbench/studio_unittest.cc
+@@ -5,12 +5,15 @@
+ #include "chrome/browser/meridian/workbench/studio.h"
+ 
+ #include <limits>
++#include <map>
++#include <string>
+ 
+ #include "base/files/file_util.h"
+ #include "base/files/scoped_temp_dir.h"
+ #include "base/json/json_reader.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/string_util.h"
++#include "base/strings/stringprintf.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/time/time.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+@@ -128,6 +131,45 @@ TEST(StudioTest, HelpersOfAChatFromItsOwnFolderOnly) {
+ #endif
+ }
+ 
++TEST(StudioTest, CodexHelpersAreTheSessionsThatNameTheChat) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::Time now = base::Time::Now();
++  const auto day = [&](base::Time at) {
++    base::Time::Exploded e;
++    at.UTCExplode(&e);
++    return dir.GetPath()
++        .AppendASCII(base::NumberToString(e.year))
++        .AppendASCII(base::StringPrintf("%02d", e.month))
++        .AppendASCII(base::StringPrintf("%02d", e.day_of_month));
++  };
++  const auto put = [&](const base::FilePath& in, const std::string& name,
++                       const std::string& meta) {
++    ASSERT_TRUE(base::CreateDirectory(in));
++    ASSERT_TRUE(base::WriteFile(
++        in.AppendASCII("rollout-" + name + ".jsonl"),
++        R"({"type":"session_meta","payload":{)" + meta + "}}\n{}\n"));
++  };
++  const base::FilePath first = day(now - base::Days(1)), second = day(now);
++  put(first, "2-chat", R"("id":"chat")");
++  put(first, "1-old", R"("id":"old","parent_thread_id":"chat","agent_nickname":"A")");
++  put(first, "3-a", R"("id":"a","parent_thread_id":"chat","agent_path":"/root/look","agent_role":"explorer")");
++  put(second, "4-b", R"("id":"b","source":{"subagent":{"thread_spawn":{"parent_thread_id":"chat","depth":1}}})");
++  put(second, "5-other", R"("id":"o","parent_thread_id":"else","agent_nickname":"B")");
++  put(second, "6-review", R"("id":"r","parent_thread_id":"chat","source":{"subagent":"review"})");
++  const base::FilePath chat = first.AppendASCII("rollout-2-chat.jsonl");
++  std::map<std::string, std::string> tasks;
++  for (const base::Value& h : ListCodexHelpers(chat)) {
++    tasks[*h.GetDict().FindString("id")] = *h.GetDict().FindString("task");
++  }
++  EXPECT_EQ(tasks, (std::map<std::string, std::string>{{"a", "/root/look"},
++                                                       {"b", ""}}));
++  EXPECT_EQ(CodexHelperRecord(chat, "b"),
++            second.AppendASCII("rollout-4-b.jsonl"));
++  EXPECT_TRUE(CodexHelperRecord(chat, "o").empty());
++  EXPECT_TRUE(CodexHelperRecord(chat, "../chat").empty());
++}
++
+ TEST(StudioTest, TermsOnlyOfThisPageWithTheirQuestions) {
+   std::optional<base::Value> snapshot = base::JSONReader::Read(R"({
+     "nodes": [
