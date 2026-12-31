@@ -372,6 +372,7 @@ function stBuild() {
         <button class="st-need" id="st-need" title="${esc(stlw().needsTitle)}" hidden></button>
         <button class="st-past" id="st-past" title="${esc(w.pastTasks)}" aria-haspopup="menu" aria-expanded="false">${icon('history', 14)}<span>${esc(w.pastTasks)}</span></button>
         <button class="st-past" id="st-auto">${icon('clock', 14)}<span>${esc(stAutoName())}</span></button>
+        <button class="st-past" id="st-plug" title="${esc(stgw().title)}">${icon('puzzle', 14)}<span>${esc(stgw().title)}</span></button>
         <div class="st-group"><span id="st-group-t"></span><button type="button" id="st-group">${icon('layers', 13)}</button><button type="button" id="st-prefs-btn" title="${esc(stsw().title)}" aria-label="${esc(stsw().title)}">${icon('sliders', 13)}</button></div>
         <div class="st-task-list" id="st-task-list" role="list"></div>
         <button type="button" class="st-add" id="st-add">${icon('plus', 13)}<span>${esc(stlw().add)}</span></button>
@@ -383,7 +384,7 @@ function stBuild() {
           <form class="st-input" id="st-form">
             <div class="st-mention" id="st-mention" role="listbox" hidden></div>
             <textarea id="st-input" rows="1" placeholder="${esc(w.placeholder)}" aria-label="${esc(w.placeholder)}"></textarea>
-            <div class="st-input-row"><button type="button" class="st-pick-btn" id="st-attach" title="${esc(w.cc.attachBtn)}" aria-label="${esc(w.cc.attachBtn)}">${icon('plus', 15)}</button><input type="file" id="st-attach-files" multiple hidden><button type="button" class="st-pick-btn" id="st-pick-btn" hidden title="${esc(w.pickTitle)}" aria-label="${esc(w.pickTitle)}" aria-pressed="false">${stCursorIcon()}</button><div class="st-mode" id="st-model"></div><div class="st-mode" id="st-llm" hidden></div><div class="st-mode" id="st-mode" hidden></div><div class="grow"></div>
+            <div class="st-input-row"><button type="button" class="st-pick-btn" id="st-attach" aria-haspopup="menu" aria-expanded="false" title="${esc(stcw().add)}" aria-label="${esc(stcw().add)}">${icon('plus', 15)}</button><input type="file" id="st-attach-files" multiple hidden><button type="button" class="st-pick-btn" id="st-pick-btn" hidden title="${esc(w.pickTitle)}" aria-label="${esc(w.pickTitle)}" aria-pressed="false">${stCursorIcon()}</button><div class="st-mode" id="st-model"></div><div class="st-mode" id="st-llm" hidden></div><div class="st-mode" id="st-mode" hidden></div><div class="grow"></div>
               <button type="submit" class="st-send" id="st-send" title="${esc(w.send)}" aria-label="${esc(w.send)}">${icon('arrowUp', 16)}</button></div>
           </form>
           <div class="st-limit" id="st-limit" hidden></div>
@@ -486,7 +487,7 @@ function stBuild() {
   el.addEventListener('dragover', (e) => { if (!files(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; dropping(true); });
   el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) dropping(false); });
   el.addEventListener('drop', (e) => { if (!files(e)) return; e.preventDefault(); dropping(false); stAttach([...e.dataTransfer.files], true); });
-  $('#st-attach', el).addEventListener('click', () => $('#st-attach-files').click());
+  $('#st-attach', el).addEventListener('click', (e) => stAddMenu(e.currentTarget));
   $('#st-attach-files', el).addEventListener('change', (e) => { const f = [...e.target.files]; e.target.value = ''; if (f.length) stAttach(f, false); });
   $('#st-input', el).addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (!f.length) return; e.preventDefault(); stAttach(f, false); });
   $('#st-pick-btn', el).addEventListener('click', () => stPoint(!ST.pointing));

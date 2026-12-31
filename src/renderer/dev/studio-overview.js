@@ -67,7 +67,7 @@ function stCommands() {
   add(w.studio, c.model, () => $('[data-llm-open], [data-who-open]', ST.el)?.click());
   add(w.studio, stAutoName(), () => stAutoOpen());
   add(w.studio, stsw().title, () => stPrefsOpen());
-  add(w.studio, stgw().title, () => stPluginsOpen());
+  add(w.studio, stgw().title, () => stPluginsOpen(true));
   add(w.studio, c.wb, () => stShow('workbench'));
   if (t && k) {
     if (stStatus(t) === 'work') add(w.chat, c.stop, () => stInterrupt(t));
@@ -89,6 +89,7 @@ function stCommands() {
   add(w.move, c.fwd, () => stGo(1), stKeyText('⌘]', 'Ctrl+]'));
   add(w.move, c.file, () => stfFindOpen(), IS_MAC ? '⌘P' : 'Ctrl+P');
   for (const b of document.querySelectorAll('.st-ptabs [data-ptab]')) if (!b.hidden || b.dataset.ptab === 'side') add(w.panel, b.textContent, () => stPanel(b.dataset.ptab));
+  if (t) add(w.panel, stcw().title, () => stPanel('ctx'));
   if (STP.tab) {
     add(w.panel, c.tabPrev, () => stTabStep(-1), stKeyText('⇧⌘,', 'Ctrl+Shift+,'));
     add(w.panel, c.tabNext, () => stTabStep(1), stKeyText('⇧⌘.', 'Ctrl+Shift+.'));

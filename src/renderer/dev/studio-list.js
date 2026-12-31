@@ -165,6 +165,8 @@ function stListBuild(el) {
     stRender();
   });
   $('#st-auto', el).addEventListener('click', () => { stPrefsClose(); stPluginsClose(); stAutoOpen(); });
+  $('#st-plug', el).addEventListener('click', () => { stPrefsClose(); stAutoClose(); stPluginsOpen(true); });
+  $('#st-limit', el).addEventListener('click', (e) => { if (e.target.closest('[data-cxopen]')) stPanel(STP.tab === 'ctx' ? '' : 'ctx'); });
   $('#st-prefs-btn', el).addEventListener('click', () => { stAutoClose(); stPluginsClose(); stPrefsOpen(); });
   $('#st-add', el).addEventListener('click', (e) => projectMenu(e.currentTarget));
 }
@@ -208,11 +210,11 @@ function stRenderLimit() {
   const ctx = full != null ? stlw().ctx(Math.round(full)) : '';
   const on = u?.five_hour_pct != null;
   box.hidden = !on && !ctx;
-  if (!on) { box.textContent = ctx; box.title = ctx ? stlw().ctxTitle : ''; box.classList.remove('low'); return; }
+  const put = (html) => { if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; } };
+  if (!on) { put(ctx && stcButton(full)); box.title = ''; box.classList.remove('low'); return; }
   const ms = u.five_hour_reset ? u.five_hour_reset * (u.five_hour_reset < 1e12 ? 1000 : 1) : 0;
   const at = ms > Date.now() ? new Date(ms).toLocaleTimeString(ST.lang, { hour: '2-digit', minute: '2-digit' }) : '';
   const left = Math.max(0, 100 - Math.round(u.five_hour_pct));
-  box.textContent = [ctx, stlw().limit(left, at)].filter(Boolean).join(' · ');
-  box.title = [ctx && stlw().ctxTitle, stlw().limitTitle].filter(Boolean).join('\n');
+  put(`${ctx ? `${stcButton(full)} · ` : ''}<span title="${esc(stlw().limitTitle)}">${esc(stlw().limit(left, at))}</span>`);
   box.classList.toggle('low', left <= 15);
 }

@@ -4,9 +4,9 @@
  */
 /* global ST, wb, $, esc, icon, confirmBox, toast, stsw, stPrefsOpen, stPrefsClose */
 const STG_WORDS = {
-  ru: { title: 'Плагины', back: 'К настройкам', find: 'Найти плагин', mine: 'Установлены', all: 'Каталог', load: 'Читаю каталог Claude Code…', failed: 'Каталог не прочитался', again: 'Ещё раз', add: 'Установить', del: 'Удалить', on: 'Включён', none: 'Ничего не нашлось', more: (n) => `Ещё ${n}: уточни поиск`, busy: 'Подожди…', addAsk: (n) => `Установить «${n}»?`, addText: (from) => `Источник: ${from}. Плагин сможет добавлять команды, запускать программы и подключать серверы от твоего имени. Ставь те, чьему автору доверяешь.`, delAsk: (n) => `Удалить «${n}»?`, delText: 'Плагин пропадёт из Claude Code на этом компьютере.', next: 'Заработает в новых чатах' },
-  en: { title: 'Plugins', back: 'Back to settings', find: 'Find a plugin', mine: 'Installed', all: 'Catalogue', load: 'Reading Claude Code’s catalogue…', failed: 'The catalogue didn’t load', again: 'Try again', add: 'Install', del: 'Remove', on: 'On', none: 'Nothing found', more: (n) => `${n} more: narrow the search`, busy: 'Wait…', addAsk: (n) => `Install “${n}”?`, addText: (from) => `Source: ${from}. A plugin can add commands, run programs and connect servers on your behalf. Install the ones whose author you trust.`, delAsk: (n) => `Remove “${n}”?`, delText: 'It goes from Claude Code on this computer.', next: 'It works in new chats' },
-  ko: { title: '플러그인', back: '설정으로', find: '플러그인 찾기', mine: '설치됨', all: '카탈로그', load: 'Claude Code 카탈로그를 읽는 중…', failed: '카탈로그를 불러오지 못했습니다', again: '다시 시도', add: '설치', del: '제거', on: '켜짐', none: '결과 없음', more: (n) => `${n}개 더 있음: 검색을 좁혀 보세요`, busy: '잠시만요…', addAsk: (n) => `‘${n}’을(를) 설치할까요?`, addText: (from) => `출처: ${from}. 플러그인은 명령을 추가하고, 프로그램을 실행하고, 서버를 연결할 수 있습니다. 신뢰하는 제작자의 것만 설치하세요.`, delAsk: (n) => `‘${n}’을(를) 제거할까요?`, delText: '이 컴퓨터의 Claude Code에서 사라집니다.', next: '새 채팅부터 적용됩니다' },
+  ru: { title: 'Плагины', back: 'К настройкам', chat: 'К чату', find: 'Найти плагин', mine: 'Установлены', all: 'Каталог', load: 'Читаю каталог Claude Code…', failed: 'Каталог не прочитался', again: 'Ещё раз', add: 'Установить', del: 'Удалить', on: 'Включён', none: 'Ничего не нашлось', more: (n) => `Ещё ${n}: уточни поиск`, busy: 'Подожди…', addAsk: (n) => `Установить «${n}»?`, addText: (from) => `Источник: ${from}. Плагин сможет добавлять команды, запускать программы и подключать серверы от твоего имени. Ставь те, чьему автору доверяешь.`, delAsk: (n) => `Удалить «${n}»?`, delText: 'Плагин пропадёт из Claude Code на этом компьютере.', next: 'Заработает в новых чатах' },
+  en: { title: 'Plugins', back: 'Back to settings', chat: 'Back to the chat', find: 'Find a plugin', mine: 'Installed', all: 'Catalogue', load: 'Reading Claude Code’s catalogue…', failed: 'The catalogue didn’t load', again: 'Try again', add: 'Install', del: 'Remove', on: 'On', none: 'Nothing found', more: (n) => `${n} more: narrow the search`, busy: 'Wait…', addAsk: (n) => `Install “${n}”?`, addText: (from) => `Source: ${from}. A plugin can add commands, run programs and connect servers on your behalf. Install the ones whose author you trust.`, delAsk: (n) => `Remove “${n}”?`, delText: 'It goes from Claude Code on this computer.', next: 'It works in new chats' },
+  ko: { title: '플러그인', back: '설정으로', chat: '채팅으로', find: '플러그인 찾기', mine: '설치됨', all: '카탈로그', load: 'Claude Code 카탈로그를 읽는 중…', failed: '카탈로그를 불러오지 못했습니다', again: '다시 시도', add: '설치', del: '제거', on: '켜짐', none: '결과 없음', more: (n) => `${n}개 더 있음: 검색을 좁혀 보세요`, busy: '잠시만요…', addAsk: (n) => `‘${n}’을(를) 설치할까요?`, addText: (from) => `출처: ${from}. 플러그인은 명령을 추가하고, 프로그램을 실행하고, 서버를 연결할 수 있습니다. 신뢰하는 제작자의 것만 설치하세요.`, delAsk: (n) => `‘${n}’을(를) 제거할까요?`, delText: '이 컴퓨터의 Claude Code에서 사라집니다.', next: '새 채팅부터 적용됩니다' },
 };
 const stgw = () => STG_WORDS[ST.lang] || STG_WORDS.en;
 const STG = { el: null, data: null, error: '', busy: '' };
@@ -57,7 +57,8 @@ async function stgAct(op, id) {
   } catch (e) { toast(String(e?.message || w.failed).slice(0, 300), 7000); } finally { STG.busy = ''; stgDraw(); }
 }
 function stPluginsClose() { STG.el?.remove(); STG.el = null; }
-function stPluginsOpen() {
+// `alone`: from the list of chats, not from Studio's settings: closed, the chat is back.
+function stPluginsOpen(alone = false) {
   stPluginsClose();
   const w = stgw(), el = document.createElement('div');
   el.id = 'st-plugins';
@@ -65,8 +66,8 @@ function stPluginsOpen() {
   el.tabIndex = -1;
   el.setAttribute('role', 'region');
   el.setAttribute('aria-label', w.title);
-  el.innerHTML = `<div class="st-au-page"><button type="button" class="st-link-btn" data-pg="back">${icon('arrowLeft', 13)} ${esc(w.back)}</button><h2>${esc(w.title)}</h2><input type="text" class="st-pg-find" spellcheck="false" placeholder="${esc(w.find)}" aria-label="${esc(w.find)}"><div class="st-pg-body"></div></div>`;
-  const back = () => { stPluginsClose(); stPrefsOpen(); };
+  el.innerHTML = `<div class="st-au-page"><button type="button" class="st-link-btn" data-pg="back">${icon('arrowLeft', 13)} ${esc(alone ? w.chat : w.back)}</button><h2>${esc(w.title)}</h2><input type="text" class="st-pg-find" spellcheck="false" placeholder="${esc(w.find)}" aria-label="${esc(w.find)}"><div class="st-pg-body"></div></div>`;
+  const back = () => { stPluginsClose(); if (!alone) stPrefsOpen(); };
   el.addEventListener('input', stgDraw);
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); back(); } });
   el.addEventListener('click', (e) => {
