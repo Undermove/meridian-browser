@@ -279,6 +279,7 @@ function chatsRow(t) {
 // page does. The code editor keeps them all (move / copy the line up or down), and so does a rename.
 function chatsStepKeys(e) {
   if (!CHATS.on || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  if (document.body.classList.contains('studio-view')) return; // Studio's own (studio-find.js)
   if (!(e.altKey && !e.metaKey && !e.ctrlKey)) return;
   if (e.target?.closest?.('.monaco-editor, .chat-rename')) return;
   e.preventDefault();

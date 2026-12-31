@@ -1,5 +1,5 @@
 /* Meridian Studio — getting around the chats: ⌘J (Ctrl+J) finds one by its name or its words, ⌘1…⌘9 go
- * to the first nine, ⌥⌘↑ / ⌥⌘↓ to your previous and next message; and a chat's own marks: pinned
+ * to the first nine, ⌘↑ / ⌘↓ to your previous and next message, ⌥↑ / ⌥↓ through the list, ⌘[ / ⌘] back and forward; and a chat's own marks: pinned
  * (on top of the list), unread, copied as text.
  *
  * ⌘J is the browser's word for it in the Workbench too (chat-jump.js): the same keys, here with the
@@ -177,17 +177,77 @@ function stPromptStep(dir) {
   to.el.classList.add('st-hit');
 }
 
+// ---------------------------------------------------------------- keys
+
+// The chats seen, for ⌘[ and ⌘]: as a browser's back and forward. '' is a new chat.
+const STK = { seen: [], at: -1, going: false };
+function stSeen(id) {
+  if (STK.going || STK.seen[STK.at] === id) return;
+  STK.seen = [...STK.seen.slice(0, STK.at + 1), id].slice(-50);
+  STK.at = STK.seen.length - 1;
+}
+async function stGo(dir) {
+  let i = STK.at + dir;
+  while (i >= 0 && i < STK.seen.length && STK.seen[i] && !stTerms().some((t) => t.id === STK.seen[i])) i += dir;
+  if (i < 0 || i >= STK.seen.length) return;
+  STK.at = i;
+  STK.going = true;
+  try { await (STK.seen[i] ? stOpenChat(STK.seen[i]) : stNewChat()); } finally { STK.going = false; }
+}
+// ⌥↑ / ⌥↓: the chat above or below in the list, as the list shows them; stops at the ends.
+function stChatStep(dir) {
+  const ids = [...document.querySelectorAll('#st-task-list [data-term]')].map((e) => e.dataset.term);
+  const i = ids.indexOf(ST.current);
+  const id = ids[i < 0 ? (dir > 0 ? 0 : ids.length - 1) : i + dir];
+  if (!id) return;
+  stOpenChat(id);
+  document.querySelector(`#st-task-list [data-term="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+// ⇧⌘, / ⇧⌘.: the tabs of the panel, around; with the panel closed, it opens.
+function stTabStep(dir) {
+  if (!STP.tab) { $('#st-panel-btn').click(); return; }
+  const tabs = [...ST.el.querySelectorAll('.st-ptabs [data-ptab]')].filter((b) => !b.hidden).map((b) => b.dataset.ptab);
+  stPanel(tabs[(tabs.indexOf(STP.tab) + dir + tabs.length) % tabs.length]);
+}
+// ⇧⌘T: the chat deleted last, while its toast offers that; else the newest closed one of this folder.
+async function stReopen() {
+  const undo = [...document.querySelectorAll('.st-undo-toast.show button')].pop();
+  if (undo) { undo.click(); return; }
+  const [last] = await stPastList();
+  if (last) await stPastOpen(last);
+}
+// Where a person types, with something typed: the arrows are the text's there.
+const stGoTyping = (el) => !!el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"], .monaco-editor, .xterm') && !(el.id === 'st-input' && !el.value);
+const stKeyText = (mac, other) => (IS_MAC ? mac : other);
+
+// Studio's keys, before the page's own. By the key's place (e.code), so they work in any layout. The
+// browser keeps some whatever a page does (⌥⌘↑/↓, ⇧⌘M): those are not used here.
 document.addEventListener('keydown', (e) => {
-  if (!ST.on || ST.view !== 'studio' || ST.el?.hidden || !S.project || e.shiftKey || !(IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return;
-  if (e.altKey) {
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-    stPromptStep(e.key === 'ArrowUp' ? -1 : 1);
-  } else if (e.code === 'KeyJ') { if (STJ.el) stjClose(); else stjOpen(); } else if (/^Digit[1-9]$/.test(e.code)) {
+  if (!ST.on || ST.view !== 'studio' || ST.el?.hidden || !S.project || e.isComposing) return;
+  const mod = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  const up = e.code === 'ArrowUp', arrow = up || e.code === 'ArrowDown';
+  let run = null;
+  if (arrow && e.altKey && !e.metaKey && !e.ctrlKey) {
+    if (!e.target.closest?.('.monaco-editor, .st-rename')) run = () => stChatStep(up ? -1 : 1);
+  } else if (!mod) return;
+  else if (e.altKey) {
+    if (e.code === 'Slash' && !e.shiftKey) run = () => { if (STO.el) stoClose(); else stoOpen(); };
+  } else if (e.shiftKey) {
+    run = {
+      KeyO: () => stNewChat(), KeyT: () => { if (!e.repeat) stReopen(); },
+      Comma: () => stTabStep(-1), Period: () => stTabStep(1), Backslash: () => { if (STP.tab) stPanelWide(); },
+    }[e.code];
+  } else if (arrow) { if (!stGoTyping(e.target)) run = () => stPromptStep(up ? -1 : 1); } else if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
+    // (Too narrow for the list: ⌘[ shows it, as its button does.)
+    const folded = $('#st-list-h')?.getClientRects().length;
+    if (!e.target.closest?.('.monaco-editor')) run = () => { if (folded && e.code === 'BracketLeft') stTasksOverlay(); else stGo(e.code === 'BracketLeft' ? -1 : 1); };
+  } else if (e.code === 'KeyJ') run = () => { if (STJ.el) stjClose(); else stjOpen(); };
+  else if (/^Digit[1-9]$/.test(e.code)) {
     const t = stOrdered()[Number(e.code.slice(5)) - 1];
-    if (!t) return;
-    stjClose();
-    stOpenChat(t.id);
-  } else return;
+    if (t) run = () => { stjClose(); stOpenChat(t.id); };
+  }
+  if (!run) return;
   e.preventDefault();
   e.stopPropagation();
+  run();
 }, true);

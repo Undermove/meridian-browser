@@ -8,17 +8,17 @@ const STO_WORDS = {
   ru: {
     empty: 'Здесь появятся план, задачи, правки и файлы этого чата.', tasks: 'Задачи', plan: 'План', wait: 'ждёт ответа', helpers: 'Помощники', busy: 'работает', done: 'готово', changes: 'Правки', files: (n) => `Изменено файлов: ${n}`, docs: 'Документы и картинки', sites: 'Сайты',
     commands: 'Список команд', ph: 'Что сделать?', none: 'Такой команды нет', chat: 'Этот чат', move: 'Переход', panel: 'Панель', studio: 'Студия',
-    c: { newChat: 'Новый чат', find: 'Найти чат', repo: 'Добавить репозиторий', rename: 'Переименовать чат', pin: 'Закрепить чат', unpin: 'Открепить чат', unread: 'Отметить непрочитанным', copy: 'Скопировать разговор', fork: 'Продолжить в новом чате', stop: 'Остановить агента', prev: 'К прошлому своему сообщению', next: 'К следующему своему сообщению', file: 'Открыть файл', wide: 'Панель на всю ширину', close: 'Закрыть панель', model: 'Выбрать модель', group: 'Чаты по репозиториям или по состоянию', wb: 'Открыть Workbench', mAsk: 'Режим: спрашивать обо всём', mEdits: 'Режим: правки без вопросов', mPlan: 'Режим: сначала план' },
+    c: { newChat: 'Новый чат', reopen: 'Вернуть закрытый чат', up: 'Чат выше в списке', down: 'Чат ниже в списке', back: 'Назад к прошлому чату', fwd: 'Вперёд', tabPrev: 'Предыдущая вкладка панели', tabNext: 'Следующая вкладка панели', find: 'Найти чат', repo: 'Добавить репозиторий', rename: 'Переименовать чат', pin: 'Закрепить чат', unpin: 'Открепить чат', unread: 'Отметить непрочитанным', copy: 'Скопировать разговор', fork: 'Продолжить в новом чате', stop: 'Остановить агента', prev: 'К прошлому своему сообщению', next: 'К следующему своему сообщению', file: 'Открыть файл', wide: 'Панель на всю ширину', close: 'Закрыть панель', model: 'Выбрать модель', group: 'Чаты по репозиториям или по состоянию', wb: 'Открыть Workbench', mAsk: 'Режим: спрашивать обо всём', mEdits: 'Режим: правки без вопросов', mPlan: 'Режим: сначала план' },
   },
   en: {
     empty: 'This chat’s plan, tasks, changes and files will be here.', tasks: 'Tasks', plan: 'Plan', wait: 'waits for an answer', helpers: 'Helpers', busy: 'working', done: 'done', changes: 'Changes', files: (n) => `Files changed: ${n}`, docs: 'Documents and pictures', sites: 'Sites',
     commands: 'All commands', ph: 'What to do?', none: 'No such command', chat: 'This chat', move: 'Go to', panel: 'Panel', studio: 'Studio',
-    c: { newChat: 'New chat', find: 'Find a chat', repo: 'Add a repository', rename: 'Rename the chat', pin: 'Pin the chat', unpin: 'Unpin the chat', unread: 'Mark as unread', copy: 'Copy the conversation', fork: 'Continue in a new chat', stop: 'Stop the agent', prev: 'Your previous message', next: 'Your next message', file: 'Open a file', wide: 'Panel at full width', close: 'Close the panel', model: 'Choose a model', group: 'Chats by repository or by state', wb: 'Open the Workbench', mAsk: 'Mode: ask about everything', mEdits: 'Mode: edits without questions', mPlan: 'Mode: plan first' },
+    c: { newChat: 'New chat', reopen: 'Reopen the closed chat', up: 'Chat above in the list', down: 'Chat below in the list', back: 'Back to the last chat', fwd: 'Forward', tabPrev: 'Previous panel tab', tabNext: 'Next panel tab', find: 'Find a chat', repo: 'Add a repository', rename: 'Rename the chat', pin: 'Pin the chat', unpin: 'Unpin the chat', unread: 'Mark as unread', copy: 'Copy the conversation', fork: 'Continue in a new chat', stop: 'Stop the agent', prev: 'Your previous message', next: 'Your next message', file: 'Open a file', wide: 'Panel at full width', close: 'Close the panel', model: 'Choose a model', group: 'Chats by repository or by state', wb: 'Open the Workbench', mAsk: 'Mode: ask about everything', mEdits: 'Mode: edits without questions', mPlan: 'Mode: plan first' },
   },
   ko: {
     empty: '이 채팅의 계획, 작업, 변경 사항, 파일이 여기에 표시됩니다.', tasks: '작업', plan: '계획', wait: '답변 대기 중', helpers: '도우미', busy: '작업 중', done: '완료', changes: '변경 사항', files: (n) => `변경된 파일: ${n}개`, docs: '문서와 이미지', sites: '사이트',
     commands: '모든 명령', ph: '무엇을 할까요?', none: '해당하는 명령이 없습니다', chat: '이 채팅', move: '이동', panel: '패널', studio: '스튜디오',
-    c: { newChat: '새 채팅', find: '채팅 찾기', repo: '저장소 추가', rename: '채팅 이름 바꾸기', pin: '채팅 고정', unpin: '채팅 고정 해제', unread: '읽지 않음으로 표시', copy: '대화 복사', fork: '새 채팅에서 계속', stop: '에이전트 중지', prev: '내 이전 메시지', next: '내 다음 메시지', file: '파일 열기', wide: '패널 전체 너비', close: '패널 닫기', model: '모델 선택', group: '저장소별 또는 상태별 채팅', wb: '워크벤치 열기', mAsk: '모드: 모두 묻기', mEdits: '모드: 묻지 않고 수정', mPlan: '모드: 계획 먼저' },
+    c: { newChat: '새 채팅', reopen: '닫은 채팅 다시 열기', up: '목록의 위 채팅', down: '목록의 아래 채팅', back: '이전 채팅으로', fwd: '앞으로', tabPrev: '이전 패널 탭', tabNext: '다음 패널 탭', find: '채팅 찾기', repo: '저장소 추가', rename: '채팅 이름 바꾸기', pin: '채팅 고정', unpin: '채팅 고정 해제', unread: '읽지 않음으로 표시', copy: '대화 복사', fork: '새 채팅에서 계속', stop: '에이전트 중지', prev: '내 이전 메시지', next: '내 다음 메시지', file: '파일 열기', wide: '패널 전체 너비', close: '패널 닫기', model: '모델 선택', group: '저장소별 또는 상태별 채팅', wb: '워크벤치 열기', mAsk: '모드: 모두 묻기', mEdits: '모드: 묻지 않고 수정', mPlan: '모드: 계획 먼저' },
   },
 };
 const stow = () => STO_WORDS[ST.lang] || STO_WORDS.en;
@@ -59,8 +59,9 @@ function stOverviewHtml(t, k) {
 function stCommands() {
   const w = stow(), c = w.c, t = stCurrent(), k = t && stTask(t), out = [];
   const add = (group, name, run, keys = '') => out.push({ group, name, run, keys });
-  add(w.studio, c.newChat, () => stNewChat());
+  add(w.studio, c.newChat, () => stNewChat(), stKeyText('⇧⌘O', 'Ctrl+Shift+O'));
   add(w.studio, c.find, () => stjOpen(), IS_MAC ? '⌘J' : 'Ctrl+J');
+  add(w.studio, c.reopen, () => stReopen(), stKeyText('⇧⌘T', 'Ctrl+Shift+T'));
   add(w.studio, c.repo, () => projectMenu($('#st-add')));
   add(w.studio, c.group, () => $('#st-group').click());
   add(w.studio, c.model, () => $('[data-llm-open], [data-who-open]', ST.el)?.click());
@@ -78,14 +79,20 @@ function stCommands() {
     if (stIsClaude(t) && !t.exited && stStatus(t) === 'idle') for (const [m, name] of [['ask', c.mAsk], ['edits', c.mEdits], ['plan', c.mPlan]]) add(w.chat, name, () => stSetMode(t, m));
     if (stCanAside(t)) add(w.chat, staw().ph.replace('…', ''), () => stAsideOpen());
     if (k.model.turns.length) {
-      add(w.move, c.prev, () => stPromptStep(-1), IS_MAC ? '⌥⌘↑' : 'Ctrl+Alt+↑');
-      add(w.move, c.next, () => stPromptStep(1), IS_MAC ? '⌥⌘↓' : 'Ctrl+Alt+↓');
+      add(w.move, c.prev, () => stPromptStep(-1), stKeyText('⌘↑', 'Ctrl+↑'));
+      add(w.move, c.next, () => stPromptStep(1), stKeyText('⌘↓', 'Ctrl+↓'));
     }
   }
+  add(w.move, c.up, () => stChatStep(-1), stKeyText('⌥↑', 'Alt+↑'));
+  add(w.move, c.down, () => stChatStep(1), stKeyText('⌥↓', 'Alt+↓'));
+  add(w.move, c.back, () => stGo(-1), stKeyText('⌘[', 'Ctrl+['));
+  add(w.move, c.fwd, () => stGo(1), stKeyText('⌘]', 'Ctrl+]'));
   add(w.move, c.file, () => stfFindOpen(), IS_MAC ? '⌘P' : 'Ctrl+P');
   for (const b of document.querySelectorAll('.st-ptabs [data-ptab]')) if (!b.hidden || b.dataset.ptab === 'side') add(w.panel, b.textContent, () => stPanel(b.dataset.ptab));
   if (STP.tab) {
-    add(w.panel, c.wide, () => stPanelWide(), IS_MAC ? '⇧⌘M' : 'Ctrl+Shift+M');
+    add(w.panel, c.tabPrev, () => stTabStep(-1), stKeyText('⇧⌘,', 'Ctrl+Shift+,'));
+    add(w.panel, c.tabNext, () => stTabStep(1), stKeyText('⇧⌘.', 'Ctrl+Shift+.'));
+    add(w.panel, c.wide, () => stPanelWide(), stKeyText('⇧⌘\\', 'Ctrl+Shift+\\'));
     add(w.panel, c.close, () => stPanel(''), IS_MAC ? '⇧⌘B' : 'Ctrl+Shift+B');
   }
   return out;

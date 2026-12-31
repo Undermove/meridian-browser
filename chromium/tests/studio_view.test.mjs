@@ -188,8 +188,8 @@ test('Studio: chats by repository, the work folded, changes with a note on a lin
     await click(wb, '[data-dopt="split"]');
     await wb.waitFor(`[...document.querySelectorAll('.st-drow')].some((r) => r.querySelector('.D')?.innerText.includes('spawn(12)') && r.querySelector('.A')?.innerText.includes('spawn(1200)'))`);
     await shot(wb, 'view-3b-split');
-    // ⇧⌘M: the panel over the chat, and back.
-    await key(wb, 'M', 'KeyM', 77, (process.platform === 'darwin' ? 4 : 2) | 8);
+    // ⇧⌘\: the panel over the chat, and back. (⇧⌘M is the browser’s.)
+    await key(wb, '\\', 'Backslash', 220, (process.platform === 'darwin' ? 4 : 2) | 8);
     await wb.waitFor(`getComputedStyle(document.querySelector('.st-chat')).display === 'none' && document.querySelector('.st-stage').getBoundingClientRect().width > 900`);
     await shot(wb, 'view-3c-wide');
     await click(wb, '[data-pwide]');

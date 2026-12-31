@@ -383,7 +383,7 @@ test('A command answers in the chat; what waits can go now, be changed or remove
     await wb.waitFor(`ST.current === ${JSON.stringify(firstId)} && document.querySelectorAll('#st-feed .st-msg-user').length > 4`);
     await wb.eval(`document.querySelector('#st-feed').scrollTop = 1e6`);
     const at = await wb.eval(`document.querySelector('#st-feed').scrollTop`);
-    await key(wb, 'ArrowUp', 'ArrowUp', 38, MOD | 1);
+    await key(wb, 'ArrowUp', 'ArrowUp', 38, MOD);
     await wb.waitFor(`document.querySelector('#st-feed').scrollTop < ${at} || ${at} === 0`);
     // Unread: a mark until it's opened.
     await menu(firstId, 'unread');
@@ -547,5 +547,61 @@ test('Small things: «@» where there are no files, a link on code, names in Rus
     await wb.eval(`(stPin(stCurrent()), true)`);
     assert.equal(await wb.eval('stPinned(stCurrent())'), true);
     assert.deepEqual(await wb.eval(`[JSON.parse(localStorage.getItem('wb.studioPins')), stSession(stCurrent())]`).then(([pins, sid]) => [pins, !!sid, pins[0] === sid]), [[await wb.eval('stSession(stCurrent())')], true, true]);
+  } finally { await b.close(); }
+});
+
+// Keys as the browser sees them, with the key's own code (nativeVirtualKeyCode): one the browser keeps
+// for itself (⌥⌘↑, ⇧⌘M) never comes to the page then, as with a real keyboard.
+test('Keys: chats above and below, back and forward, a new one, a closed one back, the panel’s tabs; none of them is the browser’s', async () => {
+  const { b, wb } = await start();
+  const NATIVE = { ArrowUp: 126, ArrowDown: 125, BracketLeft: 33, BracketRight: 30, KeyO: 31, KeyT: 17, Comma: 43, Period: 47, Backslash: 42, Slash: 44 };
+  const VK = { ArrowUp: 38, ArrowDown: 40, BracketLeft: 219, BracketRight: 221, KeyO: 79, KeyT: 84, Comma: 188, Period: 190, Backslash: 220, Slash: 191 };
+  const CH = { BracketLeft: 'х', BracketRight: 'ъ', KeyO: 'Щ', KeyT: 'Е', Comma: 'Б', Period: 'Ю', Backslash: '/', Slash: '.' }; // (A Russian layout.)
+  const press = async (code, modifiers) => {
+    const o = { key: CH[code] || code, code, windowsVirtualKeyCode: VK[code], nativeVirtualKeyCode: process.platform === 'darwin' ? NATIVE[code] : VK[code], modifiers };
+    for (const type of ['rawKeyDown', 'keyUp']) await wb.cdp.send('Input.dispatchKeyEvent', { type, ...o });
+  };
+  const ALT = 1, SHIFT = 8;
+  try {
+    const ids = [];
+    for (const what of ['edit one', 'edit two']) {
+      await press('KeyO', MOD | SHIFT);
+      await wb.waitFor(`ST.current === '' && document.activeElement?.id === 'st-input'`);
+      await say(wb, what);
+      await wb.waitFor(`!!ST.current && ${text('#st-feed')}.includes('Edited.')`, 30000);
+      ids.push(await wb.eval('ST.current'));
+    }
+    const shown = (id) => wb.waitFor(`ST.current === ${JSON.stringify(id)}`, 5000);
+    const list = await wb.eval(`[...document.querySelectorAll('#st-task-list [data-term]')].map((e) => e.dataset.term)`);
+    assert.deepEqual([...list].sort(), [...ids].sort());
+    // Down stops at the last one, up at the first; also with words in the field.
+    await click(wb, '#st-input'); await type(wb, 'half a thought');
+    await press('ArrowDown', ALT); await press('ArrowDown', ALT); await shown(list[1]);
+    await press('ArrowUp', ALT); await shown(list[0]);
+    await press('ArrowUp', ALT); await shown(list[0]);
+    // Back and forward.
+    await press('BracketLeft', MOD); await shown(list[1]);
+    await press('BracketRight', MOD); await shown(list[0]);
+    // The panel: opens, its tabs both ways, the whole width and back.
+    await press('Period', MOD | SHIFT);
+    await wb.waitFor(`!!STP.tab`);
+    const tab = await wb.eval('STP.tab');
+    await press('Period', MOD | SHIFT); await wb.waitFor(`STP.tab !== ${JSON.stringify(tab)}`);
+    await press('Comma', MOD | SHIFT); await wb.waitFor(`STP.tab === ${JSON.stringify(tab)}`);
+    await press('Backslash', MOD | SHIFT); await wb.waitFor(`document.querySelector('#studio').classList.contains('st-panel-wide')`);
+    await press('Backslash', MOD | SHIFT); await wb.waitFor(`!document.querySelector('#studio').classList.contains('st-panel-wide')`);
+    // Deleted, and back at once.
+    await wb.eval(`stTaskDelete(${JSON.stringify(list[0])})`);
+    await wb.waitFor(`document.querySelectorAll('#st-task-list [data-term]').length === 1 && !!document.querySelector('.st-undo-toast.show')`);
+    await press('KeyT', MOD | SHIFT);
+    await wb.waitFor(`document.querySelectorAll('#st-task-list [data-term]').length === 2`);
+    // The list of commands names the keys; the browser takes none of them.
+    await press('Slash', MOD | ALT);
+    await wb.waitFor(`!!document.querySelector('#st-commands')`);
+    await shot(wb, 'keys');
+    const named = await wb.eval(`[...document.querySelectorAll('#st-commands kbd')].map((e) => e.textContent)`);
+    assert.ok(named.length >= 12, named.join(' '));
+    assert.ok(!named.some((k) => ['⌥⌘↑', '⌥⌘↓', '⇧⌘M', 'Ctrl+Alt+↑', 'Ctrl+Alt+↓', 'Ctrl+Shift+M'].includes(k)), named.join(' '));
+    assert.equal(await b.eval(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url.startsWith('chrome://workbench') ?? true`), true);
   } finally { await b.close(); }
 });

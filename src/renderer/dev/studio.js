@@ -449,12 +449,6 @@ function stBuild() {
     if (!ST.on || ST.view !== 'studio' || e.code !== 'KeyK' || !e.altKey || !(isMac ? e.metaKey : e.ctrlKey) || e.shiftKey) return;
     if (stDockUnfold()) e.preventDefault();
   });
-  // ⌘[ / Ctrl+[ shows the task list when it's folded away (a narrow Studio beside a site).
-  document.addEventListener('keydown', (e) => {
-    if (!ST.on || ST.view !== 'studio' || e.key !== '[' || !(isMac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
-    e.preventDefault();
-    stTasksOverlay();
-  });
   $('#st-task-list', el).addEventListener('click', (e) => {
     if (e.target.closest('[data-tmenu], [data-reveal], [data-bring], [data-phone], [data-rename], [data-delete], [data-chat-act]')) { if (e.detail === 0) stTaskMenu(e); return; }
     if (e.target.closest('.st-rename')) return;
@@ -580,6 +574,7 @@ function stRender() {
   if (!ST.on || !ST.el || ST.view !== 'studio') return;
   const w = STW();
   if (!S.project) return stOpenHome();
+  stSeen(ST.current);
   // (At most 3 s: a release the page never heard of can't stop it for good.)
   if (ST.pressed && Date.now() - ST.pressed < 3000) return;
   $('#st-pick').hidden = true;
