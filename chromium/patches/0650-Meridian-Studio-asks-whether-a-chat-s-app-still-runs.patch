@@ -1,0 +1,206 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 31 Dec 2026 14:22:38 +0400
+Subject: [PATCH] Meridian: Studio asks whether a chat's app still runs
+
+A local port, 127.0.0.1 or ::1, on Windows too: a connection made and
+closed. The Figma app's server is asked the same way.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/studio.cc   | 13 +++
+ chrome/browser/meridian/workbench/studio.h    |  9 ++
+ .../browser/meridian/workbench/studio_core.cc | 95 +++++++++++++++----
+ .../meridian/workbench/studio_unittest.cc     | 11 +++
+ 4 files changed, 107 insertions(+), 21 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index 8152dcd3e22..73f1ce57526 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -295,6 +295,19 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+             std::move(reply), figma_on));
+     return;
+   }
++  if (method == "studioAppRuns") {
++    // The app a chat says it runs (http://localhost:5173/): whether anything
++    // answers there now.
++    base::ThreadPool::PostTaskAndReplyWithResult(
++        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++        base::BindOnce(&LocalPortAnswers, LocalAppPort(str(0))),
++        base::BindOnce(
++            [](Reply reply, bool runs) {
++              std::move(reply).Run(base::Value(runs));
++            },
++            std::move(reply)));
++    return;
++  }
+   if (method == "studioHome") {
+     // Studio never asks for a folder: its own one in Documents, made when
+     // missing, opened as the project (with none open, or back from the
+diff --git a/chrome/browser/meridian/workbench/studio.h b/chrome/browser/meridian/workbench/studio.h
+index 06838e23843..3daa3a42c54 100644
+--- a/chrome/browser/meridian/workbench/studio.h
++++ b/chrome/browser/meridian/workbench/studio.h
+@@ -37,6 +37,15 @@ inline constexpr int kStudioFigmaMcpPort = 3845;
+ // (a quick local connect, 300 ms at most). Blocking.
+ bool StudioFigmaReachable();
+ 
++// Whether something listens on `port` of this computer, 127.0.0.1 or ::1 (a
++// dev server may take only one of them); a connection made and closed, nothing
++// sent, 300 ms at most for each. Blocking.
++bool LocalPortAnswers(int port);
++
++// The port of a page's address on this computer (http://localhost:5173/), or 0
++// for any other address.
++int LocalAppPort(std::string_view url);
++
+ // Mission Control's view of this Workbench's terminals for Studio, by
+ // terminal id: status, what it does now, its open questions and recent steps.
+ base::DictValue StudioTerms(const base::DictValue& snapshot,
+diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
+index 7db7a68df24..ef51e825f83 100644
+--- a/chrome/browser/meridian/workbench/studio_core.cc
++++ b/chrome/browser/meridian/workbench/studio_core.cc
+@@ -37,6 +37,15 @@
+ 
+ #include "build/build_config.h"
+ 
++#include "url/gurl.h"
++
++#if BUILDFLAG(IS_WIN)
++#include <winsock2.h>
++#include <ws2tcpip.h>
++
++#include "net/base/winsock_init.h"
++#endif
++
+ #if BUILDFLAG(IS_POSIX)
+ #include <arpa/inet.h>
+ #include <fcntl.h>
+@@ -53,6 +62,47 @@ namespace {
+ constexpr int64_t kChunk = 8 * 1024 * 1024;
+ constexpr size_t kLogShown = 40;
+ 
++// Whether a connection to `addr` is accepted within 300 ms.
++bool Answers(int family, const sockaddr* addr, int size) {
++#if BUILDFLAG(IS_WIN)
++  net::EnsureWinsockInit();
++  const SOCKET s = socket(family, SOCK_STREAM, 0);
++  if (s == INVALID_SOCKET) {
++    return false;
++  }
++  u_long on = 1;
++  ioctlsocket(s, FIONBIO, &on);
++  bool ok = connect(s, addr, size) == 0;
++  if (!ok && WSAGetLastError() == WSAEWOULDBLOCK) {
++    fd_set done, failed;
++    FD_ZERO(&done);
++    FD_ZERO(&failed);
++    FD_SET(s, &done);
++    FD_SET(s, &failed);
++    timeval wait = {0, 300 * 1000};
++    ok = select(0, nullptr, &done, &failed, &wait) > 0 && FD_ISSET(s, &done);
++  }
++  closesocket(s);
++  return ok;
++#else
++  const int fd = socket(family, SOCK_STREAM, 0);
++  if (fd < 0) {
++    return false;
++  }
++  fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
++  bool ok = connect(fd, addr, static_cast<socklen_t>(size)) == 0;
++  if (!ok && errno == EINPROGRESS) {
++    pollfd p = {fd, POLLOUT, 0};
++    int error = 0;
++    socklen_t len = sizeof(error);
++    ok = poll(&p, 1, 300) == 1 &&
++         getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &len) == 0 && error == 0;
++  }
++  close(fd);
++  return ok;
++#endif
++}
++
+ }  // namespace
+ 
+ std::string StudioRules() {
+@@ -454,30 +504,33 @@ base::FilePath CodexHelperRecord(const base::FilePath& rollout,
+ }
+ 
+ bool StudioFigmaReachable() {
+-#if BUILDFLAG(IS_POSIX)
+-  const int fd = socket(AF_INET, SOCK_STREAM, 0);
+-  if (fd < 0) {
++  return LocalPortAnswers(kStudioFigmaMcpPort);
++}
++
++bool LocalPortAnswers(int port) {
++  if (port <= 0 || port > 65535) {
+     return false;
+   }
+-  fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+-  sockaddr_in addr = {};
+-  addr.sin_family = AF_INET;
+-  addr.sin_port = htons(kStudioFigmaMcpPort);
+-  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+-  bool ok = connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0;
+-  if (!ok && errno == EINPROGRESS) {
+-    pollfd p = {fd, POLLOUT, 0};
+-    int error = 0;
+-    socklen_t len = sizeof(error);
+-    ok = poll(&p, 1, 300) == 1 &&
+-         getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &len) == 0 && error == 0;
++  sockaddr_in v4 = {};
++  v4.sin_family = AF_INET;
++  v4.sin_port = htons(static_cast<uint16_t>(port));
++  v4.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
++  sockaddr_in6 v6 = {};
++  v6.sin6_family = AF_INET6;
++  v6.sin6_port = htons(static_cast<uint16_t>(port));
++  v6.sin6_addr = in6addr_loopback;
++  return Answers(AF_INET, reinterpret_cast<sockaddr*>(&v4), sizeof(v4)) ||
++         Answers(AF_INET6, reinterpret_cast<sockaddr*>(&v6), sizeof(v6));
++}
++
++int LocalAppPort(std::string_view url) {
++  const GURL parsed(url);
++  if (!parsed.is_valid() || !parsed.SchemeIsHTTPOrHTTPS() ||
++      (parsed.host() != "localhost" && parsed.host() != "127.0.0.1" &&
++       parsed.host() != "[::1]")) {
++    return 0;
+   }
+-  close(fd);
+-  return ok;
+-#else
+-  // (Windows: not checked; Studio says to open Figma.)
+-  return false;
+-#endif
++  return parsed.EffectiveIntPort();
+ }
+ 
+ bool IsStudioPersona(std::string_view persona) {
+diff --git a/chrome/browser/meridian/workbench/studio_unittest.cc b/chrome/browser/meridian/workbench/studio_unittest.cc
+index 4b9f92bfbd8..9d13bab5293 100644
+--- a/chrome/browser/meridian/workbench/studio_unittest.cc
++++ b/chrome/browser/meridian/workbench/studio_unittest.cc
+@@ -21,6 +21,17 @@
+ namespace meridian::workbench {
+ namespace {
+ 
++TEST(StudioTest, OnlyAnAppOnThisComputerHasAPortToAsk) {
++  EXPECT_EQ(5173, LocalAppPort("http://localhost:5173/a?b"));
++  EXPECT_EQ(80, LocalAppPort("http://127.0.0.1"));
++  EXPECT_EQ(3000, LocalAppPort("http://[::1]:3000/"));
++  EXPECT_EQ(0, LocalAppPort("https://example.com:3000/"));
++  EXPECT_EQ(0, LocalAppPort("http://localhost.example.com/"));
++  EXPECT_EQ(0, LocalAppPort("file:///index.html"));
++  EXPECT_FALSE(LocalPortAnswers(0));
++  EXPECT_FALSE(LocalPortAnswers(70000));
++}
++
+ TEST(StudioTest, SonnetByDefaultOnClaudeProOnly) {
+   const char kPro[] =
+       R"({"oauthAccount": {"organizationType": "claude_pro"}})";

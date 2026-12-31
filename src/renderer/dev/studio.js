@@ -1492,7 +1492,7 @@ function stRenderResult(t) {
       act: (fileSel.page ? `<button class="st-btn pri" data-r="file" data-abs="${esc(fileSel.abs)}">${icon('layers', 14)}<span>${esc(w.showPage)}</span></button>` : '')
         + (fileSel.outside ? '' : `<button class="st-btn ghost" data-r="reveal" data-rel="${esc(fileSel.rel)}">${esc(w.openFile)}</button>`),
       body: fileBody(fileSel, k.thumbs.get(fileSel.key)) };
-  } else if (k?.app?.url) {
+  } else if (k?.app?.file || k?.app?.runs) {
     return stPaneSet(pane, stAppPaneHtml(k));
   } else if (sel?.kind === 'shot' && shots[sel.key]) {
     const name = sel.key === shots.indexOf(pair?.before) ? w.shotBefore : sel.key === shots.indexOf(pair?.after) ? w.shotAfter : `${w.shot} ${sel.key + 1}`;
@@ -2557,6 +2557,7 @@ function stTick() {
   }
   stWorkTick();
   stPastNote();
+  if (ST.view === 'studio' && !document.hidden) stAppCheck(stCtx()?.k);
   for (const t of stTerms()) {
     const k = stTask(t);
     // A restyle is about to happen: what the site looked like before it (for Undo).
@@ -2791,13 +2792,33 @@ function stFollow(t, k, url) {
   k.placeUrl = url;
   if (!moved && k.siteOpened) return;
   k.placeKey = key;
-  k.site = url;
+  // (An app on this computer is a site once something answers there: stAppCheck.)
+  k.site = stIsLocal(url) ? '' : url;
   // (What is beside Studio, if anything, is the last place: the button offers the new one.)
   if (moved) k.siteOpened = false;
   if (stIsFigma(url)) k.figma = url;
-  if (stIsLocal(url)) k.app = { url, view: k.app?.view || (stWantsPhone(k) ? 'phone' : 'full') };
+  if (stIsLocal(url)) { k.app = { url, view: k.app?.view || (stWantsPhone(k) ? 'phone' : 'full'), runs: false }; stAppCheck(k, true); }
   else if (!stIsFigma(url)) stBoostSnapshot(k, StudioWords.host(url));
   if (ST.view === 'studio' && ST.current === t.id && !document.hidden) stRender();
+}
+
+// Whether the app still runs. An address in the record only says that it once did: its card and its
+// buttons are there while something answers at it, and go when the server is stopped. Asked for the
+// chat in sight, every 4 s.
+async function stAppCheck(k, now = false) {
+  const a = k?.app;
+  if (!a || a.file || a.asking || (!now && Date.now() - (a.asked || 0) < 4000)) return;
+  a.asking = true;
+  let runs = a.runs;
+  try { runs = await wb.studioAppRuns(a.url); } catch { /* as it was */ }
+  a.asking = false;
+  a.asked = Date.now();
+  if (k.app !== a || runs === a.runs) return;
+  a.runs = runs;
+  // (What the person has open beside stays, whatever the server does.)
+  if (runs && !k.site && k.placeUrl === a.url && k.lastSite !== a.url) k.site = a.url;
+  else if (!runs && k.site === a.url && !k.siteOpened) k.site = '';
+  if (stCtx()?.k === k) stRender();
 }
 
 // The app in a phone frame once its page has loaded (the phone is a toggle on the page's toolkit).
@@ -2811,7 +2832,7 @@ async function stAppPhoneSoon(c) {
 
 // The app the task made: a local server Claude started, or a page file it wrote (index.html).
 function stAppFromPage(k, abs) {
-  if (!/(^|\/)index\.html?$/i.test(abs) || k.app?.url) return;
+  if (!/(^|\/)index\.html?$/i.test(abs) || k.app?.file || k.app?.runs) return;
   k.app = { url: `file://${encodeURI(abs.replace(/\\/g, '/')).replace(/^\/*/, '/')}`, view: stWantsPhone(k) ? 'phone' : 'full', file: true };
 }
 
@@ -2819,7 +2840,7 @@ function stAppFromPage(k, abs) {
 function stPlaceCards(k) {
   const w = STW().place;
   let html = '';
-  if (k.app?.url) {
+  if (k.app?.file || k.app?.runs) {
     const a = k.app;
     const addr = a.file ? basename(decodeURI(a.url)) : stShortUrl(a.url);
     html += `<div class="st-place" data-key="place-app"><span class="st-place-ic">${icon('layers', 16)}</span><span class="st-place-t"><b>${esc(a.file ? w.appFile : w.app)}</b><span>${esc(addr)}</span></span>

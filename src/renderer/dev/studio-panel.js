@@ -148,11 +148,11 @@ function stChangesCard(t, k) {
   const files = stCodeFiles(k);
   if (!files.length) return '';
   // One answer changed them all: the line under it says so already.
-  if (k.model.turns.length > 1 && k.model.turns.filter((x) => stTurnFiles(k, x).length).length === 1 && !k.site && !k.app?.url && !copyOf(t)) return '';
+  if (k.model.turns.length > 1 && k.model.turns.filter((x) => stTurnFiles(k, x).length).length === 1 && !k.site && !k.app?.file && !k.app?.runs && !copyOf(t)) return '';
   const w = stpw();
   // (Not while a file just changed is still being read: the sum would be of the others.)
   const nums = k.diff?.length === files.length ? ` <span class="st-add">+${stDiffSum(k, 'add')}</span> <span class="st-del">−${stDiffSum(k, 'del')}</span>` : '';
-  return `<div class="st-changes" data-key="changes"><span class="grow">${esc(w.changed(files.length))}${nums}</span>${k.site || k.app?.url ? `<button type="button" class="st-btn" data-panel="site">${esc(w.openSite)}</button>` : ''}${copyOf(t) ? `<button type="button" class="st-btn" data-bring-card>${esc(stlw().bring)}</button>` : ''}<button type="button" class="st-btn" data-panel="diff">${esc(w.look)}</button></div>`;
+  return `<div class="st-changes" data-key="changes"><span class="grow">${esc(w.changed(files.length))}${nums}</span>${k.site || k.app?.file || k.app?.runs ? `<button type="button" class="st-btn" data-panel="site">${esc(w.openSite)}</button>` : ''}${copyOf(t) ? `<button type="button" class="st-btn" data-bring-card>${esc(stlw().bring)}</button>` : ''}<button type="button" class="st-btn" data-panel="diff">${esc(w.look)}</button></div>`;
 }
 
 // A file's name in Changes. A chat in its own copy: from the copy's folder, not the whole path.
