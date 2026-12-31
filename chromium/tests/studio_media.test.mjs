@@ -144,8 +144,13 @@ console.log(JSON.stringify({ title: 'Faster cart', url: 'https://github.com/acme
     // Large, in the viewer: the file itself; Esc closes it.
     await click(wb, '#st-feed .st-pic');
     await wb.waitFor(`document.querySelector('.st-viewer img')?.naturalWidth === 1800`, 8000);
+    // It covers everything, the Studio / Workbench switch as well.
+    const over = `(() => { const r = document.querySelector('#st-switch-dock').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 4, r.y + r.height / 2)?.closest('.st-viewer, #st-jump, #st-commands, #st-switch-dock')?.id; })()`;
+    assert.equal(await wb.eval(over), '');
+    if (process.env.MERIDIAN_SHOTS) { const r = await wb.cdp.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(`${process.env.MERIDIAN_SHOTS}/viewer.png`, Buffer.from(r.data, 'base64')); }
     await key(wb, 'Escape', 'Escape', 27);
     await wb.waitFor(`!document.querySelector('.st-viewer')`, 5000);
+    assert.equal(await wb.eval(over), 'st-switch-dock');
     // One from the internet is a link; one outside the project isn't shown.
     assert.equal(await wb.eval(`[...document.querySelectorAll('#st-feed a.st-a')].map((a) => a.textContent).join()`), 'chart');
     assert.equal(asked, 0);

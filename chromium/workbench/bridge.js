@@ -302,6 +302,8 @@
     studioSetPersona: (p) => invoke('studioSetPersona', str(p)),
     // What the page showed by itself, and what the person did with it.
     studioShown: (id, did) => invoke('studioShown', str(id), str(did)),
+    // Whether anything answers now at the address of an app on this computer (http://localhost:5173/).
+    studioAppRuns: (url) => invoke('studioAppRuns', str(url)),
     studioFigma: (on) => invoke('studioFigma', on === true),
     // Connected in Studio, and whether the Figma app's server answers now; open the Figma app.
     studioFigmaState: () => invoke('studioFigmaState'),
