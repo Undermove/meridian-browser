@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cdp import Tab, TabActuator  # noqa: E402
 
+from meridian_hands import ocr  # noqa: E402
 from meridian_hands.engine import Engine  # noqa: E402
 from meridian_hands.model import load_runner  # noqa: E402
 from meridian_hands.planner import Task  # noqa: E402
@@ -25,6 +26,8 @@ document.querySelector('main').innerHTML='<h2>Report</h2>'+'<p>Line of the repor
 def main():
     page = Path(tempfile.mkdtemp()) / "page.html"
     page.write_text(PAGE)
+    while not ocr.ready():
+        time.sleep(0.1)
     engine, tab, bad = Engine(load_runner(Path(sys.argv[1]))), Tab(), 0
     try:
         tab.goto(page.as_uri())

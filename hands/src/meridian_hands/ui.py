@@ -699,6 +699,9 @@ class Controller(NSObject):
         from . import intents_llm  # noqa: PLC0415
 
         intents_llm.load_soon()  # the command model (≈1 s)
+        from . import ocr  # noqa: PLC0415
+
+        ocr.ready()  # text recognition warms up in the background
         self.bar.orderOut_(None)  # the orb speaks during a voice session
         self.hands.pinned = True  # once Dexter loads in this session it stays until the session ends
         now = time.monotonic()
@@ -1125,6 +1128,9 @@ class Controller(NSObject):
         goal = str(self.field.stringValue()).strip()
         if not goal or self.busy():
             return
+        from . import ocr  # noqa: PLC0415
+
+        ocr.ready()
         self.stop_event = threading.Event()
         self.started_at = time.monotonic()
         BRAKE.release()
