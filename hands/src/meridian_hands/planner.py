@@ -1212,6 +1212,7 @@ class Task:
         if inside >= 15:
             return
         self.preloading = True
+        ocr.ready()  # warms up in the background
         log.info("few elements in the window (%d): Dexter starts loading now", inside)
         threading.Thread(target=self.engine_loader, daemon=True, name="dexter-preload").start()
 
@@ -1282,6 +1283,28 @@ class Task:
         self.cursor = None
         log.info("AX: %s «%s» clicked at (%.0f, %.0f) in %.0f ms", role, text, gx, gy, (time.perf_counter() - t) * 1000)
         return "released (AX)"
+
+    def text_click(self, instruction: str) -> str | None:
+        """Then the words themselves: a label that is on the screen exactly once is clicked where it's
+        written, in 0.1 s. None hands the step to Dexter (no words, several of them, a field or an icon)."""
+        asked = ocr.CLICK_ON_TEXT.match(instruction.strip())
+        if asked is None or not ocr.ready():
+            return None
+        t = time.perf_counter()
+        at = ocr.find_label(self.source.grab(), asked["label"], (asked["kind"] or "").strip().lower() == "link")
+        took = (time.perf_counter() - t) * 1000
+        if at is None:
+            log.info("text: no single %r (%.0f ms), Dexter instead", asked["label"], took)
+            return None
+        how = (asked["how"] or "").lower()
+        button = "right" if how.startswith("right") else "left"
+        self.actuator.move(*at, frozenset())
+        for n in ((1, 2) if how.startswith("double") else (1,)):
+            self.actuator.press(*at, button, n)
+            self.actuator.release(*at, button, n)
+        self.cursor = None
+        log.info("text: «%s» clicked at (%.0f, %.0f) in %.0f ms", asked["label"], *at, took)
+        return "released (text)"
 
     def switch_space(self, direction: str) -> str:
         """The person's own Space shortcut, then a check that the Space really changed."""
@@ -1696,6 +1719,9 @@ class Task:
         try:
             if tool == "pointer":
                 done = self.ax_click(str(step["instruction"]))
+                if done:
+                    return done
+                done = self.text_click(str(step["instruction"])) if not step.get("until_text") and not step.get("area") else None
                 if done:
                     return done
                 if self.engine is None:  # Dexter loads on the first pointer step only
