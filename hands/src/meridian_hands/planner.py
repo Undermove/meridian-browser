@@ -538,29 +538,48 @@ def _screen_state():
     return pid, mine
 
 
-def settle(seconds: float, real: bool = True, quiet_s: float = 0.35, step_s: float = 0.1, stop=None) -> str:
+def glance(image) -> bytes:
+    """A frame small enough to compare: a few letters or a blinking caret don't show in it, a page does."""
+    return image.convert("L").resize((64, 40)).tobytes()
+
+
+def looks_changed(a: bytes, b: bytes) -> bool:
+    return sum(abs(x - y) > 10 for x, y in zip(a, b, strict=True)) >= len(a) // 200
+
+
+def settle(seconds: float, real: bool = True, quiet_s: float = 0.4, step_s: float = 0.1, stop=None, look=None) -> str:
     """«wait N»: up to N seconds, but done as soon as the screen has changed (an app came forward, a
-    window or sheet opened) and then stayed still for a moment. Nothing changes: the full N."""
+    window or sheet opened, the page in it drew something) and then stayed still for a moment. A long
+    wait is for something that loads, often blank first: it has to stay still for a whole second.
+    Nothing changes: the full N. `look` gives the current frame."""
     t0 = time.monotonic()
-    if not real:
+    if seconds > 1.5:
+        quiet_s = max(quiet_s, 1.0)
+
+    def seen():
+        return (_screen_state() if real else None), (glance(look()) if look is not None else b"")
+
+    def differs(a, b) -> bool:
+        return a[0] != b[0] or looks_changed(a[1], b[1])
+
+    if not real and look is None:
         while time.monotonic() - t0 < seconds:
             if stop is not None and stop.is_set():
                 return "stopped"
             time.sleep(min(step_s, seconds))
         return "waited"
-    first = last = _screen_state()
-    still_since = None
+    first = last = seen()
+    changed, still_since = False, t0
     while time.monotonic() - t0 < seconds:
         if stop is not None and stop.is_set():  # a stop is acknowledged within 0.1 s, even mid-wait
             return "stopped"
         time.sleep(step_s)
-        now = _screen_state()
-        if now != last:
-            last, still_since = now, None
-        elif now != first:
-            still_since = still_since or time.monotonic()
-            if time.monotonic() - still_since >= quiet_s:
-                return f"waited {time.monotonic() - t0:.1f} s (the screen changed and settled)"
+        now = seen()
+        if differs(now, last):
+            last, still_since = now, time.monotonic()
+        changed = changed or differs(now, first)
+        if changed and time.monotonic() - still_since >= quiet_s:
+            return f"waited {time.monotonic() - t0:.1f} s (the screen changed and settled)"
     return "waited"
 
 
@@ -739,7 +758,7 @@ EDIT_CHORDS = [["cmd", "x"], ["cmd", "v"], ["b", "cmd"], ["cmd", "i"], ["cmd", "
 SELECT_ALL_ASKED = re.compile(r"\b(вс[её]|весь|всю|целиком|полностью|select all|everything)\b", re.I)
 CANVAS_TITLES = re.compile(r"Google (Docs|Документы|Sheets|Таблицы|Slides|Презентации)|Figma|Miro|Holst|Холст", re.I)
 
-REAL_MAC_TOOLS = {"app", "open", "windows", "display", "scroll_here", "select", "caret", "menu"}
+REAL_MAC_TOOLS = {"app", "open", "windows", "display", "scroll_here", "select", "caret", "menu", "volume"}
 
 # The tempo of a running "repeat" step, changed live by «быстрее» / «медленнее».
 TEMPO = {"rate": 10.0}
@@ -1707,7 +1726,7 @@ class Task:
                         and not self.stop.is_set():
                     # A target on a screen an earlier step of this batch opens may not be drawn yet: wait for
                     # the screen to settle once, then look again (Dexter waits for its target).
-                    settle(1.5, real=self.on_real_screen(), stop=self.stop)
+                    settle(1.5, real=self.on_real_screen(), stop=self.stop, look=self.source.grab)
                     result, pointer = play()
                 self.cursor = (pointer.x + dx, pointer.y + dy)
                 if until and result.outcome == "timeout":
@@ -1737,6 +1756,10 @@ class Task:
                     time.sleep(0.012)
                 self.actuator.release(x1, y1, "left", 1)
                 return "dragged"
+            if tool == "volume":  # the fast path: «громче», «без звука»
+                from . import mac  # noqa: PLC0415
+
+                return mac.set_volume(step.get("change"))
             if tool == "scroll_here":  # the fast path: the wheel where the pointer is
                 from . import mac  # noqa: PLC0415
 
@@ -1859,7 +1882,7 @@ class Task:
                         result += f"; now seeing display {index}, where its window is"
                 return result
             if tool == "wait":
-                return settle(min(float(step.get("seconds", 1)), 5.0), real=self.on_real_screen(), stop=self.stop)
+                return settle(min(float(step.get("seconds", 1)), 5.0), real=self.on_real_screen(), stop=self.stop, look=self.source.grab)
             return f"failed: unknown tool {tool!r}"
         except Stopped:
             return "stopped"
