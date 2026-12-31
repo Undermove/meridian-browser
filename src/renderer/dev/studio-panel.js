@@ -344,10 +344,10 @@ function stPanelBuild(el) {
   stTermBuild(el);
   stAsideBuild(el);
   stSideBuild(el);
-  // ⇧⌘B (Ctrl+Shift+B): the panel; ⇧⌘M: the panel over the whole Studio and back.
+  // ⇧⌘B (Ctrl+Shift+B): the panel. (Its other keys: studio-find.js.)
   document.addEventListener('keydown', (e) => {
     if (!ST.on || ST.view !== 'studio' || ST.el?.hidden || !S.project || !e.shiftKey || e.altKey || !(IS_MAC ? e.metaKey : e.ctrlKey)) return;
-    if (e.code === 'KeyB') { e.preventDefault(); $('#st-panel-btn').click(); } else if (e.code === 'KeyM' && STP.tab) { e.preventDefault(); stPanelWide(); }
+    if (e.code === 'KeyB') { e.preventDefault(); $('#st-panel-btn').click(); }
   });
   $('#st-panel-btn', el).addEventListener('click', () => {
     if (STP.tab) return stPanel('');
