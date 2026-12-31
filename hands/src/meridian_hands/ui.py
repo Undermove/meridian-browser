@@ -935,6 +935,11 @@ class Controller(NSObject):
             else:
                 intent.steps = [{"tool": "app", "name": real}]
                 intent.say = f"Открываю {real}"
+        if intent is not None and intent.kind == "tab":
+            from .planner import front_browser  # noqa: PLC0415
+
+            if not front_browser():
+                intent = None  # ⌘T or ⌘R means something else outside a browser: the planner
         if re.fullmatch(r"(забудь|forget)( это| that| последнее)?\.?", rest.strip(" .!")) and getattr(self.hands, "skills", None):
             self.orb.say("Забыл" if self.hands.skills.forget() else "Нечего забывать")
             return

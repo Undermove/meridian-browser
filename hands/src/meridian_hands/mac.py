@@ -237,3 +237,19 @@ def work_display() -> int:
     except Exception:  # noqa: BLE001
         pass
     return display_at(*cursor())
+
+
+def volume_script(change) -> str:
+    """The Mac's own sound: "off", "on", or so many percent up or down (which also unmutes)."""
+    if change in ("off", "on"):
+        return f"set volume output muted {'true' if change == 'off' else 'false'}"
+    return (f"set volume output volume ((output volume of (get volume settings)) + ({int(change)}))\n"
+            "set volume output muted false")
+
+
+def set_volume(change) -> str:
+    import subprocess  # noqa: PLC0415
+
+    # Its own process: AppleScript inside this one belongs on the main thread, and a step runs on another.
+    done = subprocess.run(["/usr/bin/osascript", "-e", volume_script(change)], capture_output=True, text=True, timeout=5)
+    return f"failed: {done.stderr.strip()[:120]}" if done.returncode else "volume set"

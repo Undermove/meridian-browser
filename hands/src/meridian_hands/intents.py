@@ -30,7 +30,7 @@ SINGLE_KEYS = {
 
 @dataclass
 class Intent:
-    kind: str                      # keys | space | app | scroll | press | stop
+    kind: str                      # keys | tab | space | app | scroll | volume | press | stop
     steps: list[dict] = field(default_factory=list)
     say: str = ""
 
@@ -74,6 +74,31 @@ def key(*names: str) -> dict:
     return {"tool": "key", "keys": list(names)}
 
 
+# Whole phrases only, never a part of one: «скопируй это в письмо маме» is a task for the planner.
+# kind "tab": only with a web browser in front (the caller checks), the same keys mean other things elsewhere.
+SHORTCUTS = (
+    ("tab", r"(открой |создай )?(новую|новая) вкладку?|(open )?(a )?new tab", ("cmd", "t"), "Новая вкладка"),
+    ("tab", r"закрой( эту| текущую)? вкладку|close( the| this)? tab", ("cmd", "w"), "Закрываю вкладку"),
+    ("tab", r"(верни|открой|восстанови) (последнюю )?закрытую вкладку|reopen( the)?( last)?( closed)? tab",
+     ("cmd", "shift", "t"), "Возвращаю вкладку"),
+    ("tab", r"(обнови|перезагрузи)( эту| текущую)?( страницу| вкладку)?|(reload|refresh)( the| this)?( page| tab)?",
+     ("cmd", "r"), "Обновляю"),
+    ("keys", r"(скопируй|копируй)( это| выделенное)?|copy( this| that| it)?", ("cmd", "c"), "Копирую"),
+    ("keys", r"(вставь|вставляй)( это| сюда| скопированное)?|paste( this| that| it)?( here)?", ("cmd", "v"), "Вставляю"),
+    ("keys", r"(на |во )?(весь|полный) экран|(открой|разверни|сделай)( это| окно)? (на|во) (весь|полный) экран|"
+             r"(go |enter |exit )?full ?screen", ("ctrl", "cmd", "f"), "Весь экран"),
+    ("keys", r"сверни( это| текущее)? окно|minimi[sz]e( the| this)?( window)?", ("cmd", "m"), "Сворачиваю"),
+)
+VOLUME = (
+    (r"(сделай )?(по)?громче|(прибавь|увеличь) (звук|громкость)|louder|(turn )?(the )?volume up|turn (it|the volume) up",
+     12, "Громче"),
+    (r"(сделай )?(по)?тише|(убавь|уменьши) (звук|громкость)|quieter|(turn )?(the )?volume down|turn (it|the volume) down",
+     -12, "Тише"),
+    (r"(выключи|отключи|убери) звук|без звука|mute( the)?( sound| volume)?", "off", "Без звука"),
+    (r"(включи|верни) звук|unmute( the)?( sound| volume)?", "on", "Звук включён"),
+)
+
+
 def match(text: str) -> Intent | None:
     t, _ = strip_wake(text)
     if not t:
@@ -105,6 +130,12 @@ def match(text: str) -> Intent | None:
         return Intent("keys", [key("cmd", "[")], "Назад")
     if t in ("вперед", "forward", "go forward"):
         return Intent("keys", [key("cmd", "]")], "Вперёд")
+    for kind, pattern, keys, say in SHORTCUTS:
+        if re.fullmatch(pattern, t):
+            return Intent(kind, [key(*keys)], say)
+    for pattern, change, say in VOLUME:
+        if re.fullmatch(pattern, t):
+            return Intent("volume", [{"tool": "volume", "change": change}], say)
     m = re.fullmatch(r"(прокрути|пролистай|листай|scroll)( страницу| page)? (вниз|вверх|down|up)", t)
     if m:
         down = m.group(3) in ("вниз", "down")

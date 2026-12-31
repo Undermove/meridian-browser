@@ -3,7 +3,7 @@
 The stock loader reads the whole 4.4 GB fp32 checkpoint twice: once into MLX for
 the backbone and once into torch for the small heads. Here the heads come from
 only their own tensors (safe_open), and MLX's buffer cache is dropped after the
-backbone is converted to bf16, so the fp32 copy doesn't stay resident.
+backbone is converted to fp16, so the fp32 copy doesn't stay resident.
 """
 
 from __future__ import annotations
@@ -112,7 +112,7 @@ def load_runner(model_dir: Path, *, torch_threads: int = 2):
     mlx_runner.load_heads, mlx_runner.load_backbone_weights = load_heads_lean, load_backbone_lean
     mlx_runner.loadable_checkpoint = checkpoint_with_sizes(stock[2])
     try:
-        runner = mlx_runner.MlxRunner.load(model_dir, mx.bfloat16, CAPTURE_SIZES)
+        runner = mlx_runner.MlxRunner.load(model_dir, mx.float16, CAPTURE_SIZES)
     finally:
         mlx_runner.load_heads, mlx_runner.load_backbone_weights, mlx_runner.loadable_checkpoint = stock
     bits = int(os.environ.get("MERIDIAN_HANDS_DEXTER_BITS", "0"))

@@ -124,3 +124,29 @@ def test_stop_and_a_new_request_in_one_phrase():
     assert split_stop("Ладно, хватит играть. Давай лучше откроем холст.") == (True, "Давай лучше откроем холст")
     assert split_stop("Стоп! Закрой окно.") == (True, "Закрой окно")
     assert split_stop("Открой холст.") == (False, "Открой холст.")
+
+
+def test_shortcuts_run_without_the_planner():
+    for text, kind, keys in (("Открой новую вкладку", "tab", ["cmd", "t"]), ("new tab", "tab", ["cmd", "t"]),
+                             ("Закрой эту вкладку.", "tab", ["cmd", "w"]), ("обнови страницу", "tab", ["cmd", "r"]),
+                             ("верни закрытую вкладку", "tab", ["cmd", "shift", "t"]),
+                             ("Скопируй это", "keys", ["cmd", "c"]), ("вставь", "keys", ["cmd", "v"]),
+                             ("Разверни окно на весь экран", "keys", ["ctrl", "cmd", "f"]),
+                             ("full screen", "keys", ["ctrl", "cmd", "f"]), ("сверни окно", "keys", ["cmd", "m"])):
+        assert kinds(text) == (kind, [{"tool": "key", "keys": keys}]), text
+
+
+def test_volume():
+    from meridian_hands.mac import volume_script
+
+    for text, change in (("Сделай погромче", 12), ("тише", -12), ("turn the volume down", -12), ("выключи звук", "off"),
+                         ("unmute", "on")):
+        assert kinds(text) == ("volume", [{"tool": "volume", "change": change}]), text
+    assert "(-12)" in volume_script(-12) and "muted true" in volume_script("off")
+
+
+def test_a_longer_phrase_with_the_same_words_is_a_task():
+    for text in ("скопируй это в письмо маме", "вставь картинку из загрузок", "обнови таблицу продаж", "открой вкладку с почтой",
+                 "закрой вкладку с ютубом", "сделай тише музыку в спотифае", "refresh my memory about the plan",
+                 "copy the second paragraph", "открой новую вкладку и найди билеты"):
+        assert match(text) is None, text

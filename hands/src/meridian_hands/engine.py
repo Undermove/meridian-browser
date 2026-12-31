@@ -23,7 +23,8 @@ from dataclasses import dataclass, field
 from PIL import Image
 
 from dexter_model.episode import format_task_prompt
-from dexter_server.config import PLAY_NUMBERS, PROBE_INSTRUCTION, PROMPT_DEVICE
+from dexter_server.config import PROBE_INSTRUCTION, PROMPT_DEVICE
+from dexter_server.model_settings import StepThresholds
 from dexter_server.session import ConnectionState, JpegFrame, Observation, build_probe, decide_step_status
 from vla_protocol import messages as thin
 
@@ -32,17 +33,27 @@ from .frames import CANVAS_H, CANVAS_W, Fit, Source, compose
 
 log = logging.getLogger(__name__)
 
+# The checkpoint's own numbers (model_settings.json), but a step ends at 0.6 and not the file's 0.9:
+# Steelman's published benchmark runs used 0.6 (dexter #45), and 0.9 only makes a finished step linger.
+PLAY_NUMBERS = thin.PlayNumbers(button_threshold=0.5, cursor_deadzone=0.0, scroll_threshold=0.5, scroll_gain=1.0)
+STEP_ENDS = StepThresholds(complete=0.6, impossible=0.6)
+
 SESSION = "hands"
 DOUBLE_CLICK_S = 0.5
 UNTIL_EVERY_FRAMES = 15
 
+
+# A press starts within 0.4 s of model time in all 67 good clicks out of 97 (tools/click_cases.py): with
+# neither a press nor a scroll by now there won't be one, and the planner should hear it in seconds, not
+# in 25. No second try from elsewhere: of ten such cases it hit two and pressed something else in two.
+IDLE_S = 0.7
 
 WALL_FACTOR = 2.5  # a pointer step ends after timeout_s × this in wall time, whatever the frame count
 
 
 @dataclass
 class Result:
-    outcome: str  # released | complete | impossible | until | timeout | stopped | paused
+    outcome: str  # released | complete | impossible | idle (no press, no scroll) | until | timeout | stopped | paused
     calls: int = 0
     wall_s: float = 0.0
     virtual_s: float = 0.0
@@ -92,6 +103,7 @@ class Pointer:
         self.last_press = -10.0
         self.clicks = 1
         self.first_press: tuple[float, float, str] | None = None
+        self.scrolled = False
 
     def state(self) -> list[float]:
         scroll, self.unreported = self.unreported, 0.0
@@ -135,6 +147,7 @@ class Pointer:
         self.acc -= ticks
         self.unreported = max(self.unreported, scroll, key=abs)
         if ticks:
+            self.scrolled = True
             self.actuator.scroll(sx, sy, ticks)
         return released
 
@@ -218,6 +231,9 @@ class Engine:
             if pause is not None and pause.is_set():
                 result.outcome = "paused"
                 break
+            if until is None and now >= IDLE_S and pointer.first_press is None and not pointer.scrolled:
+                result.outcome = "idle"
+                break
             # Play this frame's row.
             step = next((s for s in steps if s[0] <= frame < s[0] + len(s[1])), None)
             image = source.grab()
@@ -251,7 +267,7 @@ class Engine:
                 start = max([frame + offset, *(s[0] + len(s[1]) for s in steps)])
                 steps = [s for s in steps if s[0] + len(s[1]) > frame] + [(start, rows)]
                 req_after = start + len(rows) if presses_twice(rows) else start + max(1, len(rows) - offset)
-                status = decide_step_status(answer.task_status)
+                status = decide_step_status(answer.task_status, STEP_ENDS)
                 if end == "status" and ending_frame is None and status in (thin.StepStatus.COMPLETE,
                                                                             thin.StepStatus.IMPOSSIBLE):
                     ending_frame, ending = start + len(rows), status.value
