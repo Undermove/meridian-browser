@@ -157,6 +157,32 @@ test('agent tabs: marked and grouped, at most 5, closed when it finishes (the to
   } finally { await done(); s.server.close(); }
 });
 
+// An agent's tab opens beside the active one in the strip but is drawn in its group at the bottom: the
+// shortcuts, and the neighbour of a closed tab, go by what is drawn.
+test('stepping through tabs follows the sidebar: the person\'s tabs first, then the agent\'s group', async () => {
+  const s = await site();
+  const { b, mcp, done } = await start(s);
+  const active = `[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.isActive)?.tab.title`;
+  const step = async (n, title) => { await b.eval(`app.$.tabstrip.runCommand(1, ${n})`); await b.waitFor(`${active} === ${JSON.stringify(title)}`, 5000, active); };
+  try {
+    for (const p of ['/two', '/three']) { await b.eval(`app.$.tabstrip.tabStripService_.createTabAt(null, ${JSON.stringify(s.url(p))}).then(() => true)`); await b.waitFor(`${active} === 'Page ${p.slice(1)}'`, 8000, active); }
+    const drawn = await titles(b);
+    assert.equal(drawn.length, 3);
+    await b.click(`[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.title === ${JSON.stringify(drawn[0])}).shadowRoot.querySelector('.row')`);
+    await b.waitFor(`${active} === ${JSON.stringify(drawn[0])}`);
+    for (const p of ['/a1', '/a2']) await mcp.call('open_tab', { url: s.url(p), task: 'look around' });
+    await b.waitFor(`${SB}.querySelectorAll('.agent-group meridian-tab-row').length === 2 && [...${SB}.querySelectorAll('meridian-tab-row')].every((r) => r.tab.title.startsWith('Page '))`, 10000);
+    const all = await titles(b);
+    assert.deepEqual(all, [...drawn, 'Page a1', 'Page a2']);
+    for (const t of [...all.slice(1), all[0]]) await step(1, t);
+    await step(-1, 'Page a2');
+    await step(1, all[0]);
+    // Closed: the next of the person's own, not the agent's.
+    await b.eval(`app.$.tabstrip.closeTab([...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.isActive).tab.id)`);
+    await b.waitFor(`${active} === ${JSON.stringify(all[1])}`, 5000, active);
+  } finally { await done(); s.server.close(); }
+});
+
 test('the bar: what it does, its pointer; take over (button only, never a click in the page) and hand back, also by itself; actions in that tab wait meanwhile; Stop', async () => {
   const s = await site();
   // Control comes back by itself 4 s after the person's last click (a minute for people).

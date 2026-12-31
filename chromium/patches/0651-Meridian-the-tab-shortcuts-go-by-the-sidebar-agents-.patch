@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 31 Dec 2026 14:30:13 +0400
+Subject: [PATCH] Meridian: the tab shortcuts go by the sidebar, agents' tabs
+ last
+
+An agent's tab opens beside the active one in the strip and is drawn in its
+group at the bottom of Today. The next and previous tab, Cmd+1-9, the
+neighbour of a closed tab and a Shift-click range follow what is drawn.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../resources/webui_browser/meridian/sidebar.ts    | 14 +++++++++++---
+ 1 file changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index fdd38e37f0a..5c505453ee0 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -1178,6 +1178,14 @@ export class MeridianSidebarElement extends CrLitElement implements
+         .map(e => e.t);
+   }
+ 
++  // Today's tabs top to bottom as they are drawn: the person's own, then each
++  // agent's group under them (whatever place its tabs have in the strip).
++  private todayShown_(): Tab[] {
++    const agents = this.agentGroups_().flatMap(g => g.tabs);
++    const theirs = new Set(agents.map(t => t.id));
++    return this.todayTabs().filter(t => !theirs.has(t.id)).concat(agents);
++  }
++
+   // What ⌘1-9 and ⌃Tab walk through, top to bottom: favorites, the space's
+   // pinned items (not inside collapsed folders), then Today.
+   private navOrder_(): Array<{item?: Item, tab?: Tab}> {
+@@ -1206,7 +1214,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+     } else {
+       walk(space.pinned);
+     }
+-    return order.concat(this.todayTabs().map(tab => ({tab})));
++    return order.concat(this.todayShown_().map(tab => ({tab})));
+   }
+ 
+   // The open tabs as the sidebar shows them, for the browser to pick the
+@@ -1237,7 +1245,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+       }
+     };
+     walk(space.pinned, !this.isPinnedCollapsed(space.id));
+-    return [open(this.state_.favorites), pinned, this.today_.map(t => t.id)];
++    return [open(this.state_.favorites), pinned, this.todayShown_().map(t => t.id)];
+   }
+ 
+   private activeTab_(): Tab|null {
+@@ -1468,7 +1476,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+   // ⌘-click adds or takes away one tab (the open one joins the first
+   // time, as in Arc); ⇧-click picks every Today tab from the last one picked.
+   private extendSelection_(id: NodeId, range: boolean) {
+-    const order = this.today_.map(t => t.id);
++    const order = this.todayShown_().map(t => t.id);
+     const active = this.today_.find(t => t.isActive)?.id;
+     let sel = [...this.selected_];
+     if (!sel.length && active && active !== id) {
