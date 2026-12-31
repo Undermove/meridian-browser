@@ -200,8 +200,8 @@ wheels = [
 
 [[package]]
 name = "dexter-interfaces"
-version = "0.1.0"
-source = { url = "https://github.com/Steelman-Labs/dexter/archive/959f53a545d23359ad28ee374ba9b7fcd1718692.tar.gz", subdirectory = "interfaces" }
+version = "0.1.7"
+source = { url = "https://github.com/Steelman-Labs/dexter/archive/98f10c7742ad497700ad3b648d05c7d65d9142ef.tar.gz", subdirectory = "src/interfaces" }
 dependencies = [
     { name = "httpx", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "msgpack", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
@@ -209,29 +209,21 @@ dependencies = [
     { name = "pillow", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "websockets", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
 ]
-sdist = { hash = "sha256:0d75b64456c06fb8e465d9c90a840b7c1869eb41fb79bd5baecbb7e61952e255" }
+sdist = { hash = "sha256:b3becabac8cd7cbacfabb6e4c9513a12ea596b05a98686d19cab0a4a94066e03" }
 
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "msgpack", specifier = ">=1.0,<2" },
-    { name = "mss", marker = "extra == 'mac'", specifier = ">=10.2,<11" },
     { name = "numpy", specifier = ">=2.0,<3" },
     { name = "pillow", specifier = ">=10" },
-    { name = "pynput", marker = "extra == 'mac'", specifier = ">=1.7,<2" },
-    { name = "pyobjc-framework-applicationservices", marker = "sys_platform == 'darwin' and extra == 'mac'", specifier = ">=12.0,<13" },
-    { name = "pyobjc-framework-coremedia", marker = "sys_platform == 'darwin' and extra == 'mac'", specifier = ">=12.0,<13" },
-    { name = "pyobjc-framework-libdispatch", marker = "sys_platform == 'darwin' and extra == 'mac'", specifier = ">=12.0,<13" },
-    { name = "pyobjc-framework-quartz", marker = "sys_platform == 'darwin' and extra == 'mac'", specifier = ">=12.0,<13" },
-    { name = "pyobjc-framework-screencapturekit", marker = "sys_platform == 'darwin' and extra == 'mac'", specifier = ">=12.0,<13" },
     { name = "websockets", specifier = ">=16.0,<17" },
 ]
-provides-extras = ["mac"]
 
 [[package]]
 name = "dexter-server"
-version = "0.1.0"
-source = { url = "https://github.com/Steelman-Labs/dexter/archive/959f53a545d23359ad28ee374ba9b7fcd1718692.tar.gz", subdirectory = "server" }
+version = "0.1.7"
+source = { url = "https://github.com/Steelman-Labs/dexter/archive/98f10c7742ad497700ad3b648d05c7d65d9142ef.tar.gz", subdirectory = "src/server" }
 dependencies = [
     { name = "click", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "dexter-interfaces", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
@@ -242,10 +234,11 @@ dependencies = [
     { name = "pillow", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "safetensors", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "torch", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
+    { name = "torchvision", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "transformers", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "websockets", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
 ]
-sdist = { hash = "sha256:0d75b64456c06fb8e465d9c90a840b7c1869eb41fb79bd5baecbb7e61952e255" }
+sdist = { hash = "sha256:b3becabac8cd7cbacfabb6e4c9513a12ea596b05a98686d19cab0a4a94066e03" }
 
 [package.metadata]
 requires-dist = [
@@ -259,6 +252,8 @@ requires-dist = [
     { name = "pillow", specifier = "==12.1.1" },
     { name = "safetensors" },
     { name = "torch" },
+    { name = "torch", marker = "sys_platform == 'win32'", specifier = "==2.10.0" },
+    { name = "torchvision", marker = "sys_platform == 'win32'", specifier = "==0.25.0" },
     { name = "transformers", specifier = "==5.3.0" },
     { name = "websockets", specifier = ">=16.0,<17" },
 ]
@@ -646,8 +641,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dexter-interfaces", url = "https://github.com/Steelman-Labs/dexter/archive/959f53a545d23359ad28ee374ba9b7fcd1718692.tar.gz", subdirectory = "interfaces" },
-    { name = "dexter-server", url = "https://github.com/Steelman-Labs/dexter/archive/959f53a545d23359ad28ee374ba9b7fcd1718692.tar.gz", subdirectory = "server" },
+    { name = "dexter-interfaces", url = "https://github.com/Steelman-Labs/dexter/archive/98f10c7742ad497700ad3b648d05c7d65d9142ef.tar.gz", subdirectory = "src/interfaces" },
+    { name = "dexter-server", url = "https://github.com/Steelman-Labs/dexter/archive/98f10c7742ad497700ad3b648d05c7d65d9142ef.tar.gz", subdirectory = "src/server" },
     { name = "mlx-lm", specifier = "==0.31.3" },
     { name = "parakeet-mlx", specifier = "==0.8.1" },
     { name = "pyobjc-framework-applicationservices", specifier = ">=12,<13" },

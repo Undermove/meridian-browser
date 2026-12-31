@@ -524,6 +524,9 @@ def default_browser() -> str:
     return str(NSFileManager.defaultManager().displayNameAtPath_(app.path())).removesuffix(".app") if app else ""
 
 
+HOVER = re.compile(r"\bhover|\bmove the (mouse|cursor|pointer)|навед|подвед", re.I)
+
+
 def _screen_state():
     """A cheap fingerprint of what's in front: the front app and its on-screen windows (ids, sizes)."""
     import Quartz as Q  # noqa: PLC0415
@@ -1722,7 +1725,7 @@ class Task:
                     )
 
                 result, pointer = play()
-                if result.outcome == "impossible" and not until and getattr(self, "batch_moved", False) \
+                if result.outcome in ("impossible", "idle") and not until and getattr(self, "batch_moved", False) \
                         and not self.stop.is_set():
                     # A target on a screen an earlier step of this batch opens may not be drawn yet: wait for
                     # the screen to settle once, then look again (Dexter waits for its target).
@@ -1731,6 +1734,11 @@ class Task:
                 self.cursor = (pointer.x + dx, pointer.y + dy)
                 if until and result.outcome == "timeout":
                     return "failed: text never showed" if not ocr.shows(self.source.grab(), until_text) else "until"
+                if result.outcome == "idle":
+                    if HOVER.search(str(step["instruction"])):
+                        return "pointer moved"  # a hover never presses
+                    return ("failed: found nothing to press for this; look at the new image and use a click step with"
+                            " its x, y, or name it differently")
                 return result.outcome
             if tool in ("drag", "click", "move"):
                 k = 1 / getattr(self, "planner_scale", 1.0)
