@@ -1,0 +1,244 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Fri, 1 Jan 2027 22:51:51 +0400
+Subject: [PATCH] Meridian: an agent's click doesn't bring the window to the
+ front
+
+A tab a page opens shows the browser window as if the person had clicked.
+On Windows that put Meridian over the app the person was working in, each
+time an agent followed a link or opened a tab. For ten seconds after an
+agent acted in a tab, what the page opens or focuses leaves the window where
+it is, and the tab on screen too when the agent works in another one. The
+person's own click there ends that at once.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/agent/agent_input.cc  | 26 ++++++++++++++
+ chrome/browser/meridian/agent/agent_input.h   |  9 +++++
+ .../meridian/agent/agent_input_unittest.cc    | 11 ++++++
+ .../browser/meridian/agent/agent_service.cc   |  6 ++++
+ .../ui/browser_web_contents_delegate/BUILD.gn |  1 +
+ .../browser_web_contents_delegate.cc          | 34 +++++++++++++++++++
+ 6 files changed, 87 insertions(+)
+
+diff --git a/chrome/browser/meridian/agent/agent_input.cc b/chrome/browser/meridian/agent/agent_input.cc
+index 682582069ac..64456cc8669 100644
+--- a/chrome/browser/meridian/agent/agent_input.cc
++++ b/chrome/browser/meridian/agent/agent_input.cc
+@@ -230,6 +230,13 @@ std::map<const void*, base::TimeTicks>& Menus() {
+   return *menus;
+ }
+ 
++constexpr base::TimeDelta kAgentActs = base::Seconds(10);
++
++std::map<const void*, base::TimeTicks>& Acts() {
++  static base::NoDestructor<std::map<const void*, base::TimeTicks>> acts;
++  return *acts;
++}
++
+ void Tell(base::OnceCallback<void(std::string)> done, std::string what) {
+   if (done) {
+     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+@@ -404,4 +411,23 @@ bool TakeContextMenu(const void* tab) {
+   return fresh;
+ }
+ 
++void NoteAgentActed(const void* tab) {
++  const base::TimeTicks now = base::TimeTicks::Now();
++  // Closed tabs don't pile up.
++  std::erase_if(Acts(), [&](const auto& act) {
++    return now - act.second > kAgentActs;
++  });
++  Acts()[tab] = now;
++}
++
++void NotePersonActed(const void* tab) {
++  Acts().erase(tab);
++}
++
++bool AgentActedJustNow(const void* tab) {
++  auto it = Acts().find(tab);
++  return it != Acts().end() &&
++         base::TimeTicks::Now() - it->second <= kAgentActs;
++}
++
+ }  // namespace meridian::agent_input
+diff --git a/chrome/browser/meridian/agent/agent_input.h b/chrome/browser/meridian/agent/agent_input.h
+index 53be7a0d3ec..21458f72622 100644
+--- a/chrome/browser/meridian/agent/agent_input.h
++++ b/chrome/browser/meridian/agent/agent_input.h
+@@ -85,6 +85,15 @@ void ExpectContextMenu(const void* tab);
+ // click (don't show it).
+ bool TakeContextMenu(const void* tab);
+ 
++// An agent just clicked, pressed a key or ran a script in `tab`. What the
++// page does next (a new tab, window.focus()) is the agent's doing: for a few
++// seconds it doesn't bring Meridian's window over the app the person is in
++// (Windows raises a window its page activates). A click of the person in the
++// tab ends that at once.
++void NoteAgentActed(const void* tab);
++void NotePersonActed(const void* tab);
++bool AgentActedJustNow(const void* tab);
++
+ }  // namespace meridian::agent_input
+ 
+ #endif  // CHROME_BROWSER_MERIDIAN_AGENT_AGENT_INPUT_H_
+diff --git a/chrome/browser/meridian/agent/agent_input_unittest.cc b/chrome/browser/meridian/agent/agent_input_unittest.cc
+index c6056411df7..c47607df0bc 100644
+--- a/chrome/browser/meridian/agent/agent_input_unittest.cc
++++ b/chrome/browser/meridian/agent/agent_input_unittest.cc
+@@ -155,5 +155,16 @@ TEST(AgentInputTest, ContextMenuOfAnAgentsRightClick) {
+   EXPECT_FALSE(TakeContextMenu(&tab));
+ }
+ 
++TEST(AgentInputTest, WhatAPageDoesAfterAnAgentActedIsTheAgents) {
++  int tab = 0, other = 0;
++  EXPECT_FALSE(AgentActedJustNow(&tab));
++  NoteAgentActed(&tab);
++  EXPECT_TRUE(AgentActedJustNow(&tab));
++  EXPECT_FALSE(AgentActedJustNow(&other));
++  // The person clicked there since: theirs.
++  NotePersonActed(&tab);
++  EXPECT_FALSE(AgentActedJustNow(&tab));
++}
++
+ }  // namespace
+ }  // namespace meridian::agent_input
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index 47d1acc6eac..48d0bdb4ff0 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -543,6 +543,7 @@ class PageInput : public content::DevToolsAgentHostClient {
+     if (!AgentCanUse(contents)) {
+       return self->Finish("Agents only work on web pages.");
+     }
++    agent_input::NoteAgentActed(contents);
+     self->host_ = content::DevToolsAgentHost::GetOrCreateFor(contents);
+     if (!self->host_->AttachClient(self)) {
+       self->host_ = nullptr;
+@@ -745,6 +746,7 @@ bool SendMouse(content::WebContents* contents,
+   if (kind == "hover") {
+     return true;
+   }
++  agent_input::NoteAgentActed(contents);
+   Button button = kind == "right"    ? Button::kRight
+                   : kind == "middle" ? Button::kMiddle
+                                      : Button::kLeft;
+@@ -1161,6 +1163,7 @@ class AgentService::TabWatch
+     if (meridian::RecentSpaceDiveInput()) {
+       return;
+     }
++    agent_input::NotePersonActed(web_contents());
+     service_->PersonClicked(tab_);
+   }
+   void WebContentsDestroyed() override {
+@@ -2837,6 +2840,7 @@ void AgentService::OpenTab(std::unique_ptr<Call> call) {
+             // a Peek over the tab on screen (the Workbench, a pinned site),
+             // not now and not later; only the person moves it.
+             TabData::KeepOutOfPeek(contents);
++            agent_input::NoteAgentActed(contents);
+             tabs::TabInterface* tab =
+                 tabs::TabInterface::GetFromContents(contents);
+             if (space && service->FindSpace(*space)) {
+@@ -3135,6 +3139,7 @@ void AgentService::Pointer(std::unique_ptr<Call> call, std::string kind) {
+                                 if (!sent) {
+                                   // Covered or gone: the element's own
+                                   // events (no :hover, no native menu).
++                                  agent_input::NoteAgentActed(contents.get());
+                                   self->RunInPage(
+                                       contents.get(),
+                                       "__meridianAgent.clickFallback(" +
+@@ -5032,6 +5037,7 @@ void AgentService::RunJavaScript(std::unique_ptr<Call> call) {
+               return call->Fail("the tab is gone");
+             }
+             self->Activity(*call, tab);
++            agent_input::NoteAgentActed(tab->GetContents());
+             // Each call gets its own slot for its result: with one shared
+             // slot, code that didn't compile (or a call still running) left
+             // the previous call's result there, and it came back as this
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn b/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
+index e57acd00952..a60d0063809 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
++++ b/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
+@@ -23,6 +23,7 @@ if (!is_android) {
+       "//chrome/browser/custom_handlers",
+       "//chrome/browser/devtools",
+       "//chrome/browser/headless",
++      "//chrome/browser/meridian:agent_input",
+       "//chrome/browser/picture_in_picture",
+       "//chrome/browser/preloading:prefs",
+       "//chrome/browser/search",
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+index 39a3032a356..cdabbe5ac4d 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -24,6 +24,7 @@
+ #include "chrome/browser/file_select_helper.h"
+ #include "chrome/browser/headless/headless_mode_util.h"
+ #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
++#include "chrome/browser/meridian/agent/agent_input.h"
+ #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
+ #include "chrome/browser/preloading/preloading_prefs.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -342,6 +343,29 @@ std::unique_ptr<ChromePopupNavigationDelegate> MaybeBlockPopupOrGetDelegate(
+   return popup_delegate;
+ }
+ 
++// Meridian: an agent's click in `source` opened this, not the person's. The
++// window stays where it is (Windows would put it over the app the person works
++// in), and so does the tab on screen when the agent works in another one.
++void KeepAgentsTabBehind(BrowserWindowInterface& browser,
++                         content::WebContents* source,
++                         ui::mojom::WindowOpenDisposition& disposition,
++                         NavigateParams::WindowAction& window_action) {
++  if (!source || !meridian::agent_input::AgentActedJustNow(source)) {
++    return;
++  }
++  using Disposition = ui::mojom::WindowOpenDisposition;
++  if (disposition == Disposition::kNewPopup ||
++      disposition == Disposition::kNewWindow) {
++    window_action = NavigateParams::WindowAction::kShowWindowInactive;
++    return;
++  }
++  window_action = NavigateParams::WindowAction::kNoAction;
++  if (disposition == Disposition::kNewForegroundTab &&
++      browser.GetTabStripModel()->GetActiveWebContents() != source) {
++    disposition = Disposition::kNewBackgroundTab;
++  }
++}
++
+ }  // namespace
+ 
+ BrowserWebContentsDelegate::BrowserWebContentsDelegate(
+@@ -632,6 +656,10 @@ content::WebContents* BrowserWebContentsDelegate::OpenURLFromTab(
+     return nullptr;
+   }
+ 
++  KeepAgentsTabBehind(*browser_, source,
++                      popup_delegate->nav_params()->disposition,
++                      popup_delegate->nav_params()->window_action);
++
+   const bool is_popup =
+       source && blocked_content::ConsiderForPopupBlocking(
+                     popup_delegate->nav_params()->disposition);
+@@ -817,6 +845,8 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
+     }
+   }
+ 
++  KeepAgentsTabBehind(*browser_, source, disposition, window_action);
++
+   return chrome::AddWebContents(&*browser_, source, std::move(new_contents),
+                                 target_url, disposition, window_features,
+                                 window_action, user_gesture);
+@@ -830,6 +860,10 @@ void BrowserWebContentsDelegate::ActivateContents(
+   if (index == TabStripModel::kNoTab) {
+     return;
+   }
++  // Meridian: window.focus() after an agent's click isn't the person's.
++  if (meridian::agent_input::AgentActedJustNow(contents)) {
++    return;
++  }
+   browser_->GetTabStripModel()->ActivateTabAt(index);
+   window_->Activate();
+ }
