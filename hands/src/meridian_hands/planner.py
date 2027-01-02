@@ -595,6 +595,25 @@ def sent_check(before: str | None, after: str | None) -> str:
     return "CHECK: look at the screen text to see whether it was sent before saying so"
 
 
+def typed_check(text: str, before: str | None, read, wait_s: float = 0.8) -> str:
+    """Typing's own result: did the focused field take the text? `read` gives the field as it is now.
+    An unchanged field stops the batch, so that no Enter or click follows a text that isn't there."""
+    if before is None or not text.strip():
+        return "typed"  # no field that can be read (a canvas, an app without accessibility): nothing is known
+    deadline = time.monotonic() + wait_s
+    while True:
+        after = read()
+        if after is None or after != before:
+            return "typed"
+        if time.monotonic() > deadline:
+            break
+        time.sleep(0.1)
+    if text.strip() in before:
+        return "typed"  # the same words over themselves: nothing to see
+    return ("failed: the text field did not change after typing. Look at the new image first: if the text is there,"
+            " go on without typing it again; if it isn't, put the caret in the field and type it once more")
+
+
 def is_url(t: str) -> bool:
     """A link of any scheme (https:, mailto:, x-apple.systempreferences:, …), not a path."""
     return "://" in t or bool(re.match(r"^[a-z][a-z0-9+.-]{2,}:(?![\\/])", t, re.I)) and not t.lower().startswith("file:")
@@ -1247,6 +1266,19 @@ class Task:
 
         return isinstance(self.actuator, HidActuator)
 
+    def field_reader(self):
+        """Reads the focused field's text on the real screen; None where it can't tell (a canvas document)."""
+        value = getattr(self.world, "focused_value", None) if self.on_real_screen() else None
+        if value is None or self.canvas_doc_in_front():
+            return None
+
+        def read():
+            try:
+                return value()
+            except Exception:  # noqa: BLE001
+                return None
+        return read
+
     def ax_click(self, instruction: str) -> str | None:
         """Accessibility first: a real control with the quoted label is pressed or clicked at its
         centre in tens of ms; None hands the step to Dexter (canvas, web without AX, no label)."""
@@ -1810,8 +1842,10 @@ class Task:
                 # One piece: a new spoken command waits for the typing to finish (never half a text); only
                 # the person's own hand (mouse, Esc) cuts it.
                 self.typing = True
+                text = str(step["text"])
+                field = self.field_reader()
+                before = field() if field else None
                 try:
-                    text = str(step["text"])
                     if self.canvas_doc_in_front() and "\n" not in text and not step.get("keep_format"):
                         # A replacement takes the formatting next to it (bold leaks into new words): clear it first.
                         self.actuator.keys(["cmd", "\\"])
@@ -1819,7 +1853,7 @@ class Task:
                     self.actuator.type_text(text)
                 finally:
                     self.typing = False
-                return "typed"
+                return typed_check(text, before, field) if field else "typed"
             if tool == "key":
                 keys = [str(k).lower() for k in step["keys"]]
                 if keys in (["ctrl", "right"], ["control", "right"], ["ctrl", "left"], ["control", "left"]) and self.on_real_screen():
