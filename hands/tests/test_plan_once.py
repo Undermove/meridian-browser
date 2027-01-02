@@ -57,7 +57,7 @@ def test_final_verify_runs_off_the_main_session():
     task.verify_ask = verify
     assert task.run()["outcome"] == "done"
     import time
-    for _ in range(50):
+    for _ in range(200):  # the check looks once the screen has settled
         if seen:
             break
         time.sleep(0.02)

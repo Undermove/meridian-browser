@@ -541,6 +541,12 @@ def _screen_state():
     return pid, mine
 
 
+REACT_S = 0.25  # what an app needs to start showing the result of a click
+SLOW_S = 1.0  # how long a click that changed nothing so far is given
+DRAW_S = 1.2  # the longest wait for it to finish drawing
+OPENERS = ("pointer", "click", "ax", "key", "menu", "open")  # steps that open things; typing and scrolling show at once
+
+
 def glance(image) -> bytes:
     """A frame small enough to compare: a few letters or a blinking caret don't show in it, a page does."""
     return image.convert("L").resize((64, 40)).tobytes()
@@ -593,6 +599,25 @@ def sent_check(before: str | None, after: str | None) -> str:
     if before and after and before.strip() == after.strip():
         return "CHECK: the draft is still in the field: not sent"
     return "CHECK: look at the screen text to see whether it was sent before saying so"
+
+
+def typed_check(text: str, before: str | None, read, wait_s: float = 0.8) -> str:
+    """Typing's own result: did the focused field take the text? `read` gives the field as it is now.
+    An unchanged field stops the batch, so that no Enter or click follows a text that isn't there."""
+    if before is None or not text.strip():
+        return "typed"  # no field that can be read (a canvas, an app without accessibility): nothing is known
+    deadline = time.monotonic() + wait_s
+    while True:
+        after = read()
+        if after is None or after != before:
+            return "typed"
+        if time.monotonic() > deadline:
+            break
+        time.sleep(0.1)
+    if text.strip() in before:
+        return "typed"  # the same words over themselves: nothing to see
+    return ("failed: the text field did not change after typing. Look at the new image first: if the text is there,"
+            " go on without typing it again; if it isn't, put the caret in the field and type it once more")
 
 
 def is_url(t: str) -> bool:
@@ -992,6 +1017,7 @@ class Task:
         for n in range(MAX_ROUNDS):
             if self.stop.is_set():
                 return self.finish("stopped", started)
+            self.let_it_draw()
             self.look()  # the screen as text (ids) first, the picture smaller when the text is rich
             self.take_inbox()  # what the person said meanwhile goes into this round's prompt
             path = self.snapshot(n)
@@ -1063,6 +1089,26 @@ class Task:
                 self.remember(None)
                 return self.finish("done", started, round_.say)
         return self.finish("rounds", started, f"Сделал {MAX_ROUNDS} раундов и остановился, чтобы не делать лишнего. Скажите, продолжать ли.")
+
+    def let_it_draw(self) -> None:
+        """After an action the next decision is made on what it led to, not on the frame before it: the
+        screen gets a moment to react, then has to hold still briefly. A moving one (a video) isn't waited out."""
+        acted, self.acted_at = getattr(self, "acted_at", None), None
+        if acted is None:
+            return
+        t = time.monotonic()
+        self.stop.wait(max(0.0, REACT_S - (t - acted)))
+        last, before = glance(self.source.grab()), getattr(self, "seen_before", None)
+        while before is not None and len(before) == len(last) and not looks_changed(before, last) \
+                and time.monotonic() - acted < SLOW_S and not self.stop.wait(0.1):
+            last = glance(self.source.grab())  # nothing yet: a page may answer a click only after its server does
+        t_draw = time.monotonic()
+        while time.monotonic() - t_draw < DRAW_S and not self.stop.wait(0.12):
+            now = glance(self.source.grab())
+            if not looks_changed(last, now):
+                break
+            last = now
+        log.info("the screen after the action: %.2f s", time.monotonic() - t)
 
     def look(self) -> None:
         if self.world is None:
@@ -1247,6 +1293,19 @@ class Task:
 
         return isinstance(self.actuator, HidActuator)
 
+    def field_reader(self):
+        """Reads the focused field's text on the real screen; None where it can't tell (a canvas document)."""
+        value = getattr(self.world, "focused_value", None) if self.on_real_screen() else None
+        if value is None or self.canvas_doc_in_front():
+            return None
+
+        def read():
+            try:
+                return value()
+            except Exception:  # noqa: BLE001
+                return None
+        return read
+
     def ax_click(self, instruction: str) -> str | None:
         """Accessibility first: a real control with the quoted label is pressed or clicked at its
         centre in tens of ms; None hands the step to Dexter (canvas, web without AX, no label)."""
@@ -1408,7 +1467,10 @@ class Task:
         self.batch_moved = bool(round_.steps)  # an earlier step of this batch may have changed the screen
         round_.steps.append(step)
         t = time.perf_counter()
+        opens = step.get("tool") in OPENERS
+        self.seen_before = glance(self.source.grab()) if opens else None
         outcome = self.run_step(step)
+        self.acted_at = time.monotonic()
         round_.results.append(outcome)
         log.info("step %s -> %s (%.1f s)%s", json.dumps(step, ensure_ascii=False), outcome, time.perf_counter() - t,
                  f" pointer at {tuple(round(c) for c in self.cursor)}" if self.cursor else "")
@@ -1454,6 +1516,7 @@ class Task:
                      " text itself: formatting, replaced words)? Reply with no steps: done true/false, say why briefly.")
 
     def verify_now(self) -> tuple[bool, str]:
+        self.let_it_draw()
         self.look()
         path = self.snapshot(len(self.rounds))
         self.verifies = getattr(self, "verifies", 0) + 1
@@ -1466,6 +1529,7 @@ class Task:
         """Plan once: the final state is checked by the planner in the background, after «done»."""
         def run():
             try:
+                self.let_it_draw()
                 path = self.snapshot(len(self.rounds))
                 reply = parse_reply("".join(self.verify_ask(self.prompt() + self.VERIFY_PROMPT, str(path))))
                 ok = bool(reply.get("done")) and not reply.get("failed")
@@ -1810,8 +1874,10 @@ class Task:
                 # One piece: a new spoken command waits for the typing to finish (never half a text); only
                 # the person's own hand (mouse, Esc) cuts it.
                 self.typing = True
+                text = str(step["text"])
+                field = self.field_reader()
+                before = field() if field else None
                 try:
-                    text = str(step["text"])
                     if self.canvas_doc_in_front() and "\n" not in text and not step.get("keep_format"):
                         # A replacement takes the formatting next to it (bold leaks into new words): clear it first.
                         self.actuator.keys(["cmd", "\\"])
@@ -1819,7 +1885,7 @@ class Task:
                     self.actuator.type_text(text)
                 finally:
                     self.typing = False
-                return "typed"
+                return typed_check(text, before, field) if field else "typed"
             if tool == "key":
                 keys = [str(k).lower() for k in step["keys"]]
                 if keys in (["ctrl", "right"], ["control", "right"], ["ctrl", "left"], ["control", "left"]) and self.on_real_screen():
