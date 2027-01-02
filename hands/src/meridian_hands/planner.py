@@ -541,6 +541,10 @@ def _screen_state():
     return pid, mine
 
 
+REACT_S = 0.25  # what an app needs to start showing the result of a click
+DRAW_S = 1.2  # the longest wait for it to finish drawing
+
+
 def glance(image) -> bytes:
     """A frame small enough to compare: a few letters or a blinking caret don't show in it, a page does."""
     return image.convert("L").resize((64, 40)).tobytes()
@@ -1011,6 +1015,7 @@ class Task:
         for n in range(MAX_ROUNDS):
             if self.stop.is_set():
                 return self.finish("stopped", started)
+            self.let_it_draw()
             self.look()  # the screen as text (ids) first, the picture smaller when the text is rich
             self.take_inbox()  # what the person said meanwhile goes into this round's prompt
             path = self.snapshot(n)
@@ -1082,6 +1087,22 @@ class Task:
                 self.remember(None)
                 return self.finish("done", started, round_.say)
         return self.finish("rounds", started, f"Сделал {MAX_ROUNDS} раундов и остановился, чтобы не делать лишнего. Скажите, продолжать ли.")
+
+    def let_it_draw(self) -> None:
+        """After an action the next decision is made on what it led to, not on the frame before it: the
+        screen gets a moment to react, then has to hold still briefly. A moving one (a video) isn't waited out."""
+        acted, self.acted_at = getattr(self, "acted_at", None), None
+        if acted is None:
+            return
+        t = time.monotonic()
+        self.stop.wait(max(0.0, REACT_S - (t - acted)))
+        last = glance(self.source.grab())
+        while time.monotonic() - t < DRAW_S and not self.stop.wait(0.12):
+            now = glance(self.source.grab())
+            if not looks_changed(last, now):
+                break
+            last = now
+        log.info("the screen after the action: %.2f s", time.monotonic() - t)
 
     def look(self) -> None:
         if self.world is None:
@@ -1441,6 +1462,7 @@ class Task:
         round_.steps.append(step)
         t = time.perf_counter()
         outcome = self.run_step(step)
+        self.acted_at = time.monotonic()
         round_.results.append(outcome)
         log.info("step %s -> %s (%.1f s)%s", json.dumps(step, ensure_ascii=False), outcome, time.perf_counter() - t,
                  f" pointer at {tuple(round(c) for c in self.cursor)}" if self.cursor else "")
@@ -1486,6 +1508,7 @@ class Task:
                      " text itself: formatting, replaced words)? Reply with no steps: done true/false, say why briefly.")
 
     def verify_now(self) -> tuple[bool, str]:
+        self.let_it_draw()
         self.look()
         path = self.snapshot(len(self.rounds))
         self.verifies = getattr(self, "verifies", 0) + 1
@@ -1498,6 +1521,7 @@ class Task:
         """Plan once: the final state is checked by the planner in the background, after «done»."""
         def run():
             try:
+                self.let_it_draw()
                 path = self.snapshot(len(self.rounds))
                 reply = parse_reply("".join(self.verify_ask(self.prompt() + self.VERIFY_PROMPT, str(path))))
                 ok = bool(reply.get("done")) and not reply.get("failed")
