@@ -542,7 +542,9 @@ def _screen_state():
 
 
 REACT_S = 0.25  # what an app needs to start showing the result of a click
+SLOW_S = 1.0  # how long a click that changed nothing so far is given
 DRAW_S = 1.2  # the longest wait for it to finish drawing
+OPENERS = ("pointer", "click", "ax", "key", "menu", "open")  # steps that open things; typing and scrolling show at once
 
 
 def glance(image) -> bytes:
@@ -1096,8 +1098,12 @@ class Task:
             return
         t = time.monotonic()
         self.stop.wait(max(0.0, REACT_S - (t - acted)))
-        last = glance(self.source.grab())
-        while time.monotonic() - t < DRAW_S and not self.stop.wait(0.12):
+        last, before = glance(self.source.grab()), getattr(self, "seen_before", None)
+        while before is not None and len(before) == len(last) and not looks_changed(before, last) \
+                and time.monotonic() - acted < SLOW_S and not self.stop.wait(0.1):
+            last = glance(self.source.grab())  # nothing yet: a page may answer a click only after its server does
+        t_draw = time.monotonic()
+        while time.monotonic() - t_draw < DRAW_S and not self.stop.wait(0.12):
             now = glance(self.source.grab())
             if not looks_changed(last, now):
                 break
@@ -1461,6 +1467,8 @@ class Task:
         self.batch_moved = bool(round_.steps)  # an earlier step of this batch may have changed the screen
         round_.steps.append(step)
         t = time.perf_counter()
+        opens = step.get("tool") in OPENERS
+        self.seen_before = glance(self.source.grab()) if opens else None
         outcome = self.run_step(step)
         self.acted_at = time.monotonic()
         round_.results.append(outcome)
