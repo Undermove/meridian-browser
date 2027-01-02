@@ -43,7 +43,7 @@ export const WORDS = [
   [/\bthe Dock\b|\bin the Dock\b/, 'Dock'],
 ];
 const GUARD = /\bisMac\b|\bwb\.platform\b|\bisWindows\b|\bIS_MAC\b|process\.platform|navigator\.platform|userAgentData|platform-ok|\bmacOnly\b|\bonMac\b/;
-const KEY_HELPERS = /\b(keyText|keyCaps|keys|shortcutText|accel)\s*\(/;
+const KEY_HELPERS = /\b(keyText|stKeyText|keyCaps|keys|shortcutText|accel)\s*\(/;
 const SKIP_FILE = /(^|\/)(mac_ask[^/]*|[^/]*_mac\.[a-z]+|[^/]*\.mm|keys\.ts|[^/]*_unittest\.cc|[^/]*_browsertest\.cc|[^/]*_win\.cc)$/;
 const WINDOW = 8;
 // A line of a dictionary keyed by the English text ("English": "中文" or ["English", "中文"]): it shows
